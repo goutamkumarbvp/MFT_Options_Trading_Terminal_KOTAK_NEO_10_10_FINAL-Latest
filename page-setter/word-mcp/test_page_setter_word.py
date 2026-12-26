@@ -117,22 +117,20 @@ def test_open_document_calls():
     with pytest.raises(RuntimeError): P.set_open(app, doc, P.Standard())
 
 
-def test_auto_only_after_a_paste(monkeypatch):
-    app, doc, *_ = fake([LONG]); sizes = iter([500, 505, 900, 905, 905]); calls = []
-    class C:
-        End = property(lambda s: next(sizes))
-    doc.__dict__["Content"] = C()
-    monkeypatch.setattr(P, "word", lambda: app); monkeypatch.setattr(P, "set_open", lambda *a: calls.append(1) or {"document": "d", "pages": 1})
-    P.auto(poll=0, rounds=4); assert calls == [1]
+def watch(monkeypatch, sizes):
+    """Runs auto mode over these document sizes; returns the size at each time it set the document."""
+    app, doc, *_ = fake([LONG]); now, calls = [0], []
+    doc.__dict__["Content"] = type("C", (), {"End": property(lambda s: sizes[min(now[0], len(sizes) - 1)])})()
+    monkeypatch.setattr(P, "word", lambda: app); monkeypatch.setattr(P, "set_open", lambda *a: calls.append(sizes[now[0]]) or {"document": "d", "pages": 1})
+    monkeypatch.setattr(P.time, "sleep", lambda n: now.__setitem__(0, now[0] + 1))
+    P.auto(rounds=len(sizes)); return calls
 
 
-def test_install_keeps_other_servers(tmp_path, monkeypatch):
-    c = tmp_path / "Claude"; c.mkdir(); f = c / "claude_desktop_config.json"; f.write_text('{"theme":"x","mcpServers":{"other":{"command":"o"}}}')
-    monkeypatch.setenv("APPDATA", str(tmp_path)); monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "l")); monkeypatch.setenv("UV", "C:/uv.exe")
-    P.install(); j = json.loads(f.read_text()); assert j["theme"] == "x" and set(j["mcpServers"]) == {"other", "page-setter-word"} and Path(j["mcpServers"]["page-setter-word"]["args"][1]).exists()
-    f.write_text("{bad")
-    with pytest.raises(SystemExit): P.install()
-    assert f.read_text() == "{bad"
+def test_auto_mode(monkeypatch):
+    assert watch(monkeypatch, [500, 900, 900, 900, 900, 900]) == [900]                          # one paste, set once
+    assert watch(monkeypatch, [500, 600, 640, 645, 800, 803, 803, 803, 803]) == [803]           # an add-in writing in parts: once, at the end
+    assert watch(monkeypatch, [500, 510, 522, 530, 530, 530, 530, 541]) == []                   # typing
+    assert watch(monkeypatch, [900] * 6) == [] and watch(monkeypatch, [900, 300, 300, 300]) == []  # opened; deleted
 
 
 def test_mcp_over_stdio(tmp_path):
