@@ -8,7 +8,7 @@ On Windows, double-click `start-windows.cmd` for its own window, or open `index.
 - Open or drop a `.docx`, `.txt`, `.md` or `.html` file; pictures inside a `.docx` come along.
 - One standard for every document: equal margins on all four sides (1 in), one gap between paragraphs (8 pt), one line spacing (1.5). Headings, lists, quotes and tables follow the same gap and spacing, whatever the source had. Only a table of seven or more columns turns the page to landscape. Changing a setting by hand switches Auto off.
 - Text flows across A4, Letter or Legal pages: long paragraphs and tables split, headings stay with their text, table headers repeat.
-- Page setup: format presets, margins, font, size, spacing, header text, page numbers.
+- Page setup: format presets, margins (equal, or typed in cm for each side; they stay on later pastes), font, size, spacing, header text, page numbers.
 - Download as `.docx`, or print / save as PDF.
 
 Pictures inside text copied from Word do not reach the browser; open the `.docx` itself instead, or use the Image button.
