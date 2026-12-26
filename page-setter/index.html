@@ -51,27 +51,25 @@ body.drag main{outline:4px dashed var(--ink);outline-offset:-12px}
 .hd,.ft{position:absolute;left:0;right:0;text-align:center;font:10pt/1.2 var(--face);color:#444;padding:0 var(--ml);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .hd{top:calc(var(--mt)*.5 - 6pt)}.ft{bottom:calc(var(--mt)*.5 - 6pt)}
 .doc{color-scheme:light;position:relative;display:flex;flex-direction:column;padding:0 var(--ml);color:#111;font:var(--fs)/calc(var(--lh)*1em) var(--face);overflow-wrap:anywhere;outline:0;caret-color:#111}
-.doc>*{flex:none;margin:0 0 8pt;text-align:var(--al)}
+.doc>*{flex:none;margin:0 0 var(--gap);line-height:calc(var(--lh)*1em);text-align:var(--al)}
 .doc>[data-al=left]{text-align:left}.doc>[data-al=center]{text-align:center}.doc>[data-al=right]{text-align:right}.doc>[data-al=justify]{text-align:justify}
-.doc>.tight{margin-bottom:0}
-.doc>h1,.doc>h2,.doc>h3,.doc>.title{font-weight:700;line-height:1.25em}
+.doc>h1,.doc>h2,.doc>h3,.doc>.title{font-weight:700}
 .doc>:is(h1,h2,h3):not([data-al]){text-align:left}
-.doc>.title{font-size:1.667em;margin-bottom:16pt}.doc>.title:not([data-al]){text-align:center}
-.doc>h1{font-size:1.333em;margin:16pt 0 8pt}.doc>h2{font-size:1.167em;margin:12pt 0 6pt}.doc>h3{font-size:1em;margin:10pt 0 4pt}
+.doc>.title{font-size:1.667em}.doc>.title:not([data-al]){text-align:center}
+.doc>h1{font-size:1.333em}.doc>h2{font-size:1.167em}.doc>h3{font-size:1em}
 .doc>.quote{padding:0 .4in;font-style:italic}
-.doc>.li{margin-bottom:3pt;padding-left:calc(.5in + var(--lv,0)*.25in);position:relative}
-.doc>.li.end{margin-bottom:8pt}
+.doc>.li{padding-left:calc(.5in + var(--lv,0)*.25in);position:relative}
 .doc>.li::before{content:attr(data-n);position:absolute;left:calc(.25in + var(--lv,0)*.25in);text-align:left;font-weight:400;white-space:nowrap}
 .doc>.li[data-cont]::before{content:none}
 .doc>[data-lv="1"]{--lv:1}.doc>[data-lv="2"]{--lv:2}.doc>[data-lv="3"]{--lv:3}.doc>[data-lv="4"]{--lv:4}
-.doc>pre{font:.84em/1.35em "Courier New",Cousine,monospace;white-space:pre-wrap;background:#f1f1ee;padding:0 6pt;text-align:left}
-.doc>table{border-collapse:collapse;table-layout:fixed;width:100%;line-height:1.25em;margin-bottom:10pt}
-.doc td,.doc th{border:1px solid #666;padding:3pt 5pt;vertical-align:top;text-align:left;height:calc(1.25em + 6pt)}
+.doc>pre{font:.84em/calc(var(--lh)*1em) "Courier New",Cousine,monospace;white-space:pre-wrap;background:#f1f1ee;padding:0 6pt;text-align:left}
+.doc>table{border-collapse:collapse;table-layout:fixed;width:100%}
+.doc td,.doc th{border:1px solid #666;padding:3pt 5pt;vertical-align:top;text-align:left;height:calc(var(--lh)*1em + 6pt)}
 .doc>[data-wide]{font-size:.8em}
 .doc th{background:#ecece8;font-weight:700}
 .doc img{max-width:100%;max-height:var(--ih);vertical-align:bottom}
 .doc>.fig{text-align:center;line-height:0}
-.doc>hr{border:0;border-top:1px solid #888;width:100%;margin:6pt 0 14pt}
+.doc>hr{border:0;border-top:1px solid #888;width:100%}
 .doc>.pb{height:16px;margin:0;border-bottom:1px dashed #999;font:11px/14px "Hanken Grotesk",sans-serif;color:#777;text-align:center;user-select:none}
 .doc a{color:#0b4fa8;text-decoration:underline}
 .doc code{font-family:"Courier New",Cousine,monospace;font-size:.88em}
@@ -116,10 +114,11 @@ body.drag main{outline:4px dashed var(--ink);outline-offset:-12px}
  <label>Format<select id="preset"><option value="auto">Auto (apne aap)</option><option value="standard">Standard document</option><option value="letter">Office letter</option><option value="compact">Compact</option><option value="custom">Custom</option></select></label>
  <label>Paper<select id="paper"><option value="A4">A4 (21 × 29.7 cm)</option><option value="Letter">Letter (8.5 × 11 in)</option><option value="Legal">Legal (8.5 × 14 in)</option></select></label>
  <label>Direction<select id="land"><option value="">Portrait</option><option value="1">Landscape</option></select></label>
- <label>Margins<select id="margin"><option value="normal">Normal (1 in)</option><option value="narrow">Narrow (0.5 in)</option><option value="wide">Wide (1.25 in sides)</option></select></label>
+ <label>Margins, all four sides<select id="margin"><option value="normal">1 in (2.54 cm)</option><option value="narrow">0.5 in (1.27 cm)</option><option value="wide">1.25 in (3.18 cm)</option></select></label>
  <label>Font<select id="font"><option>Times New Roman</option><option>Calibri</option><option>Arial</option></select></label>
  <label>Text size<select id="size"><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option></select></label>
  <label>Line spacing<select id="space"><option value="1">1.0</option><option value="1.15">1.15</option><option value="1.5">1.5</option><option value="2">2.0</option></select></label>
+ <label>Paragraph gap<select id="gap"><option value="6">6 pt</option><option value="8">8 pt</option><option value="10">10 pt</option><option value="12">12 pt</option></select></label>
  <label>Text alignment<select id="align"><option value="justify">Justify</option><option value="left">Left</option></select></label>
  <label>Header text<input type="text" id="head" maxlength="90" autocomplete="off"></label>
  <label class="ck"><input type="checkbox" id="nums">Page numbers</label>
@@ -138,10 +137,10 @@ const $=i=>document.getElementById(i), doc=$('doc'), main=$('main');
 const el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const IN=96,PT=96/72,GAP=24;
-const PAPER={A4:[8.2677,11.6929],Letter:[8.5,11],Legal:[8.5,14]}, MARGIN={normal:[1,1],narrow:[.5,.5],wide:[1,1.25]};
+const PAPER={A4:[8.2677,11.6929],Letter:[8.5,11],Legal:[8.5,14]}, MARGIN={normal:[1,1],narrow:[.5,.5],wide:[1.25,1.25]};
 const FACE={'Times New Roman':'"Times New Roman",Tinos,"Liberation Serif","Noto Sans Devanagari","Nirmala UI",Mangal,serif',Calibri:'Calibri,Carlito,"Noto Sans Devanagari","Nirmala UI",Mangal,sans-serif',Arial:'Arial,Arimo,"Liberation Sans","Noto Sans Devanagari","Nirmala UI",Mangal,sans-serif'};
-const PRESET={standard:{font:'Times New Roman',size:'12',space:'1.5',align:'justify',margin:'normal'},letter:{font:'Calibri',size:'11',space:'1.15',align:'left',margin:'normal'},compact:{font:'Calibri',size:'10',space:'1',align:'justify',margin:'narrow'}};
-const KEYS=['paper','land','margin','font','size','space','align','head'];
+const PRESET={standard:{font:'Times New Roman',size:'12',space:'1.5',gap:'8',align:'justify',margin:'normal'},letter:{font:'Calibri',size:'11',space:'1.15',gap:'8',align:'left',margin:'normal'},compact:{font:'Calibri',size:'10',space:'1',gap:'6',align:'justify',margin:'narrow'}};
+const KEYS=['paper','land','margin','font','size','space','gap','align','head'];
 let S={preset:'auto',land:'',paper:'A4',head:'',nums:true,auto:true,...PRESET.standard};
 let geo={}, zoom=0, Z=1, pages=1, composing=false;
 const isHead=b=>/^H[1-3]$/.test(b.tagName)||b.classList.contains('title');
@@ -324,7 +323,7 @@ function applyPage(){
   const [w,h]=S.land?[...PAPER[S.paper]].reverse():PAPER[S.paper],[mt,ml]=MARGIN[S.margin];
   geo={W:w*IN,H:h*IN,mt:mt*IN,ml:ml*IN};geo.CH=geo.H-2*geo.mt;geo.CW=geo.W-2*geo.ml;
   const R=document.documentElement.style;
-  for(const [k,v] of Object.entries({'--mt':geo.mt+'px','--ml':geo.ml+'px','--fs':S.size*PT+'px','--lh':S.space*1.15,'--al':S.align,'--face':FACE[S.font],'--ih':geo.CH-4+'px'}))R.setProperty(k,v);
+  for(const [k,v] of Object.entries({'--mt':geo.mt+'px','--ml':geo.ml+'px','--fs':S.size*PT+'px','--lh':S.space*1.15,'--gap':S.gap+'pt','--al':S.align,'--face':FACE[S.font],'--ih':geo.CH-4+'px'}))R.setProperty(k,v);
   $('stage').style.width=geo.W+'px';
   $('pagecss').textContent=`@page{size:${w}in ${h}in;margin:0}`;
   setZoom();
@@ -335,18 +334,13 @@ function setZoom(){
   if($('sheets').firstChild)drawSheets();
 }
 
-/* ---------- auto: choose the page format from what the document is ---------- */
+/* ---------- auto: one standard for every document; only a very wide table turns the page ---------- */
 function autoLayout(){
   if(S.preset!=='auto')return '';
-  const k=[...doc.children],t=k.map(txt),n=t.join(' ').length;
-  const has=re=>t.some(x=>re.test(x)),marks=[/^(to|the manager|सेवा में)\b|^सेवा में/i,/^(subject|sub)\s*[:\-–]|^विषय/i,/^(dear|respected|sir|madam)\b|^(महोदय|प्रिय|मान्यवर)/i,/^(yours|regards|sincerely|with regards|thanking you)\b|^(भवदीय|आपका|प्रार्थी)/i].filter(has).length;
-  const cols=Math.max(0,...k.filter(b=>b.tagName==='TABLE').map(b=>b.querySelectorAll('col').length));
-  const kind=marks>1&&n<5000&&cols<7?'letter':cols>6?'wide':'standard';
-  const was=JSON.stringify(S);
-  Object.assign(S,PRESET[kind==='letter'?'letter':'standard']);S.land='';
-  if(kind==='wide')Object.assign(S,{land:'1',margin:'narrow',font:'Calibri',size:'11',space:'1.15',align:'left'});
+  const wide=[...doc.children].some(b=>b.tagName==='TABLE'&&b.querySelectorAll('col').length>6),was=JSON.stringify(S);
+  Object.assign(S,PRESET.standard);S.land=wide?'1':'';
   if(was!==JSON.stringify(S)){showSettings();applyPage()}
-  return {letter:'Letter format',wide:'Landscape page, chaudi table ke liye',standard:''}[kind];
+  return wide?'Landscape page, chaudi table ke liye':'';
 }
 
 /* ---------- history and saving ---------- */
@@ -414,8 +408,8 @@ function polish(list,fresh){
     if(lead&&n.t.length>80&&b._gap!==false&&w<=9&&!/[\d]{4,}|@/.test(t))swap(b,'h2');
   });
   levels(box,fresh);
-  // short lines that sat directly under each other (an address, a sign-off) stay together
-  const k=[...box.children];k.forEach((b,i)=>{const n=k[i+1];if(plainP(b)&&plainP(n)&&n._gap===false&&txt(b).length<60&&txt(n).length<60)b.className='tight'});
+  // short lines directly under each other (an address, a sign-off) are one paragraph with line breaks
+  let a=null,e='';for(const b of [...box.children]){const x=txt(b);if(a&&plainP(b)&&b._gap===false&&e.length<60&&x.length<60){a.append(el('br'),...b.childNodes);b.remove()}else a=plainP(b)?b:null;e=x}
   return [...box.children];
 }
 function levels(box,fresh){
@@ -599,7 +593,7 @@ const CMD={
   table:()=>act(()=>insertBlocks([makeTable([['Column 1','Column 2','Column 3'],['','',''],['','','']])])),
   image:()=>$('file').click(),
   pagebreak:()=>act(()=>insertBlocks([newBreak()])),
-  format(){const a=pages;act(()=>{pins=[];const k=[...doc.children].filter(b=>!blank(b));if(!k.length)return;k.forEach(b=>{if(b.classList.contains('tight'))b.className='';delete b._gap});doc.append(...polish(k,true));for(const b of [...doc.children])if(blank(b))b.remove();if(!doc.firstChild)doc.append(el('p','','<br>'));caret(doc.firstElementChild,0);autoLayout()});toast(`Poora document format ho gaya: ${pages} page${pages>1?'s':''}`,true)}
+  format(){const a=pages;act(()=>{pins=[];const k=[...doc.children].filter(b=>!blank(b));if(!k.length)return;k.forEach(b=>{delete b._gap});doc.append(...polish(k,true));for(const b of [...doc.children])if(blank(b))b.remove();if(!doc.firstChild)doc.append(el('p','','<br>'));caret(doc.firstElementChild,0);autoLayout()});toast(`Poora document format ho gaya: ${pages} page${pages>1?'s':''}`,true)}
 };
 function style(v){act(()=>{savePins();for(const b of picked())if(texty(b)){const [t,c]={p:['p',''],title:['p','title'],quote:['p','quote'],pre:['pre','']}[v]||[v,''];retag(b,t,c)}restorePins()})}
 function list(k){act(()=>{savePins();const p=picked().filter(texty),on=p.every(b=>b.dataset.list===k);for(const b of p){if(on)retag(b,'p');else{const lv=b.dataset.lv||0,n=b.classList.contains('li')?b:retag(b,'p','li');n.dataset.list=k;n.dataset.lv=lv;delete n.dataset.start}}restorePins()})}
@@ -820,20 +814,20 @@ function docx(){
           cells+=`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${g>1?`<w:gridSpan w:val="${g}"/>`:''}${c.rowSpan>1?'<w:vMerge w:val="restart"/>':''}${th?'<w:shd w:val="clear" w:color="auto" w:fill="ECECE8"/>':''}</w:tcPr><w:p><w:pPr><w:pStyle w:val="TableText"/></w:pPr>${runs(c,{b:th,z:b.dataset.wide?Math.round(sz*.8):0},Math.max(20,w/15-14))}</w:p></w:tc>`;j+=g}
         cont();r+=`<w:tr><w:trPr><w:cantSplit/>${row.cells[0]&&row.cells[0].tagName==='TH'&&row===b.rows[0]?'<w:tblHeader/>':''}</w:trPr>${cells}</w:tr>`}
       const B=['top','left','bottom','right','insideH','insideV'].map(q=>`<w:${q} w:val="single" w:sz="4" w:space="0" w:color="666666"/>`).join('');
-      body+=`<w:tbl><w:tblPr><w:tblW w:w="${W.reduce((a,q)=>a+q,0)}" w:type="dxa"/><w:tblBorders>${B}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${W.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${r}</w:tbl><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="200" w:lineRule="exact"/></w:pPr></w:p>`;continue}
+      body+=`<w:tbl><w:tblPr><w:tblW w:w="${W.reduce((a,q)=>a+q,0)}" w:type="dxa"/><w:tblBorders>${B}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${W.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${r}</w:tbl><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${S.gap*20}" w:lineRule="exact"/></w:pPr></w:p>`;continue}
     brk=false;
     const c=b.classList,sid=c.contains('title')?'Title':c.contains('quote')?'Quote':c.contains('li')?'ListParagraph':/^H/.test(b.tagName)?'Heading'+b.tagName[1]:b.tagName==='PRE'?'Code':'';
     let num='';if(c.contains('li')){const v=+b.dataset.lv||0;let id=1;if(b.dataset.list==='ol'){if(b._new||!cur[v]){nums.push([v,b._num]);cur[v]=nums.length+1}cur.length=v+1;id=cur[v]}else cur.length=Math.min(cur.length,v+1);num=`<w:numPr><w:ilvl w:val="${v}"/><w:numId w:val="${id}"/></w:numPr>`}else cur=[];
-    const sp=c.contains('tight')?'<w:spacing w:after="0"/>':c.contains('end')?'<w:spacing w:after="160"/>':c.contains('fig')?'<w:spacing w:line="240" w:lineRule="auto"/>':'';
+    const sp=c.contains('fig')?'<w:spacing w:line="240" w:lineRule="auto"/>':'';
     const al=b.dataset.al||(c.contains('fig')?'center':''),bd=b.tagName==='HR'?'<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="888888"/></w:pBdr>':'';
     body+=`<w:p><w:pPr>${sid?`<w:pStyle w:val="${sid}"/>`:''}${pbb}${num}${bd}${sp}${al?`<w:jc w:val="${al==='justify'?'both':al}"/>`:''}</w:pPr>${runs(b,{},geo.CW)}</w:p>`;
   }
   const f=S.font,line=v=>Math.round(240*v),jc=S.align==='justify'?'both':'left',fonts=`<w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:eastAsia="${f}" w:cs="Nirmala UI"/>`;
   const sty=(id,name,pp,rp,next='Normal')=>`<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:next w:val="${next}"/><w:qFormat/><w:pPr>${pp}</w:pPr><w:rPr>${rp}</w:rPr></w:style>`,Q=k=>{const n=Math.round(sz*k);return `<w:sz w:val="${n}"/><w:szCs w:val="${n}"/>`},BB='<w:b/><w:bCs/>';
-  const hd=(i,k,a,z)=>sty('Heading'+i,'heading '+i,`<w:keepNext/><w:keepLines/><w:spacing w:before="${a*20}" w:after="${z*20}" w:line="260" w:lineRule="auto"/><w:jc w:val="left"/><w:outlineLvl w:val="${i-1}"/>`,BB+Q(k));
-  const styles=XML+`<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr>${fonts}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/><w:lang w:val="en-IN" w:bidi="hi-IN"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:widowControl/><w:spacing w:after="160" w:line="${line(S.space)}" w:lineRule="auto"/><w:jc w:val="${jc}"/></w:pPr></w:style>`
-   +sty('Title','Title','<w:keepNext/><w:spacing w:after="320" w:line="260" w:lineRule="auto"/><w:jc w:val="center"/>',BB+Q(1.667))+hd(1,1.333,16,8)+hd(2,1.167,12,6)+hd(3,1,10,4)
-   +sty('Quote','Quote','<w:ind w:left="576" w:right="576"/>','<w:i/><w:iCs/>')+sty('ListParagraph','List Paragraph','<w:spacing w:after="60"/>','','ListParagraph')+sty('Code','Code',`<w:shd w:val="clear" w:color="auto" w:fill="F1F1EE"/><w:spacing w:line="260" w:lineRule="auto"/><w:jc w:val="left"/>`,`<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>${Q(.84)}`,'Code')+sty('TableText','Table Text','<w:spacing w:after="0" w:line="260" w:lineRule="auto"/><w:jc w:val="left"/>','','TableText')+'</w:styles>';
+  const hd=(i,k)=>sty('Heading'+i,'heading '+i,`<w:keepNext/><w:keepLines/><w:jc w:val="left"/><w:outlineLvl w:val="${i-1}"/>`,BB+Q(k));
+  const styles=XML+`<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr>${fonts}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/><w:lang w:val="en-IN" w:bidi="hi-IN"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:widowControl/><w:spacing w:before="0" w:after="${S.gap*20}" w:line="${line(S.space)}" w:lineRule="auto"/><w:jc w:val="${jc}"/></w:pPr></w:style>`
+   +sty('Title','Title','<w:keepNext/><w:jc w:val="center"/>',BB+Q(1.667))+hd(1,1.333)+hd(2,1.167)+hd(3,1)
+   +sty('Quote','Quote','<w:ind w:left="576" w:right="576"/>','<w:i/><w:iCs/>')+sty('ListParagraph','List Paragraph','','','ListParagraph')+sty('Code','Code',`<w:shd w:val="clear" w:color="auto" w:fill="F1F1EE"/><w:jc w:val="left"/>`,`<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>${Q(.84)}`,'Code')+sty('TableText','Table Text','<w:spacing w:after="0"/><w:jc w:val="left"/>','','TableText')+'</w:styles>';
   const abs=(id,fn)=>`<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="hybridMultilevel"/>${[0,1,2,3,4].map(v=>`<w:lvl w:ilvl="${v}"><w:start w:val="1"/>${fn(v)}<w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${720+v*360}" w:hanging="360"/></w:pPr></w:lvl>`).join('')}</w:abstractNum>`;
   const numbering=XML+`<w:numbering ${NS}>${abs(0,v=>`<w:numFmt w:val="bullet"/><w:lvlText w:val="${'•◦▪'[v%3]}"/>`)}${abs(1,v=>`<w:numFmt w:val="${['decimal','lowerLetter','lowerRoman'][v%3]}"/><w:lvlText w:val="%${v+1}."/>`)}<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>${nums.map(([v,n],i)=>`<w:num w:numId="${i+2}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="${v}"><w:startOverride w:val="${n}"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
   const small='<w:rPr><w:color w:val="444444"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>',pp='<w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>',fld=n=>`<w:fldSimple w:instr=" ${n} "><w:r>${small}<w:t>1</w:t></w:r></w:fldSimple>`,T=s=>`<w:r>${small}<w:t xml:space="preserve">${x(s)}</w:t></w:r>`;
