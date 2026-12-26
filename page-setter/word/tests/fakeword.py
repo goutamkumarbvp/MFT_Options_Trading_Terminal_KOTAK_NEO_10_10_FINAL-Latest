@@ -1,0 +1,646 @@
+"""A stand-in for Word 2007, in its own process, with Word's window classes and COM objects.
+Strict: a name that Microsoft's Word 2007 interop file does not have is refused, and so is a wrong number of arguments."""
+import ctypes, json, os, re, sys, time, zipfile, weakref
+import pythoncom, win32gui, win32con, win32api, win32event, winerror
+from ctypes import wintypes
+from win32com.server.policy import DynamicPolicy
+from win32com.server.exception import COMException
+from win32com.server.util import wrap
+from win32com.client import VARIANT
+import lxml.etree as ET
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.environ['PS_OUT']                                                       # the work folder
+LIST = json.load(open(os.path.join(OUT, 'word12.json')))['types']
+PIA = {'Application': '_Application', 'Document': '_Document', 'Font': '_Font', 'ParagraphFormat': '_ParagraphFormat'}
+UNDEF = 9999999
+AUTO = -16777216
+calls = {}
+NUMBERS = {}
+R4 = lambda v: VARIANT(pythoncom.VT_R4, float(v))
+
+
+class Strict(DynamicPolicy):
+    def _getdispid_(self, name, fdex):
+        ob = self._obj_
+        members = LIST[PIA.get(ob.T, ob.T)]['members']
+        if name not in members: raise COMException(scode=winerror.DISP_E_UNKNOWNNAME, desc=f'{ob.T}.{name}')
+        n = NUMBERS.setdefault(name, 1000 + len(NUMBERS))                        # fixed numbers, as in Word's type library
+        self._dyn_dispid_to_name_[n] = name
+        return n
+    def _invokeex_(self, dispid, *a):
+        self._dyn_dispid_to_name_.setdefault(dispid, next((k for k, v in NUMBERS.items() if v == dispid), None))
+        return DynamicPolicy._invokeex_(self, dispid, *a)
+
+
+class Com:
+    T = None
+    def _dynamic_(self, name, lcid, flags, args):
+        m = LIST[PIA.get(self.T, self.T)]['members'][name]
+        kind = 'set' if flags & 4 else 'get' if 'get' in m else 'call'
+        if kind not in m: raise COMException(scode=winerror.DISP_E_MEMBERNOTFOUND, desc=f'{self.T}.{name} {kind}')
+        most = m[kind]['n']; least = sum(1 for _, opt in m[kind]['names'] if not opt)
+        if not least <= len(args) <= most: raise COMException(scode=winerror.DISP_E_BADPARAMCOUNT, desc=f'{self.T}.{name} {len(args)}')
+        calls[f'{self.T}.{name} {kind} {len(args)}'] = calls.get(f'{self.T}.{name} {kind} {len(args)}', 0) + 1
+        app.before(self, name, kind, args)
+        f = getattr(self, ('set_' if kind == 'set' else '') + name, None)
+        if f is None: raise COMException(scode=winerror.DISP_E_EXCEPTION, desc=f'fake Word lacks {self.T}.{name} {kind}')
+        args = [pythoncom_unwrap(a) for a in args]
+        v = f(*args)
+        if isinstance(v, Com): return wrap(v, usePolicy=Strict)
+        if isinstance(v, float): return R4(v)
+        return v
+
+
+def pythoncom_unwrap(a):
+    if type(a).__name__ == 'PyIDispatch': return pythoncom.UnwrapObject(a)._obj_
+    return a
+
+
+def fail(text): raise COMException(scode=-2146823683, desc=text, source='Microsoft Word')
+
+
+# ---------------------------------------------------------------- the text
+class P:
+    """A paragraph: its letters as [letter, direct look, hidden], and its mark."""
+    def __init__(s, text='', style=-1, d=None, f=None, mark='\r', lst=None, cell=None):
+        s.chars = [[c, dict(f or {}), False] for c in text]; s.style = style; s.d = dict(d or {}); s.mark = [mark, dict(f or {}), False]
+        s.lst = lst; s.cell = cell; s.pics = []; s.shapes = 0
+    def __len__(s): return len(s.chars) + 1
+    @property
+    def text(s): return ''.join(c for c, _, h in s.chars if not h)
+    def clone(s):
+        q = P(style=s.style, d=s.d, f=s.mark[1], mark='\r', lst=s.lst, cell=s.cell); return q
+
+
+class Table_:
+    def __init__(s, cols, back=AUTO): s.cols = cols; s.pw = (1, 0); s.back = back
+
+
+class Story:
+    def __init__(s, doc, kind): s.doc = doc; s.kind = kind; s.paras = [P()]; s.live = weakref.WeakSet(); s.marks = {}
+    @property
+    def end(s): return sum(len(p) for p in s.paras)
+    def at(s, pos):
+        for i, p in enumerate(s.paras):
+            if pos < len(p): return i, pos
+            pos -= len(p)
+        return len(s.paras) - 1, len(s.paras[-1]) - 1                            # the end is before the last mark
+    def start(s, i): return sum(len(p) for p in s.paras[:i])
+    def cells(s, a, b):
+        pos = 0
+        for p in s.paras:
+            n = len(p)
+            if pos + n > a and pos < b:
+                for k, c in enumerate(p.chars):
+                    if a <= pos + k < b: yield p, c
+                if a <= pos + n - 1 < b: yield p, p.mark
+            pos += n
+            if pos >= b: break
+    def pars(s, a, b):
+        """Indexes of the paragraphs a range touches; a collapsed range touches the one it is in."""
+        if a >= b: return [s.at(a)[0]]
+        out = []; pos = 0
+        for i, p in enumerate(s.paras):
+            if pos + len(p) > a and pos < b: out.append(i)
+            pos += len(p)
+        return out or [len(s.paras) - 1]
+    def shift(s, a, removed, added):
+        def move(x, stick):
+            if x < a or x == a and not (added and stick and not removed): return x
+            if x >= a + removed: return x - removed + added
+            return a
+        for r in list(s.live): r.s, r.e = move(r.s, False), move(r.e, False)
+        for k, (x, y) in list(s.marks.items()): s.marks[k] = (move(x, True), move(y, False))
+        sel = s.doc.sel
+        if sel.story is s: sel.s, sel.e = move(sel.s, True), move(sel.e, True)
+    def insert(s, pos, text, f=None):
+        """Text at a place, in the look of the letter before."""
+        i, k = s.at(pos); p = s.paras[i]; pos = s.start(i) + k
+        look = f if f is not None else (p.chars[k - 1][1] if k else p.mark[1])
+        s.shift(pos, 0, len(text))
+        for ch in text:
+            if ch == '\r':
+                q = p.clone(); q.chars = p.chars[:k]; q.pics, p.pics = p.pics, []
+                p.chars = p.chars[k:]; s.paras.insert(i, q); i += 1; p = s.paras[i]; k = 0
+            else: p.chars.insert(k, [ch, dict(look), False]); k += 1
+    def insert_paras(s, pos, new, last_joins):
+        """Whole paragraphs, as InsertFile and paste do. last_joins: the last one joins the text behind it instead of keeping its own mark."""
+        i, k = s.at(pos); p = s.paras[i]; pos = s.start(i) + k
+        s.shift(pos, 0, sum(len(q) for q in new) - (1 if last_joins else 0))
+        first, new = new[0], list(new)
+        head = p.chars[:k]; tail = p.chars[k:]
+        for q in new:
+            if p.cell and not q.cell: q.cell = p.cell
+        if head: new[0].chars = head + new[0].chars
+        p.chars = tail
+        if last_joins: p.chars = new[-1].chars + p.chars; new = new[:-1]
+        s.paras[i:i] = new
+    def delete(s, a, b):
+        b = min(b, s.end)
+        if b == s.end:                                                          # the last mark stays
+            b -= 1
+            if a >= b:
+                if a > 0 and a == s.end - 1 and len(s.paras) > 1 and not s.paras[-1].chars and not s.paras[-2].cell:
+                    del s.paras[-2:-1]; q = s.paras[-1]; s.shift(a - 1, 1, 0)   # the empty last paragraph goes, and the one before takes over its look
+                    raise AssertionError('deleted the last paragraph: the look of the one before would be lost')
+                return
+        if a >= b: return
+        i, k = s.at(a); j, m = s.at(b)
+        if i == j: del s.paras[i].chars[k:m]
+        else:
+            for t in {id(p.cell[0]): p.cell[0] for p in s.paras[i:j + (m > 0)] if p.cell}.values():
+                if any(p.cell and p.cell[0] is t for p in s.paras[:i] + s.paras[j:]): fail('cannot delete part of a table')
+            x, y = s.paras[i], s.paras[j]
+            if k == 0: y.chars = y.chars[m:]; del s.paras[i:j]                  # whole paragraphs go; the one behind keeps its look
+            else: y.chars = x.chars[:k] + y.chars[m:]; y.style, y.d, y.lst = x.style, x.d, x.lst; del s.paras[i:j]
+        s.shift(a, b - a, 0)
+    def tables(s, a, b):
+        out = []
+        for i in s.pars(a, b):
+            c = s.paras[i].cell
+            if c and c[0] not in out: out.append(c[0])
+        return out
+
+
+# ---------------------------------------------------------------- looks
+FONT0 = dict(Name='Calibri', NameBi='Times New Roman', Size=11.0, SizeBi=11.0, Bold=0, BoldBi=0, Italic=0, Color=AUTO, Back=AUTO)
+PARA0 = dict(Alignment=0, SpaceBefore=0.0, SpaceAfter=10.0, SpaceBeforeAuto=0, SpaceAfterAuto=0, Rule=5, Line=13.8, LeftIndent=0.0, RightIndent=0.0, FirstLineIndent=0.0, KeepWithNext=0, Back=AUTO)
+BLUE = 0x916F36
+
+
+def styles2007():
+    return {
+        -1: dict(name='Normal', font={}, para={}, next=-1),
+        -63: dict(name='Title', font=dict(Name='Cambria', Size=26.0, SizeBi=26.0, Color=0x5D3617), para=dict(SpaceAfter=15.0, Rule=5, Line=12.0), next=-1, tight=True, border=1),
+        -2: dict(name='Heading 1', font=dict(Name='Cambria', Size=14.0, SizeBi=14.0, Bold=-1, BoldBi=-1, Color=BLUE), para=dict(SpaceBefore=24.0, SpaceAfter=0.0, KeepWithNext=-1), next=-1, level=1),
+        -3: dict(name='Heading 2', font=dict(Name='Cambria', Size=13.0, SizeBi=13.0, Bold=-1, BoldBi=-1, Color=BLUE), para=dict(SpaceBefore=10.0, SpaceAfter=0.0, KeepWithNext=-1), next=-1, level=2),
+        -4: dict(name='Heading 3', font=dict(Name='Cambria', Bold=-1, BoldBi=-1, Color=BLUE), para=dict(SpaceBefore=10.0, SpaceAfter=0.0, KeepWithNext=-1), next=-1, level=3),
+        -20: dict(name='TOC 1', font={}, para=dict(SpaceAfter=5.0), next=-1),
+        -21: dict(name='TOC 2', font={}, para=dict(SpaceAfter=5.0, LeftIndent=11.0), next=-1),
+        -180: dict(name='List Paragraph', font={}, para=dict(LeftIndent=36.0), next=-180, tight=True),
+    }
+
+
+class Font(Com):
+    T = 'Font'
+    def __init__(s, get, put, back=None): s.g = get; s.p = put; s.b = back
+    def _prop(name):
+        def g(s): return s.g(name)
+        def p(s, v): s.p(name, float(v) if name in ('Size', 'SizeBi') else int(v) if name not in ('Name', 'NameBi') else v)
+        return g, p
+    for n in ('Name', 'NameBi', 'Size', 'SizeBi', 'Bold', 'BoldBi', 'Italic', 'Color'): vars()[n], vars()['set_' + n] = _prop(n)
+    def Shading(s): return Shading(s.b)
+
+
+class Shading(Com):
+    T = 'Shading'
+    def __init__(s, gp): s.gp = gp
+    def BackgroundPatternColor(s): return s.gp[0]()
+    def set_BackgroundPatternColor(s, v): s.gp[1](v)
+
+
+class Borders(Com):
+    T = 'Borders'
+    def __init__(s, st): s.st = st
+    def Enable(s): return s.st.get('border', 0)
+    def set_Enable(s, v): s.st['border'] = v
+
+
+class ParagraphFormat(Com):
+    T = 'ParagraphFormat'
+    def __init__(s, get, put): s.g = get; s.p = put
+    def Shading(s): return Shading((lambda: s.g('Back'), lambda v: s.p('Back', v)))
+    def _prop(name):
+        whole = name in ('Alignment', 'KeepWithNext', 'SpaceBeforeAuto', 'SpaceAfterAuto')
+        def g(s): return s.g(name)
+        def p(s, v): s.p(name, int(v) if whole else float(v))
+        return g, p
+    for n in ('Alignment', 'SpaceBefore', 'SpaceAfter', 'SpaceBeforeAuto', 'SpaceAfterAuto', 'LeftIndent', 'RightIndent', 'FirstLineIndent', 'KeepWithNext'): vars()[n], vars()['set_' + n] = _prop(n)
+    def LineSpacing(s): return s.g('Line')
+    def set_LineSpacing(s, v):
+        if s.g('Rule') not in (3, 4, 5, UNDEF): raise AssertionError
+        s.p('Line', float(v))
+    def LineSpacingRule(s):
+        r, l = s.g('Rule'), s.g('Line')
+        if r == UNDEF or l == UNDEF: return UNDEF
+        return {12.0: 0, 18.0: 1, 24.0: 2}.get(l, 5) if r == 5 else r            # as Word: 1.5 lines reads back as 1
+    def set_LineSpacingRule(s, v):
+        s.p('Rule', 5 if v in (0, 1, 2, 5) else v)
+        if v in (0, 1, 2): s.p('Line', {0: 12.0, 1: 18.0, 2: 24.0}[v])
+        elif v == 5: s.p('Line', 12.0)                                           # the hard case: Word starts a new rule at one line
+
+
+def same(vals, name):
+    vals = set(vals)
+    return vals.pop() if len(vals) == 1 else ('' if name in ('Name', 'NameBi') else UNDEF if name not in ('Size', 'SizeBi', 'SpaceBefore', 'SpaceAfter', 'Line', 'LeftIndent', 'RightIndent', 'FirstLineIndent') else float(UNDEF))
+
+
+class Style(Com):
+    T = 'Style'
+    def __init__(s, doc, id): s.doc = doc; s.id = id
+    def NameLocal(s): return s.doc.styles[s.id]['name']
+    def Font(s):
+        st = s.doc.styles[s.id]
+        def get(n): return st['font'].get(n, s.doc.styles[-1]['font'].get(n, FONT0[n]))
+        def put(n, v): st['font'][n] = v; s.doc.touch()
+        return Font(get, put)
+    def ParagraphFormat(s):
+        st = s.doc.styles[s.id]
+        def get(n): return st['para'].get(n, s.doc.styles[-1]['para'].get(n, PARA0[n]))
+        def put(n, v): st['para'][n] = v; s.doc.touch()
+        return ParagraphFormat(get, put)
+    def Borders(s): return Borders(s.doc.styles[s.id])
+    def NoSpaceBetweenParagraphsOfSameStyle(s): return bool(s.doc.styles[s.id].get('tight'))
+    def set_NoSpaceBetweenParagraphsOfSameStyle(s, v): s.doc.styles[s.id]['tight'] = v
+
+
+class Coll(Com):
+    def __init__(s, T, items): s.T = T; s.items = items
+    def Count(s): return len(s.items)
+    def Item(s, i):
+        if not 1 <= i <= len(s.items): fail('The requested member of the collection does not exist.')
+        return s.items[i - 1]
+    def First(s): return s.items[0]
+    def Last(s): return s.items[-1]
+
+
+class Paragraph(Com):
+    T = 'Paragraph'
+    def __init__(s, story, p): s.st = story; s.p = p
+    def i(s): return s.st.paras.index(s.p)
+    def Range(s): a = s.st.start(s.i()); return Range(s.st, a, a + len(s.p))
+    def Next(s, n=1):
+        i = s.i() + n
+        return Paragraph(s.st, s.st.paras[i]) if i < len(s.st.paras) else None
+    def OutlineLevel(s): return s.st.doc.styles[s.p.style].get('level', 10)
+    def Format(s): return s.Range().ParagraphFormat()
+    def Style(s): return Style(s.st.doc, s.p.style)
+    def set_Style(s, v):
+        d = s.st.doc
+        if v not in d.styles: fail('style')
+        s.p.style = v; s.p.d = {}
+        if v in (-2, -3, -4, -63, -1): s.p.lst = None
+        looks = [c[1] for c in s.p.chars] or [{}]
+        for key in FONT0:                                                        # Word clears a direct look that most of the paragraph has
+            if sum(key in f for f in looks) * 2 > len(looks):
+                for f in looks: f.pop(key, None)
+        s.p.mark[1].clear(); d.touch()
+
+
+class Range(Com):
+    T = 'Range'
+    def __init__(s, story, a, b):
+        s.st = story; s.s = max(0, min(a, story.end)); s.e = max(s.s, min(b, story.end)); story.live.add(s)
+    def Start(s): return s.s
+    def End(s): return s.e
+    def Text(s):
+        out = []
+        for p, c in s.st.cells(s.s, s.e):
+            if not c[2]: out.append('\r\a' if c is p.mark and p.cell else c[0])
+        return ''.join(out)
+    def set_Text(s, v): s.st.delete(s.s, s.e); s.st.insert(s.s, v); s.st.doc.touch()
+    def Paragraphs(s): return Coll('Paragraphs', [Paragraph(s.st, s.st.paras[i]) for i in s.st.pars(s.s, s.e)])
+    def _chars(s):
+        c = list(s.st.cells(s.s, s.e))
+        if not c: i, k = s.st.at(s.s); p = s.st.paras[i]; c = [(p, p.chars[k] if k < len(p.chars) else p.mark)]
+        return c
+    def Font(s):
+        doc = s.st.doc
+        def get(n): return same([doc.look(p, c, n) for p, c in s._chars()], n)
+        def put(n, v):
+            for p, c in s._chars(): c[1][n] = v
+            doc.touch()
+        return Font(get, put, (lambda: get('Back'), lambda v: put('Back', v)))
+    def _para(s):
+        doc = s.st.doc; ps = [s.st.paras[i] for i in s.st.pars(s.s, s.e)]
+        def get(n): return same([doc.form(p, n) for p in ps], n)
+        def put(n, v):
+            for p in ps: p.d[n] = v
+            doc.touch()
+        return get, put
+    def ParagraphFormat(s): return ParagraphFormat(*s._para())
+    def Shading(s): g, p = s._para(); return Shading((lambda: g('Back'), lambda v: p('Back', v)))
+    def Information(s, n): assert n == 12; return s.st.paras[s.st.at(s.s)[0]].cell is not None
+    def ListFormat(s): return ListFormat(s.st.paras[s.st.at(s.s)[0]])
+    def ShapeRange(s): return Coll('ShapeRange', [0] * sum(s.st.paras[i].shapes for i in s.st.pars(s.s, s.e)))
+    def Fields(s): return Fields(s)
+    def Bookmarks(s): return Coll('Bookmarks', [k for k, (x, y) in s.st.marks.items() if x < s.e and y > s.s])
+    def Tables(s): return Coll('Tables', [Table(s.st, t) for t in s.st.tables(s.s, s.e)])
+    def InlineShapes(s): return Coll('InlineShapes', [InlineShape(s.st, p, q) for i in s.st.pars(s.s, s.e) for p in [s.st.paras[i]] for q in p.pics])
+    def Sections(s): return s.st.doc.obj().Sections()
+    def Collapse(s, d=1):
+        if d == 0: s.s = s.e
+        else: s.e = s.s
+    def MoveEnd(s, unit=1, n=1): assert unit == 1; s.e = max(0, min(s.st.end, s.e + n)); s.s = min(s.s, s.e); return n
+    def InsertAfter(s, t):
+        at = s.e if s.e < s.st.end else s.e - 1
+        s.st.insert(at, t); s.e = at + len(t); s.st.doc.touch()
+    def Delete(s): s.st.delete(s.s, s.e); s.e = s.s; s.st.doc.touch(); return 1
+    def InsertFile(s, path, *a):
+        assert s.s == s.e
+        s.st.insert_paras(s.s, read_docx(path, s.st.doc), app.joins); s.st.doc.touch()
+    def WordOpenXML(s): return '<?xml version="1.0" standalone="yes"?>\r\n<?mso-application progid="Word.Document"?>\r\n<t>' + re.sub('[<&\x00-\x08\x0b\x0c]', '?', s.Text()) + '</t>'
+
+
+class ListFormat(Com):
+    T = 'ListFormat'
+    def __init__(s, p): s.p = p
+    def ListType(s): return 0 if not s.p.lst else {'bullet': 2, 'number': 3}[s.p.lst[2]]
+
+
+class Fields(Com):
+    T = 'Fields'
+    def __init__(s, r): s.r = r
+    def Count(s): return sum(1 for _, c in s.r.st.cells(s.r.s, s.r.e) if c[0] == '\x13')
+    def Add(s, r, kind=-1, *a):
+        code = {33: 'PAGE', 26: 'NUMPAGES'}[kind]
+        st = r.st; i, k = st.at(r.s); p = st.paras[i]
+        new = [['\x13', {}, True]] + [[c, {}, True] for c in code] + [['\x14', {}, True], ['1', {}, False], ['\x15', {}, True]]
+        st.shift(st.start(i) + k, 0, len(new)); p.chars[k:k] = new
+
+
+class InlineShape(Com):
+    T = 'InlineShape'
+    def __init__(s, st, p, q): s.st = st; s.p = p; s.q = q
+    def Range(s): return Paragraph(s.st, s.p).Range()
+    def Width(s): return s.q[0]
+    def Height(s): return s.q[1]
+    def set_Width(s, v): k = v / s.q[0]; s.q[0] = float(v)
+    def set_Height(s, v): k = v / s.q[1]; s.q[1] = float(v); s.q[0] *= k           # with the sides locked, the other follows
+
+
+class Table(Com):
+    T = 'Table'
+    def __init__(s, st, t): s.st = st; s.t = t
+    def Range(s):
+        idx = [i for i, p in enumerate(s.st.paras) if p.cell and p.cell[0] is s.t]
+        return Range(s.st, s.st.start(idx[0]), s.st.start(idx[-1]) + len(s.st.paras[idx[-1]]))
+    def Columns(s): return Coll('Columns', [0] * s.t.cols)
+    def Shading(s): return Shading((lambda: s.t.back, lambda v: setattr(s.t, 'back', v)))
+    def PreferredWidthType(s): return s.t.pw[0]
+    def PreferredWidth(s): return float(s.t.pw[1])
+    def AutoFitBehavior(s, n): assert n == 2; s.t.pw = (2, 100)
+
+
+class PageSetup(Com):
+    T = 'PageSetup'
+    def __init__(s, v): s.v = v
+    def _prop(name):
+        def g(s): return s.v[name]
+        def p(s, x):
+            v = s.v
+            if name == 'Orientation':
+                if x != v['Orientation']: v['PageWidth'], v['PageHeight'] = v['PageHeight'], v['PageWidth']
+                v[name] = x; return
+            v[name] = float(x) if isinstance(v[name], float) else int(x)
+            if v['LeftMargin'] + v['RightMargin'] + v['Gutter'] > v['PageWidth'] - 20: fail('The margins are too large for the page width.')
+            if v['TopMargin'] + v['BottomMargin'] > v['PageHeight'] - 20: fail('The margins are too large for the page height.')
+        return g, p
+    for n in ('Orientation', 'PageWidth', 'PageHeight', 'MirrorMargins', 'Gutter', 'TopMargin', 'BottomMargin', 'LeftMargin', 'RightMargin', 'HeaderDistance', 'FooterDistance', 'LayoutMode'): vars()[n], vars()['set_' + n] = _prop(n)
+
+
+class HeaderFooter(Com):
+    T = 'HeaderFooter'
+    def __init__(s, st): s.st = st
+    def LinkToPrevious(s): return False
+    def Range(s): return Range(s.st, 0, s.st.end)
+
+
+class Section(Com):
+    T = 'Section'
+    def __init__(s, d): s.d = d
+    def PageSetup(s): return PageSetup(s.d.page)
+    def Footers(s): return Coll('HeadersFooters', [HeaderFooter(s.d.foot)])
+    def Range(s): return Range(s.d.main, 0, s.d.main.end)
+
+
+class Styles(Com):
+    T = 'Styles'
+    def __init__(s, d): s.d = d
+    def Item(s, i):
+        if i not in s.d.styles: fail('The requested member of the collection does not exist.')
+        return Style(s.d, i)
+
+
+class Bookmark(Com):
+    T = 'Bookmark'
+    def __init__(s, st, k): s.st = st; s.k = k
+    def Range(s): return Range(s.st, *s.st.marks[s.k])
+    def Delete(s): del s.st.marks[s.k]
+
+
+class Bookmarks(Com):
+    T = 'Bookmarks'
+    def __init__(s, st): s.st = st
+    def Count(s): return len(s.st.marks)
+    def Exists(s, k): return k in s.st.marks
+    def Item(s, k):
+        if k not in s.st.marks: fail('The requested member of the collection does not exist.')
+        return Bookmark(s.st, k)
+    def Add(s, k, r):
+        if not re.match(r'[A-Za-z]\w{0,39}$', k): fail('Bad bookmark name')
+        s.st.marks[k] = (r.s, r.e); return Bookmark(s.st, k)
+
+
+class Selection(Com):
+    T = 'Selection'
+    def __init__(s, d): s.d = d; s.story = d.main; s.s = s.e = 0
+    def StoryType(s): return 1 if s.story is s.d.main else 9
+    def Start(s): return s.s
+    def End(s): return s.e
+    def Range(s): return Range(s.story, s.s, s.e)
+    def Paragraphs(s): return s.Range().Paragraphs()
+    def Information(s, n): return s.Range().Information(n)
+    def Tables(s): return s.Range().Tables()
+
+
+class Window(Com):
+    T = 'Window'
+    def __init__(s, d): s.d = d
+    def Application(s): return app.com
+    def Document(s): return s.d.obj()
+    def Selection(s): return s.d.sel
+
+
+class Document(Com):
+    T = 'Document'
+    def __init__(s, d): s.d = d
+    def Name(s): return s.d.name
+    def FullName(s): return (s.d.path + '\\' if s.d.path else '') + s.d.name
+    def Path(s): return s.d.path
+    def ProtectionType(s): return s.d.protection
+    def TrackRevisions(s): return s.d.track
+    def set_TrackRevisions(s, v): s.d.track = v
+    def Saved(s): return s.d.saved
+    def set_Saved(s, v): s.d.saved = v
+    def UndoClear(s): s.d.undo = 0
+    def Content(s): return Range(s.d.main, 0, s.d.main.end)
+    def Range(s, a=0, b=None):
+        if b is None: b = s.d.main.end
+        if a < 0 or b > s.d.main.end or a > b: fail('Value out of range')
+        return Range(s.d.main, a, b)
+    def Paragraphs(s): return s.Content().Paragraphs()
+    def Tables(s): return s.Content().Tables()
+    def TablesOfContents(s):
+        at = [i for i, p in enumerate(s.d.main.paras) if p.style <= -20 and p.style >= -28]
+        return Coll('TablesOfContents', [Toc(s.d.main, s.d.main.start(at[0]), s.d.main.start(at[-1]) + len(s.d.main.paras[at[-1]]))] if at else [])
+    def Sections(s): return Coll('Sections', [Section(s.d)])
+    def Styles(s): return Styles(s.d)
+    def Bookmarks(s): return Bookmarks(s.d.main)
+    def ActiveWindow(s): return Window(s.d)
+    def ComputeStatistics(s, n, *a): assert n == 2; return 1 + s.d.main.end // 2500
+
+
+class Toc(Com):
+    T = 'TableOfContents'
+    def __init__(s, st, a, b): s.r = Range(st, a, b)
+    def Range(s): return s.r
+
+
+class Documents(Com):
+    T = 'Documents'
+    def Count(s): return len(app.docs)
+    def Item(s, i): return app.docs[i - 1].obj()
+    def Open(s, path, *a): app.opened.append(path); return app.docs[0].obj()
+
+
+class Application(Com):
+    T = 'Application'
+    def Documents(s): return Documents()
+    def ScreenUpdating(s): return app.updating
+    def set_ScreenUpdating(s, v): app.updating = v
+
+
+class Doc:
+    def __init__(s, name, path='', a4=False):
+        s.name = name; s.path = path; s.protection = -1; s.track = False; s.saved = True; s.undo = 0
+        s.styles = styles2007(); s.main = None; s.sel = None
+        s.main = Story(s, 1); s.sel = Selection(s); s.foot = Story(s, 9)
+        s.page = dict(Orientation=0, PageWidth=612.0, PageHeight=792.0, MirrorMargins=0, Gutter=0.0, TopMargin=72.0, BottomMargin=72.0, LeftMargin=72.0, RightMargin=72.0, HeaderDistance=36.0, FooterDistance=36.0, LayoutMode=0)
+        s.hwnd = None; s._obj = None
+    def obj(s): s._obj = s._obj or Document(s); return s._obj
+    def touch(s): s.saved = False; s.undo += 1
+    def look(s, p, c, n):
+        if n in c[1]: return c[1][n]
+        return s.styles[p.style]['font'].get(n, s.styles[-1]['font'].get(n, FONT0[n]))
+    def form(s, p, n):
+        if n in p.d: return p.d[n]
+        return s.styles[p.style]['para'].get(n, s.styles[-1]['para'].get(n, PARA0[n]))
+    def dump(s):
+        out = []
+        for p in s.main.paras:
+            looks = [c for c in p.chars if not c[2]] or [p.mark]
+            f = lambda n: same([s.look(p, c, n) for c in looks], n)
+            out.append(dict(text=p.text, style=s.styles[p.style]['name'], font=f('Name'), size=f('Size'), bold=f('Bold'), color=f('Color'), back=f('Back'), align=s.form(p, 'Alignment'), before=s.form(p, 'SpaceBefore'), after=s.form(p, 'SpaceAfter'),
+                            line=s.form(p, 'Line') if s.form(p, 'Rule') == 5 else -1, left=s.form(p, 'LeftIndent'), list=p.lst and p.lst[1:], cell=bool(p.cell), keep=s.form(p, 'KeepWithNext')))
+        return out
+
+
+W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+
+
+def read_docx(path, doc):
+    """The paragraphs of a .docx, taking the styles of the document they come into, as InsertFile does."""
+    z = zipfile.ZipFile(path); body = ET.fromstring(z.read('word/document.xml'))[0]
+    num = ET.fromstring(z.read('word/numbering.xml')) if 'word/numbering.xml' in z.namelist() else None
+    ids = {'Normal': -1, 'Title': -63, 'Heading1': -2, 'Heading2': -3, 'Heading3': -4, 'ListParagraph': -180}
+    kinds = {}
+    if num is not None:
+        ab = {a.get(W + 'abstractNumId'): a for a in num.findall(W + 'abstractNum')}
+        for n in num.findall(W + 'num'):
+            a = ab[n.find(W + 'abstractNumId').get(W + 'val')]
+            for l in a.findall(W + 'lvl'): kinds[n.get(W + 'numId'), l.get(W + 'ilvl')] = 'bullet' if l.find(W + 'numFmt').get(W + 'val') == 'bullet' else 'number'
+    def par(x, cell=None):
+        pr = x.find(W + 'pPr'); g = lambda t: pr.find(W + t) if pr is not None else None
+        st = g('pStyle'); q = P(style=ids[st.get(W + 'val')] if st is not None else -1, mark='\a' if cell else '\r', cell=cell)
+        n = g('numPr')
+        if n is not None: l, i = n.find(W + 'ilvl').get(W + 'val'), n.find(W + 'numId').get(W + 'val'); q.lst = (i, int(l), kinds[i, l]); q.d['LeftIndent'] = 36.0 * (int(l) + 1); q.d['FirstLineIndent'] = -18.0
+        j = g('jc')
+        if j is not None: q.d['Alignment'] = {'left': 0, 'center': 1, 'both': 3}[j.get(W + 'val')]
+        sp = g('spacing')
+        if sp is not None:
+            for a, b in (('before', 'SpaceBefore'), ('after', 'SpaceAfter')):
+                if sp.get(W + a): q.d[b] = int(sp.get(W + a)) / 20
+        for r in x.iter(W + 'r'):
+            rp = r.find(W + 'rPr'); f = {}
+            if rp is not None:
+                if rp.find(W + 'b') is not None: f['Bold'] = -1
+                if rp.find(W + 'i') is not None: f['Italic'] = -1
+                if rp.find(W + 'rFonts') is not None: f['Name'] = rp.find(W + 'rFonts').get(W + 'ascii')
+                if rp.find(W + 'rStyle') is not None: f['Color'] = 0xFF0000
+            link = r.getparent().tag == W + 'hyperlink'
+            if link: q.chars += [[c, {}, True] for c in '\x13HYPERLINK "u"\x14']
+            for t in r:
+                if t.tag == W + 't': q.chars += [[c, dict(f), False] for c in t.text]
+                if t.tag == W + 'br': q.chars.append(['\v', dict(f), False])
+            if link: q.chars.append(['\x15', {}, True])
+        return q
+    out = []
+    for x in body:
+        if x.tag == W + 'p': out.append(par(x))
+        if x.tag == W + 'tbl':
+            rows = x.findall(W + 'tr'); t = Table_(max(len(r.findall(W + 'tc')) for r in rows)); t.pw = (2, 100)
+            for i, r in enumerate(rows):
+                for j, c in enumerate(r.findall(W + 'tc')):
+                    ps = c.findall(W + 'p')
+                    for k, y in enumerate(ps): q = par(y, (t, i, j)); q.mark[0] = '\a' if k == len(ps) - 1 else '\r'; out.append(q)
+                out.append(P(mark='\a', cell=(t, i, -1)))
+    return out
+
+
+# ---------------------------------------------------------------- windows
+oleacc = ctypes.WinDLL('oleacc'); oleacc.LresultFromObject.restype = ctypes.c_ssize_t
+oleacc.LresultFromObject.argtypes = [ctypes.c_void_p, wintypes.WPARAM, ctypes.c_void_p]
+IDISP = (ctypes.c_byte * 16)(*bytes.fromhex('0004020000000000C000000000000046'))
+
+
+class App:
+    def __init__(s):
+        s.docs = []; s.opened = []; s.updating = True; s.com = Application(); s.joins = False; s.refuse = 0; s.hooks = []; s.keep = {}
+    def before(s, ob, name, kind, args):
+        for h in list(s.hooks): h(ob, name, kind, args)
+    def windows(s):
+        wc = win32gui.WNDCLASS(); wc.lpszClassName = 'OpusApp'; wc.hbrBackground = win32con.COLOR_WINDOW + 1; wc.lpfnWndProc = {}; win32gui.RegisterClass(wc)
+        wc = win32gui.WNDCLASS(); wc.lpszClassName = '_WwG'; wc.hbrBackground = win32con.COLOR_WINDOW + 1; wc.lpfnWndProc = {0x3D: s.getobject}; win32gui.RegisterClass(wc)
+    def show(s, doc):
+        doc.hwnd = win32gui.CreateWindow('OpusApp', doc.name + ' - Microsoft Word', win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE, 40, 60, 760, 640, 0, 0, 0, None)
+        doc.pane = win32gui.CreateWindow('_WwG', '', win32con.WS_CHILD | win32con.WS_VISIBLE, 0, 40, 740, 560, doc.hwnd, 0, 0, None)
+        s.docs.insert(0, doc); s.front(doc)
+    def front(s, doc): win32gui.SetForegroundWindow(doc.hwnd)
+    def getobject(s, h, m, w, l):
+        if l & 0xFFFFFFFF != 0xFFFFFFF0: return 0
+        doc = next(d for d in s.docs if d.pane == h)
+        ob = wrap(Window(doc), usePolicy=Strict); s.keep[h] = ob
+        p = int(re.search(r'obj at 0x([0-9A-Fa-f]+)', repr(ob)).group(1), 16)
+        return oleacc.LresultFromObject(IDISP, w, p)
+
+
+class Filter:
+    """While a dialog is open, Word turns calls from other programs away before they reach an object. An IMessageFilter, made by hand."""
+    on = 0; turned = 0                                                          # 1 rejected, 2 retry later
+    def start():
+        F = ctypes.WINFUNCTYPE; V = ctypes.c_void_p; U = ctypes.c_ulong; L = ctypes.c_long
+        def query(me, iid, out): out[0] = me; return 0
+        def incoming(me, kind, task, ticks, info):
+            if not Filter.on: return 0
+            Filter.turned += 1; return Filter.on
+        Filter.parts = [F(L, V, V, ctypes.POINTER(V))(query), F(U, V)(lambda me: 2), F(U, V)(lambda me: 1), F(U, V, U, V, U, V)(incoming), F(U, V, V, U, U)(lambda *a: 0xFFFFFFFF), F(U, V, V, U, U)(lambda *a: 2)]
+        Filter.table = (V * 6)(*[ctypes.cast(f, V).value for f in Filter.parts]); Filter.ob = (V * 1)(ctypes.addressof(Filter.table))
+        hr = ctypes.WinDLL('ole32').CoRegisterMessageFilter(ctypes.byref(Filter.ob), None); assert hr == 0, hr
+
+
+app = App()
+Filter.start()
+
+
+def run(user, limit=100):
+    """Runs the user's actions, a generator that yields how long to wait, while Word answers other programs."""
+    t0 = time.time(); due = t0
+    while time.time() - t0 < limit:
+        win32event.MsgWaitForMultipleObjects([], 0, 4, win32event.QS_ALLINPUT)
+        pythoncom.PumpWaitingMessages()
+        if time.time() >= due:
+            try: due = time.time() + (next(user) or 0)
+            except StopIteration: return True
+    return False
