@@ -1,6 +1,6 @@
 #!/bin/bash
-# run.sh [test[:joins]]...  Builds Page Setter with PAGE-SETTER.cmd, as a user does, then runs the tests against the stand-in
-# for Word 2007, up to three at a time, each in its own test Windows. PS_WORK is the work folder described in README.md.
+# run.sh [test[:joins]]...  Runs RUN-ALL.bat as a user does, which builds Page Setter and opens Word (the stand-in for Word 2007), then the
+# tests with that program, up to three at a time, each in its own test Windows. PS_WORK is the work folder described in README.md.
 W=$(realpath "${PS_WORK:?set PS_WORK to the work folder}"); HERE=$(dirname "$(realpath "$0")"); WORD=$(realpath "$HERE/.."); export LC_ALL=C.UTF-8
 [ $# -gt 0 ] || set -- new_page paste paste:joins old_file ask ask:joins typing documents answers chatgpt_app window wide_table
 dos() { echo "Z:$1" | tr / '\\'; }
@@ -11,18 +11,26 @@ home() { local d; for d in "$W/wp$1"/drive_c/users/*/AppData/Local; do echo "$d/
 
 for n in 1 2 3; do pgrep -f "Xvfb :$((90 + n)) " >/dev/null || { setsid Xvfb :$((90 + n)) -screen 0 1366x768x24 >/dev/null 2>&1 & }; done; sleep 1
 if [ -z "$NOBUILD" ]; then
-  u=$(dirname "$(dirname "$(dirname "$(home 1)")")"); d="$u/Downloads/My Files/word"; rm -rf "$d"; mkdir -p "$d"; cp -r "$WORD"/{PAGE-SETTER.cmd,src} "$d/"
-  sed -i 's#/platform:x86#/platform:x64#' "$d/PAGE-SETTER.cmd"                  # Ubuntu's Wine has no 32-bit part
-  rm -f "$(home 1)/PageSetter.exe"
-  (cd "$d"; win 1 cmd.exe /c PAGE-SETTER.cmd </dev/null >"$W/build.txt" 2>&1 &)
-  for i in $(seq 80); do sleep 0.5; [ -f "$(home 1)/PageSetter.exe" ] && pgrep -f "PageSetter.exe new" >/dev/null && break; done; sleep 2
-  win 1 "$(dos "$(home 1)/PageSetter.exe")" quit >/dev/null 2>&1 </dev/null
-  [ -f "$(home 1)/PageSetter.exe" ] || { cat "$W/build.txt" "$(home 1)/build.txt"; exit 1; }
-  for n in 2 3; do mkdir -p "$(home $n)"; cp "$(home 1)/PageSetter.exe" "$(home $n)/"; done
   for n in 1 2 3; do                                                            # links open in the browser that browser.py plays
     py=$(python $n); p="$W/wp$n/drive_c/$(echo "${py#C:\\}" | tr '\\' /)"; [ -f "$p/chrome.exe" ] || cp "$p/python.exe" "$p/chrome.exe"
     win $n reg.exe add 'HKCR\https' /v 'URL Protocol' /d '' /f >/dev/null 2>&1; win $n reg.exe add 'HKCR\https\shell\open\command' /ve /d "\"$py\\chrome.exe\" \"$(dos "$HERE/browser.py")\" \"%1\"" /f >/dev/null 2>&1
   done
+  # winword.exe, found the way Windows finds it, opens the stand-in with test_run_all.py
+  o="$W/wp1/drive_c/Program Files/Microsoft Office/Office12"; mkdir -p "$o"; echo "class P { static void Main() { System.Diagnostics.Process.Start(@\"$(python 1)\\python.exe\", @\"$(dos "$HERE/test_run_all.py")\").WaitForExit(); } }" >"$W/winword.cs"
+  mcs -out:"$o/WINWORD.EXE" "$W/winword.cs"; win 1 reg.exe add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\winword.exe' /ve /d 'C:\Program Files\Microsoft Office\Office12\WINWORD.EXE' /f >/dev/null 2>&1
+  u=$(dirname "$(dirname "$(dirname "$(home 1)")")"); d="$u/Downloads/My Files/word"; rm -rf "$d"; mkdir -p "$d"; cp -r "$WORD"/{RUN-ALL.bat,src} "$d/"
+  sed -i 's#/platform:x86#/platform:x64#' "$d/RUN-ALL.bat"                        # Ubuntu's Wine has no 32-bit part, and its fc.exe is empty
+  echo 'using System.IO; class P { static int Main(string[] a) { return !File.Exists(a[1]) || !File.Exists(a[2]) ? 2 : File.ReadAllText(a[1]) == File.ReadAllText(a[2]) ? 0 : 1; } }' >"$W/fc.cs"; mcs -out:"$d/fc.exe" "$W/fc.cs"
+  rm -f "$(home 1)"/{PageSetter.exe,source.txt,settings.txt} "$W"/browser-run_all-*.json "$W"/{out-run_all,again}.txt
+  for out in build again; do (cd "$d"; win 1 PS_OUT="$(dos "$W")" PS_TEST=run_all cmd.exe /c RUN-ALL.bat </dev/null >"$W/$out.txt" 2>&1); done
+  [ -f "$(home 1)/PageSetter.exe" ] || { cat "$W/build.txt" "$(home 1)/build.txt"; exit 1; }
+  for i in $(seq 40); do grep -qaE "^[0-9]+ ok|Traceback" "$W/out-run_all.txt" 2>/dev/null && break; sleep 0.5; done
+  echo "== run_all"; grep -aE "^(ok|FAIL) |^[0-9]+ ok|Traceback|Error" "$W/out-run_all.txt" || { echo "FAIL Word did not open"; cat "$W/build.txt"; }
+  # Word was closed and is opened again, as a new process, while Page Setter goes on
+  win 1 PS_OUT="$(dos "$W")" PS_TEST=word_again "$(python 1)\python.exe" "$(dos "$HERE/test_new_page.py")" >/dev/null 2>&1 </dev/null
+  echo "== word_again"; grep -aE "^(ok|FAIL) |^[0-9]+ ok|Traceback|Error" "$W/out-word_again.txt" || echo "FAIL no result"
+  win 1 "$(dos "$(home 1)/PageSetter.exe")" quit >/dev/null 2>&1 </dev/null
+  for n in 2 3; do mkdir -p "$(home $n)"; cp "$(home 1)/PageSetter.exe" "$(home $n)/"; done
 fi
 
 one() {                                                                         # one test in one test Windows; again if Wine's own X11 driver fell over
@@ -43,4 +51,4 @@ pids=
 for n in 1 2 3; do (while t=$(flock "$W/todo.txt" sh -c 'head -1 "$0"; sed -i 1d "$0"' "$W/todo.txt"); [ -n "$t" ]; do one $n "$t"; done) & pids="$pids $!"; done
 wait $pids
 for t in "$@"; do cat "$W/result-${t/:/-}.txt"; done
-! grep -lE "FAIL|Traceback" $(for t in "$@"; do echo "$W/result-${t/:/-}.txt"; done) >/dev/null
+! grep -lE "FAIL [^\[]|Traceback" "$W"/out-{run_all,word_again}.txt $(for t in "$@"; do echo "$W/result-${t/:/-}.txt"; done) >/dev/null

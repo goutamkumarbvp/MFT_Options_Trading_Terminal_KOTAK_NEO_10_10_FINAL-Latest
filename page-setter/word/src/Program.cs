@@ -1,7 +1,7 @@
 // The small window, and the ways to start the program:
 //   PageSetter.exe         the window; it stays joined to Word ("quiet": only the small icon next to the clock, "new": also puts a shortcut on the desktop)
 //   PageSetter.exe mcp     what the ChatGPT app starts, to get questions from Word and send answers there
-//   PageSetter.exe quit    closes the running one, so that PAGE-SETTER.cmd can replace it
+//   PageSetter.exe quit    closes the running one, so that RUN-ALL.bat can replace it
 using System;
 using System.Diagnostics;
 using System.Drawing;

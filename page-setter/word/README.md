@@ -8,12 +8,12 @@ Word 2007 aur uske baad ke sabhi Word (Windows) ke liye. API key, Codex ya Claud
 ## Ek baar ki setting
 
 1. ZIP file par right-click > **Properties** > neeche **Unblock** par tick (agar dikhe) > OK. Phir right-click > **Extract All**.
-2. Extract kiye hue `word` folder me **`PAGE-SETTER.cmd`** par double-click karein. "Windows protected your PC" aaye to **More info > Run anyway**.
-3. Page Setter ki chhoti window khulegi. Word kholte hi us par **"Word se juda hai"** hara dikhega.
-4. Hamesha juda rakhne ke liye us window me **"Computer ke saath chalu ho"** par tick karein.
-5. Apne browser me **chatgpt.com** kholkar apne account se login kar lein.
+2. Extract kiye hue folder me **`RUN-ALL.bat`** par double-click karein. "Windows protected your PC" aaye to **More info > Run anyway**. Page Setter, ChatGPT aur Word teeno ek saath khulte hain.
+3. Page Setter ki chhoti window par **"Word se juda hai"** hara dikhega.
+4. Browser me khule ChatGPT me apne account se login kar lein.
+5. Hamesha juda rakhne ke liye Page Setter ki window me **"Computer ke saath chalu ho"** par tick karein.
 
-Kuch download nahi hota: program aapke computer par, Windows ke apne C# compiler se banta hai. Agli baar se desktop par **Page Setter** icon se kholein.
+Kuch download nahi hota: pehli baar program aapke computer par, Windows ke apne C# compiler se banta hai. Agli baar bhi `RUN-ALL.bat` chala sakte hain, Word aur Page Setter khule hon to dobara nahi khulte. Ya desktop par **Page Setter** icon se sirf Page Setter kholein.
 
 ## Likhna aur paste karna
 
@@ -63,4 +63,4 @@ Windows 10 ya 11 par ChatGPT ka Windows app ho to window me **"ChatGPT ke Window
 
 ## Code
 
-`src/` is the whole program (C# 3, .NET Framework 2.0 or later, late-bound COM). `PAGE-SETTER.cmd` compiles it. Tests: see [tests](tests/README.md).
+`src/` is the whole program (C# 3, .NET Framework 2.0 or later, late-bound COM). `RUN-ALL.bat` compiles it, then starts it, ChatGPT and Word. Tests: see [tests](tests/README.md).
