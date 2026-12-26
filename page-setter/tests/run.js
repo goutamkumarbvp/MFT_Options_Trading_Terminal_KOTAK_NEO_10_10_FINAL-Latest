@@ -1,0 +1,64 @@
+// node page-setter/tests/run.js [output dir]   (needs Playwright + Chromium)
+const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),os=require('os'),assert=require('assert');
+const out=process.argv[2]||fs.mkdtempSync(path.join(os.tmpdir(),'page-setter-'));
+(async()=>{
+  const br=await chromium.launch(),errs=[];let fails=0;
+  const open=async(vp={width:1360,height:900})=>{const c=await br.newContext({viewport:vp,acceptDownloads:true}),p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));await p.route(/^https:/,r=>r.abort());await p.goto('file://'+path.resolve(__dirname,'../index.html'));return p};
+  const paste=(p,html,text)=>p.evaluate(([h,t])=>{const d=new DataTransfer;if(h)d.setData('text/html',h);d.setData('text/plain',t);doc.focus();doc.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))},[html,text]);
+  const shape=p=>p.evaluate(()=>{const d=document.createElement('div');d.innerHTML=PageSetter.clean();return [...d.children].map(b=>[b.tagName.toLowerCase()+(b.className?'.'+b.className.split(' ')[0]:'')+(b.dataset.list?':'+b.dataset.list+(b.dataset.lv||0):''),b.textContent])});
+  // every block must lie inside the printable area of its page
+  const fits=p=>p.evaluate(()=>{const g=PageSetter.geo,z=PageSetter.zoom,t=doc.getBoundingClientRect().top,bad=[];for(const b of doc.children){if(b.classList.contains('pb'))continue;const r=b.getBoundingClientRect(),y=(r.top-t)/z,e=(r.bottom-t)/z,n=Math.floor(y/(g.H+24)),a=n*(g.H+24)+g.mt;if(y<a-1||e>a+g.CH+1.5)bad.push([n,b.tagName,y-a,e-a-g.CH,b.textContent.slice(0,30)])}return bad});
+  const t=async(n,f)=>{try{await f();console.log('ok   '+n)}catch(e){fails++;console.log('FAIL '+n+'\n'+e.message)}};
+  const same=(a,b)=>{let i=0;while(i<a.length&&a[i]===b[i])i++;assert(a===b,`differs at ${i} of ${a.length}/${b.length}: ${JSON.stringify(a.slice(i-20,i+40))} | ${JSON.stringify(b.slice(i-20,i+40))}`)};
+  const words=n=>Array.from({length:n},(_,i)=>['market','the','paper','every','margin','quiet','of','line'][i*7%8]+(i%9?'':i)).join(' ')+'.';
+
+  await t('sample text',async()=>{const p=await open();await p.screenshot({path:out+'/empty.png'});await p.click('#sample');const s=await shape(p);console.log(s.map(x=>x[0]).join(' '));
+    assert.equal(s[0][0],'p.title');assert(s.some(x=>x[0]==='h1'&&/^1\. Intro/.test(x[1])));assert(s.some(x=>x[0]==='h2'&&/^1\.1/.test(x[1])));assert.equal(s.filter(x=>x[0]==='p.li:ol0').length,4);assert.equal(s.filter(x=>x[0]==='table').length,1);
+    assert.deepEqual(await fits(p),[]);await p.screenshot({path:out+'/sample.png'});
+    const [d]=await Promise.all([p.waitForEvent('download'),p.click('#word')]);await d.saveAs(out+'/sample.docx');await p.pdf({path:out+'/sample.pdf',preferCSSPageSize:true});
+    await p.click('#c-undo');assert.equal((await shape(p)).length,1)});
+
+  await t('long text: split, lossless, stable',async()=>{const p=await open();const text=Array.from({length:40},(_,i)=>words(60+i*17%190)).join('\n\n')+'\n\n'+words(1500);await paste(p,'',text);
+    assert.deepEqual(await fits(p),[]);const joined=async()=>(await shape(p)).map(x=>x[1]).join('\n\n');same(await joined(),text);const n=await p.evaluate(()=>PageSetter.pages);console.log('     pages',n);assert(n>10);
+    assert(await p.evaluate(()=>{const a=doc.cloneNode(true);PageSetter.reflow();PageSetter.reflow();return a.isEqualNode(doc)}),'layout moved on reflow');
+    for(const [id,v] of [['paper','Legal'],['margin','narrow'],['font','Arial'],['space','2'],['size','14']]){await p.selectOption('#'+id,v);assert.deepEqual(await fits(p),[],id);same(await joined(),text)}
+    console.log('     reflow ms',await p.evaluate(()=>{const t=performance.now();PageSetter.reflow();return Math.round(performance.now()-t)}))});
+
+  await t('editing across a page break',async()=>{const p=await open();const text=words(1200);await paste(p,'',text);const get=async()=>(await shape(p)).map(x=>x[1]).join('|');
+    await p.evaluate(()=>{const f=doc.querySelector('[data-cont]');doc.focus();getSelection().collapse(f.firstChild,0)});
+    const at=await p.evaluate(()=>doc.children[0].textContent.length);
+    await p.keyboard.press('Backspace');same(await get(),text.slice(0,at-1)+text.slice(at));
+    await p.keyboard.type('XY Z');same(await get(),text.slice(0,at-1)+'XY Z'+text.slice(at));
+    await p.keyboard.press('Enter');same(await get(),text.slice(0,at-1)+'XY Z|'+text.slice(at));assert.deepEqual(await fits(p),[]);
+    await p.keyboard.press('Backspace');same(await get(),text.slice(0,at-1)+'XY Z'+text.slice(at));
+    await p.waitForTimeout(700);for(let i=0;i<6;i++)await p.keyboard.press('Control+z');same(await get(),'')});
+
+  await t('Word HTML',async()=>{const p=await open();const w=`<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><style>p{color:red}</style></head><body><!--StartFragment--><p class=MsoTitle>Project Note<o:p></o:p></p><h1 style='color:blue'>Scope<o:p></o:p></h1><p class=MsoNormal style='font-size:9pt;font-family:Comic'>Some <b>bold</b> and <span style='font-style:italic'>slanted</span> text
+ over lines.<o:p>&nbsp;</o:p></p><p class=MsoListParagraphCxSpFirst style='mso-list:l0 level1 lfo1'><!--[if !supportLists]--><span style='font-family:Symbol'><span style='mso-list:Ignore'>·<span>&nbsp;&nbsp;</span></span></span><!--[endif]-->First</p><p class=MsoListParagraph style='mso-list:l0 level2 lfo1'><!--[if !supportLists]--><span><span style='mso-list:Ignore'>o </span></span><!--[endif]-->Nested</p><p class=MsoListParagraph style='mso-list:l1 level1 lfo2'><!--[if !supportLists]--><span style='mso-list:Ignore'>1.<span>&nbsp;</span></span><!--[endif]-->One</p><p class=MsoListParagraph style='mso-list:l1 level1 lfo2'><!--[if !supportLists]--><span style='mso-list:Ignore'>2.</span><!--[endif]-->Two</p><table><tr><td rowspan=2><p><b>A</b></p></td><td><p><b>B</b></p></td></tr><tr><td><p>1</p><p>2</p></td></tr></table><img src="file:///x.png" onerror="window.hacked=1"><p><a href="javascript:alert(1)">link</a><script>window.hacked=1</script></p></body></html>`;
+    await paste(p,w,'x');const s=await shape(p);assert.deepEqual(s.map(x=>x[0]),['p.title','h1','p','p.li:ul0','p.li:ul1','p.li:ol0','p.li:ol0','table','p']);assert.equal(s[2][1],'Some bold and slanted text over lines.');assert.equal(s[3][1],'First');
+    const h=await p.evaluate(()=>PageSetter.clean());assert(/<b>bold<\/b>/.test(h)&&/<i>slanted<\/i>/.test(h)&&!/color|javascript|script/.test(h));assert(!(await p.evaluate(()=>window.hacked)));
+    const [d]=await Promise.all([p.waitForEvent('download'),p.click('#word')]);await d.saveAs(out+'/word.docx')});
+
+  await t('chat HTML, nested lists, code, long table',async()=>{const p=await open();const rows=Array.from({length:70},(_,i)=>`<tr><td>Row ${i}</td><td>${words(6+i%20)}</td><td>${i*3}</td></tr>`).join('');
+    await paste(p,`<h2>Plan</h2><p>Hello <strong>you</strong></p><ol start="3"><li><p>Three</p><ul><li>in</li></ul></li><li>Four</li></ol><pre><code>a = 1\n  b = 2</code></pre><table><thead><tr><th>Name</th><th>Text</th><th>No</th></tr></thead><tbody>${rows}</tbody></table>`,'x');
+    const s=await shape(p);assert.deepEqual(s.map(x=>x[0]),['h1','p','p.li:ol0','p.li:ul1','p.li:ol0','pre','table','p']);assert.deepEqual(await fits(p),[]);
+    const n=await p.evaluate(()=>[...doc.querySelectorAll('.li')].map(b=>b.dataset.n));assert.deepEqual(n,['3.','◦','4.']);
+    assert.equal(await p.evaluate(()=>{const d=document.createElement('div');d.innerHTML=PageSetter.clean();return d.querySelectorAll('tr').length}),71);
+    const [d]=await Promise.all([p.waitForEvent('download'),p.click('#word')]);await d.saveAs(out+'/table.docx');await p.pdf({path:out+'/table.pdf',preferCSSPageSize:true})});
+
+  await t('letter and hard-wrapped text',async()=>{const p=await open();await paste(p,'','To,\nThe Branch Manager\nCity Bank\nMain Road\n\nSubject: Request for a new cheque book\n\nDear Sir,\n\nI hold a savings account in your branch and my cheque\nbook is finished, so please issue a new one to me at the\naddress in your records as early as you can. I will pay\nany charge that applies to this request from the account.\n\nYours faithfully,\nA Customer');const s=await shape(p);console.log(JSON.stringify(s.map(x=>[x[0],x[1].slice(0,24)])));
+    assert(!s.some(x=>/^h|title/.test(x[0])));assert.equal(s.filter(x=>/^I hold/.test(x[1])&&/account\.$/.test(x[1])).length,1)});
+
+  await t('markdown',async()=>{const p=await open();await paste(p,'','# Guide\n\nUse **this** and `code *x*`.\n\n## Steps\n\n1. One\n2. Two\n   - sub\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n> said\n\n```\nx < y\n```');const s=await shape(p);assert.deepEqual(s.map(x=>x[0]),['p.title','p','h1','p.li:ol0','p.li:ol0','p.li:ul1','table','p.quote','pre'])});
+
+  await t('typing, lists, break, table, reload',async()=>{const p=await open();await p.click('#doc',{position:{x:200,y:110}});await p.keyboard.type('Hello world');await p.keyboard.press('Enter');await p.click('#c-ul');await p.keyboard.type('one');await p.keyboard.press('Enter');await p.keyboard.type('two');await p.keyboard.press('Tab');await p.keyboard.press('Enter');await p.keyboard.press('Enter');
+    await p.keyboard.type('after');let s=await shape(p);assert.deepEqual(s,[['p','Hello world'],['p.li:ul0','one'],['p.li:ul1','two'],['p','after']]);
+    await p.keyboard.press('Control+Enter');await p.keyboard.type('page two');assert.equal(await p.evaluate(()=>PageSetter.pages),2);
+    await p.selectOption('#style','h1');s=await shape(p);assert.deepEqual(s.at(-1),['h1','page two']);
+    await p.click('#c-table');await p.waitForTimeout(600);const b=await p.evaluate(()=>PageSetter.clean());await p.reload();assert.equal(await p.evaluate(()=>PageSetter.clean()),b);
+    await p.keyboard.press('Control+a');await p.keyboard.press('Delete');assert.equal((await shape(p)).map(x=>x[1]).join(''),'');await p.keyboard.type('new');assert.equal((await shape(p)).map(x=>x[1]).join(''),'new')});
+
+  await t('phone width and dark',async()=>{const p=await open({width:390,height:800});await p.click('#sample');assert.deepEqual(await fits(p),[]);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await p.emulateMedia({colorScheme:'dark'});await p.screenshot({path:out+'/phone.png'});await p.click('#setup');await p.waitForTimeout(100);await p.screenshot({path:out+'/phone-setup.png'});await p.click('#close')});
+  await t('no script errors',async()=>assert.deepEqual(errs,[]));
+  await br.close();console.log('files in '+out);process.exit(fails?1:0);
+})();
