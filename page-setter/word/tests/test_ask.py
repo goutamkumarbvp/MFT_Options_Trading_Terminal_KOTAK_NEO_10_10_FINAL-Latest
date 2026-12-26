@@ -1,6 +1,6 @@
 from user import *
 app.windows()
-app.joins = 'joins' in os.environ.get('PS_DATA', '')
+app.joins = 'joins' in os.environ.get('PS_DATA', '')                            # the hard case, in what comes in from a file and in Ctrl+Z
 d = Doc('Document1'); app.show(d); u = User(d)
 def texts(): return [p['text'] for p in d.dump()]
 def story():
@@ -11,7 +11,7 @@ def story():
     yield 4
     check('sawal, link aur doosre page ki copy ko jawab nahi samjha', texts()[0].startswith('/gpt'), texts())
     yield from until(lambda: front() == 'OpusApp'); yield from settled()
-    show(d)
+    show(d); check('jawab ek Ctrl+Z me wapas', d.undo == 1 + app.joins and not d.empty, (d.undo, d.empty))
     t = texts(); x = {p['text']: p for p in d.dump()}
     check('poora jawab Word me aaya', t[0] == 'दिवाली पर निबंध' and 'मुख्य दिन' in t and 'मिठाई' in t and 'भाई दूज' in t and any('done' in s for s in t), t)
     check('/gpt line hat gayi', not any('/gpt' in s for s in t), t)

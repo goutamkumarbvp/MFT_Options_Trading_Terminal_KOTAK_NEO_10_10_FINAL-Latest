@@ -1,11 +1,11 @@
-# Page Setter for Word: Word 2007, Page Setter aur aapka AI ek saath
+# Page Setter for Word: Word 2019 ya naya Word, Page Setter aur aapka AI ek saath
 
 - **Word + Page Setter:** Word me kuch bhi likhein ya paste karein, page apne aap set ho jata hai.
 - **Word + AI:** Word me `/ai aapka sawal` likhkar Enter dabayein. Jawab usi jagah Word me aata hai aur apne aap set hota hai.
 - **AI aap chunte hain:** ChatGPT, Claude, Google Gemini ya aapka apna AI app.
 - **Grammar aur spelling:** likhte hi galtiyan apne aap jaanchi jati hain, English, Hindi aur Hinglish me, bina internet ke.
 
-Word 2007 aur uske baad ke sabhi Word (Windows) ke liye. API key, Codex ya Claude Desktop ki zaroorat nahi: AI aapke browser me, aapke apne account se chalta hai.
+Windows computer ke Word 2019, 2021, 2024 aur Microsoft 365 ke liye. Word 2007 aur 2010, aur browser, Mac ya mobile wale Word par nahi chalta. API key, Codex ya Claude Desktop ki zaroorat nahi: AI aapke browser me, aapke apne account se chalta hai.
 
 ## Ek baar ki setting
 
@@ -33,7 +33,9 @@ Bas Word me kaam karein.
 
 - **Naya document** pehle akshar se set rehta hai.
 - **Purani file** kholne par kuch nahi badalta. Usme nayi line likhte ya kuch paste karte hi poori file set hoti hai. Pehle uski copy ban jati hai: window me **"Purani copy kholo"**.
+- **Word ke andar AI ka plugin** (add-in) laga ho, jaise ChatGPT ya Claude ka, to uska likha hua bhi apne aap set hota hai. Kabhi na ho to "Abhi set karo" dabayein.
 - Turant set karna ho to **"Abhi set karo"**.
+- **Wapas lena ho to Ctrl+Z:** Page Setter ka pichhla badlav ek saath wapas ho jata hai (AI ke jawab me kabhi do baar dabana pad sakta hai). Poori file ki setting wapas lene par us file me phir apne aap kuch nahi badalta, jab tak aap "Abhi set karo" na dabayein.
 
 ## Grammar aur spelling
 
@@ -67,7 +69,7 @@ Word me pehle se likhi kisi bhi line ko poochne ke liye cursor us line par rakhk
 | Google Gemini | `/gemini aapka sawal` | Ctrl+V, phir Enter |
 | Apna AI app | `/` ke baad uska naam, jaise `/meriai aapka sawal` | Ctrl+V, phir Enter |
 
-Sawal aapke apne account me jata hai, isliye ChatGPT me juda **Google Drive** bhi kaam aa sakta hai, jaise `/gpt Google Drive ki file "Budget" ka saaransh likho`. Word ko Drive se alag se jodna nahi padta.
+**Google Drive:** sawal aapke apne account me jata hai. Isliye ChatGPT, Claude, Gemini ya apne AI app ke account me Google Drive juda ho to uski files ke baare me bhi pooch sakte hain, jaise `/gemini Google Drive ki file "Budget" ka saaransh likho`. Word ko Drive se alag se jodna nahi padta.
 
 ### Apna AI app jodna
 
@@ -83,7 +85,10 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 ## Dhyan rakhein
 
 - Khali lines hat jati hain, taaki gap har jagah barabar rahe. Jahan khali jagah chahiye wahan **Shift+Enter**, naye page ke liye **Ctrl+Enter**.
-- Word 2007 me **Ctrl+Z** ek-ek kadam peeche jata hai.
+- **"Enable Editing":** e-mail ya internet se aayi file ko Word sirf padhne ke liye kholta hai. Upar peeli patti par "Enable Editing" dabane ke baad hi Page Setter us par kaam karta hai.
+- **Read Mode** me Word kuch badalne nahi deta. "Abhi set karo" dabane par, ya AI ka jawab aane par, Page Setter use band kar deta hai.
+- **OneDrive wali file** me AutoSave chalu ho to badlav usi samay save ho jate hain. Purani file pehle jaisi chahiye to "Purani copy kholo".
+- **Saath me likhne wale:** OneDrive ya SharePoint ka document kisi aur ke paas bhi khula ho to apne aap kuch nahi badalta. "Abhi set karo" tab bhi chalta hai.
 - Kruti Dev jaise purane Hindi font nahi badle jate, warna akshar bigad jate.
 - Track Changes chalu ho ya document protected ho, to apne aap kuch nahi badalta.
 - Program khud internet par nahi jata. AI ko sirf aapka sawal jata hai, ya woh paragraph jinki jaanch aap AI se karate hain.
@@ -91,13 +96,14 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 
 ## Dikkat ho to
 
-- **"Word se juda hai" nahi aata:** Word ka koi khula dialog band karein. Word ko "Run as administrator" se na kholein.
+- **"Word se juda hai" nahi aata:** Word ka koi khula dialog band karein. Upar peeli patti ho to "Enable Editing" dabayein. Word ko "Run as administrator" se na kholein.
+- **Windows 11 program ko chalne hi nahi deta:** jis computer par Smart App Control chalu ho, wahan bina signature wale program ruk sakte hain. Page Setter aapke hi computer par banta hai, is par signature nahi hota.
 - **Jawab Word me nahi aaya:** AI me jawab ke neeche wala Copy button dabayein. Sawal bhejne ke 20 minute baad intezaar band ho jata hai.
 - **Kuch aur:** `%LOCALAPPDATA%\PageSetter\log.txt` bhej dein.
 - **Hatana ho to:** "Computer ke saath chalu ho" ka tick hatayein, ghadi ke paas wale icon par right-click > **Band karo**, phir `%LOCALAPPDATA%\PageSetter` folder aur desktop icon delete karein.
 
 ## Code
 
-`src/` is the whole program (C# 3, .NET Framework 2.0 or later, late-bound COM). `RUN-ALL.bat` compiles it, then starts it, the chosen AI and Word. Tests: see [tests](tests/README.md).
+`src/` is the whole program (C# 3, .NET Framework 4, late-bound COM). `RUN-ALL.bat` compiles it, then starts it, the chosen AI and Word. Tests: see [tests](tests/README.md).
 
 The word lists `src/words-en.txt` and `src/words-hi.txt` are made from SCOWL, wordfreq (CC BY-SA 4.0) and codespell (CC BY-SA 3.0); their sources and licences are at the top of each file.

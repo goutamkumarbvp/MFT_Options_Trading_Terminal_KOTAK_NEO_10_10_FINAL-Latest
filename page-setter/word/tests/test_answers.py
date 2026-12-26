@@ -12,11 +12,14 @@ def story():
     check('jawab ek hi baar aaya', t.count('Yoga ke fayde') == 1 and t.count('Ant me yahan dekhein.') == 1, t)
     check('likha hua bacha, jawab ke neeche', t[-2:] == ['Main likhta raha jab tak jawab aaya, ek poora paragraph likh diya bina ruke hue yahan par.', 'aur aage bhi likha'] and not any('/gpt' in x for x in t), t[-3:])
     yield from u.enter(); yield 1.2; uniform(d, 'jawab + likhna')
-    # an old document that was never set: an answer comes, and all of it is set, after a copy
+    # an old document that was never set: an answer comes, and all of it is set, after a copy. Word refuses that once, when the
+    # answer has just come in: it does not come a second time, and the page is set at the next quiet moment
     e = Doc('Purana.docx', r'C:\Users\root\Documents'); e.main.paras = [P('Purani file ka paragraph jo alag font me hai aur kaafi lamba bhi hai, isliye ise bhi set hona chahiye.', f=dict(Name='Arial', Size=9.0)), P(), P('Doosra.', f=dict(Name='Arial', Size=9.0)), P()]
     app.show(e); v = User(e); v.click(e.main.end - 1); yield 1.6
-    yield from v.line('/gpt chhota sawal'); yield from until(lambda: 'Bharat ki rajdhani Nayi Dilli hai.' in texts(e)); yield from settled()
-    check('purani file: jawab aaya, poori set hui', texts(e)[:3] == ['Purani file ka paragraph jo alag font me hai aur kaafi lamba bhi hai, isliye ise bhi set hona chahiye.', 'Doosra.', 'Bharat ki rajdhani Nayi Dilli hai.'], texts(e)); uniform(e, 'purani file'); check('page set', page(e))
+    def refuse(ob, name, kind, args):
+        if (ob.T, name, kind) == ('ParagraphFormat', 'SpaceAfter', 'set'): app.hooks.remove(refuse); fail('not now')
+    app.hooks.append(refuse); yield from v.line('/gpt chhota sawal'); yield from until(lambda: 'Bharat ki rajdhani Nayi Dilli hai.' in texts(e)); yield from until(lambda: '' not in texts(e)[:-1]); yield from settled()
+    check('Word ne ek baar mana kiya', not app.hooks); check('purani file: jawab aaya, poori set hui', texts(e)[:3] == ['Purani file ka paragraph jo alag font me hai aur kaafi lamba bhi hai, isliye ise bhi set hona chahiye.', 'Doosra.', 'Bharat ki rajdhani Nayi Dilli hai.'], texts(e)); uniform(e, 'purani file'); check('page set', page(e))
     check('copy bani', len(glob.glob(home + r'\backup\Purana*.xml')) == 1)
     # asked there, then the user goes to the other document: the answer goes to the one with the question
     yield from v.line('/gpt yoga dobara'); yield 0.8; app.front(d); yield from until(lambda: 'Yoga ke fayde' in texts(e)); yield from settled()

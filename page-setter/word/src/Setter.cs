@@ -14,7 +14,7 @@ namespace PageSetter
     {
         const int Undefined = 9999999, Auto = -16777216;                        // Word's "mixed" and "automatic colour"
         const double A4W = 595.3, A4H = 841.9;
-        static bool noUndoRecord;                                               // Word 2007 has none: there Ctrl+Z goes back step by step
+        const string Name = "Page Setter";                                      // of our step in Word's list for Ctrl+Z
 
         readonly W app, doc;
         readonly Standard s;
@@ -38,7 +38,7 @@ namespace PageSetter
         // ---------- the whole document ----------
         public void Whole(int cursor)
         {
-            Together(delegate
+            Together(true, delegate
             {
                 Page();
                 Styles();
@@ -49,33 +49,80 @@ namespace PageSetter
         /// <summary>Only the paragraphs from here to there. Pasted text also loses its colours and backgrounds.</summary>
         public void Part(int from, int to, int cursor, bool pasted)
         {
-            if (pasted) Together(delegate { if (doc.Obj("Range", from, to).Obj("Tables").Int("Count") > 0) Page(); Paragraphs(from, to, cursor, from == 0, true); });
-            else Paragraphs(from, to, cursor, from == 0, false);
+            Together(pasted, delegate { if (pasted && doc.Obj("Range", from, to).Obj("Tables").Int("Count") > 0) Page(); Paragraphs(from, to, cursor, from == 0, pasted); });
         }
 
         /// <summary>Only margins and page numbers, after the user changed them.</summary>
-        public void Pages() { Together(Page); }
+        public void Pages() { Together(true, Page); }
 
+        // ---------- one step for Ctrl+Z ----------
         public delegate void Work();
 
-        /// <summary>Does something as one step that Ctrl+Z takes back, without Word drawing in between.</summary>
-        public void Together(Work work)
+        /// <summary>
+        /// Does something as one step that Ctrl+Z takes back. The step begins at the first real change: where all is
+        /// right already, nothing comes into Word's list of steps.
+        /// </summary>
+        /// <param name="still">Word does not draw in between.</param>
+        public void Together(bool still, Work work)
         {
-            if (!noUndoRecord) try { app.Obj("UndoRecord").Do("StartCustomRecord", "Page Setter"); } catch (WordError) { noUndoRecord = true; }
-            Frozen = true;
-            try { app.Set("ScreenUpdating", false); work(); }
-            finally { Thaw(app); }
+            if (Open) { work(); return; }                                       // part of something larger
+            Open = true;
+            try
+            {
+                if (still) app.Set("ScreenUpdating", false);
+                Begin();
+                work();
+            }
+            finally { try { Close(app); } catch (WordBusy) { } }                // a dialog has just opened: the next look does it
         }
 
-        /// <summary>Word does not draw while we work. True until it does again, even when a dialog came in between.</summary>
-        public static bool Frozen;
-
-        public static void Thaw(W app)
+        /// <summary>The next change begins a step, unless one is going on.</summary>
+        public void Begin()
         {
-            app.Set("ScreenUpdating", true);
-            if (!noUndoRecord) { W undo = app.Obj("UndoRecord"); if (undo.Yes("IsRecordingCustomRecord")) undo.Do("EndCustomRecord"); }
-            Frozen = false;
+            W.First = delegate
+            {
+                W all = doc.Obj("Content");
+                if (before.Count > 3) before.RemoveAt(0);
+                before.Add(new KeyValuePair<int, string>(all.Int("End"), all.Str("Text")));
+                Step(app, doc);
+            };
         }
+
+        static readonly List<KeyValuePair<int, string>> before = new List<KeyValuePair<int, string>>();         // length and text right before our last steps
+
+        /// <summary>Whether the text is again as it was before one of our last steps: the user has taken that back, with Ctrl+Z or with the arrow in Word's window.</summary>
+        public static bool Back(W doc, int end) { return before.Exists(delegate(KeyValuePair<int, string> b) { return b.Key == end && b.Value == doc.Obj("Content").Str("Text"); }); }
+
+        /// <summary>Whether the style of the text is still as Whole has left it.</summary>
+        public bool Stands() { return Math.Abs(doc.Obj("Styles").Obj("Item", -1).Obj("ParagraphFormat").Num("LineSpacing") - 12 * s.Lines) < 0.06; }
+
+        /// <summary>A step has begun. True until it has ended in Word too, even when a dialog came in between.</summary>
+        public static bool Open;
+
+        /// <summary>Ends it. Also for what may be left over when this program was stopped half-way.</summary>
+        public static void Close(W app)
+        {
+            W.First = null;
+            if (!app.Yes("ScreenUpdating")) app.Set("ScreenUpdating", true);
+            Step(app, null);
+            Open = false;
+        }
+
+        /// <summary>Lets Word begin to put everything in one step, or, without a document, end that. When it cannot, Ctrl+Z goes back in smaller steps.</summary>
+        static void Step(W app, W doc)
+        {
+            try
+            {
+                W undo = app.Obj("UndoRecord");
+                bool on = undo.Yes("IsRecordingCustomRecord");
+                if (doc == null) { if (on && undo.Str("CustomRecordName") == Name) undo.Do("EndCustomRecord"); }         // a plugin in Word may have one of its own: that is not ours to end
+                else if (!on && app.Obj("ActiveDocument").Str("FullName") == doc.Str("FullName")) undo.Do("StartCustomRecord", Name);       // each document has its own steps, and only those of the one in front can be put together
+            }
+            catch (WordError e) { Engine.Log(e.ToString()); }
+        }
+
+        /// <summary>Word can show a file as a book, in Read Mode, and then refuses every change.</summary>
+        public static void Editable(W doc) { W view = doc.Obj("ActiveWindow").Obj("View"); if (view.Yes("ReadingLayout")) view.Set("ReadingLayout", false); }
 
         // ---------- pages ----------
         void Page()
@@ -148,9 +195,9 @@ namespace PageSetter
                 if (Fonts.Hindi != "") f.Try("NameBi", Fonts.Hindi);
                 f.Want("Size", s.Points(role)); f.Try("SizeBi", s.Points(role));
             }
-            if (head) { f.Want("Bold", -1); f.Try("BoldBi", -1); f.Want("Italic", 0); Black(f); p.Want("KeepWithNext", -1); }
+            if (head) { f.Want("Bold", -1); f.Try("BoldBi", -1); f.Want("Italic", 0); f.Want("Spacing", 0); Black(f); p.Want("KeepWithNext", -1); }      // Word's own title has its letters closer together
             Space(p, 0, s.Gap);
-            if (role == "title") { p.Want("Alignment", 1); try { st.Obj("Borders").Want("Enable", 0); } catch (WordError) { } }     // Word 2007 draws a blue line under it
+            if (role == "title") { p.Want("Alignment", 1); try { st.Obj("Borders").Want("Enable", 0); } catch (WordError) { } }     // in a file made with Word 2007 or 2010 it has a blue line below
             else if (role != "list") p.Want("Alignment", s.Justify && !head ? 3 : 0);
             if (role == "list") Apart(st);
         }
@@ -395,7 +442,7 @@ namespace PageSetter
         public void TableAt(W selection, bool pasted)
         {
             W t = selection.Obj("Tables").Obj("Item", 1), p = t.Obj("Range").Obj("ParagraphFormat");
-            if (pasted || p.Num("SpaceAfter") == s.Gap || p.Int("Alignment") == 3) Table(t, pasted);
+            if (pasted || p.Num("SpaceAfter") == s.Gap || p.Int("Alignment") == 3) Together(pasted, delegate { Table(t, pasted); });
         }
 
         void Pictures(W range)

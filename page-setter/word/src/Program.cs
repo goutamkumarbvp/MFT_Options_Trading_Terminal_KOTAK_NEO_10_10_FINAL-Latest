@@ -1,8 +1,11 @@
 // The small window, and the ways to start the program:
 //   PageSetter.exe         the window; it stays joined to Word ("quiet": only the small icon next to the clock, "new": also puts a shortcut on the desktop)
 //   PageSetter.exe ai      opens the page of the AI chosen in the window, for RUN-ALL.bat
+//   PageSetter.exe word    opens Word with an empty page, for RUN-ALL.bat; the exit code is 1 when there is no Word, 2 when it is open already
 //   PageSetter.exe quit    closes the running one, so that RUN-ALL.bat can replace it
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
@@ -13,7 +16,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Page Setter")]
 [assembly: AssemblyProduct("Page Setter")]
-[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyVersion("3.0.0.0")]
 
 namespace PageSetter
 {
@@ -33,6 +36,13 @@ namespace PageSetter
             catch (Exception e) { Engine.Log(e.ToString()); return false; }
         }
 
+        /// <summary>Whether Word is running does not tell: Microsoft 365 loads it in advance, without a window. "/w" is a new page in place of the start screen.</summary>
+        static int OpenWord()
+        {
+            if (Native.WordWindow() != IntPtr.Zero) return 2;
+            try { Process.Start("winword.exe", "/w"); return 0; } catch (Win32Exception) { return 1; }
+        }
+
         static void Shortcut()
         {
             string link = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Page Setter.lnk");
@@ -48,16 +58,20 @@ namespace PageSetter
         }
 
         [STAThread]
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
             string how = args.Length > 0 ? args[0] : "";
+            if (how == "word") return OpenWord();
             if (how == "new") Shortcut();
-            if (how == "ai") { OpenAi(); return; }
-            if (how == "quit")
-            {
-                for (int i = 0; i < 50 && Signal("Quit"); i++) Thread.Sleep(100);
-                return;
-            }
+            if (how == "ai") OpenAi();
+            else if (how == "quit") for (int i = 0; i < 50 && Signal("Quit"); i++) Thread.Sleep(100);
+            else Stay(how == "quiet");
+            return 0;
+        }
+
+        /// <summary>The window, until the user closes the program. When it is running already, that one shows its window.</summary>
+        static void Stay(bool quiet)
+        {
             bool first;
             using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, "PageSetter.Show", out first))
             using (EventWaitHandle quit = new EventWaitHandle(false, EventResetMode.AutoReset, "PageSetter.Quit"))
@@ -67,7 +81,7 @@ namespace PageSetter
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e) { Engine.Log(e.Exception.ToString()); };
-                using (Panel w = new Panel(show, quit, how == "quiet")) { Application.Run(w); }
+                using (Panel w = new Panel(show, quit, quiet)) { Application.Run(w); }
             }
         }
     }

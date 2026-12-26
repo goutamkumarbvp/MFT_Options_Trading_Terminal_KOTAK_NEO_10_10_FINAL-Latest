@@ -10,7 +10,7 @@ def story():
     for k in range(2): yield from u.line(long, 22)
     t = d.dump(); yield from u.type('chalta hi raha', 14); a = d.dump()
     check('bina ruke likhte hue bhi title bana', a[0]['style'] == 'Title', a[0]); check('cursor ki line ko chheda nahi', a[-1]['text'] == 'chalta hi raha')
-    yield from u.enter(); yield 1.3; uniform(d, 'bina ruke likhna')
+    yield from u.enter(); yield 1.3; uniform(d, 'bina ruke likhna'); check('Ctrl+Z me sirf heading, baaki lines me kuch badalna nahi tha', d.undo == 1 and not d.empty, (d.undo, d.empty))
     # a paste, then Ctrl+Z several times: it stays taken back
     n = d.main.end; at = d.sel.s
     yield from u.paste([P('Pehla paste kiya hua paragraph, web page ke font me.', f=dict(Name='Verdana', Size=9.0)), P(), P(), P('Doosra paste kiya hua paragraph.', f=dict(Name='Verdana', Size=9.0))])

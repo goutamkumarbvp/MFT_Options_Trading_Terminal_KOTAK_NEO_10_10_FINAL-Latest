@@ -1,5 +1,5 @@
 @echo off
-rem Starts everything together: Page Setter, the AI chosen there (ChatGPT, Claude, Gemini or the user's own), and Microsoft Word.
+rem Starts everything together: Page Setter, the AI chosen there (ChatGPT, Claude, Gemini or the user's own), and Microsoft Word (2019 or later).
 rem Page Setter is built from the src folder by the C# compiler that is part of Windows, the first time and whenever src has changed.
 rem Nothing is downloaded. The program goes to %LOCALAPPDATA%\PageSetter.
 setlocal
@@ -22,14 +22,14 @@ if not errorlevel 1 goto run
 :build
 set "net=%WINDIR%\Microsoft.NET"
 set "csc="
-for %%d in ("%net%\Framework\v4.0.30319" "%net%\Framework\v3.5" "%net%\Framework64\v4.0.30319") do if not defined csc if exist "%%~d\csc.exe" set "csc=%%~d\csc.exe"
+for %%d in ("%net%\Framework64\v4.0.30319" "%net%\Framework\v4.0.30319") do if not defined csc if exist "%%~d\csc.exe" set "csc=%%~d\csc.exe"
 if not defined csc (
   echo  Is computer par Microsoft .NET Framework nahi mila. Yahan se .NET Framework 4.8 install karein, phir RUN-ALL.bat dobara chalayein:
   echo  https://dotnet.microsoft.com/download/dotnet-framework/net48
   goto wait
 )
 echo  Page Setter taiyar ho raha hai. Yeh sirf pehli baar hota hai...
-"%csc%" /nologo /codepage:65001 /target:winexe /platform:x86 /optimize+ /out:"%new%\PageSetter.exe" /win32icon:"%~dp0src\page-setter.ico" /resource:"%~dp0src\page-setter.ico",icon /resource:"%~dp0src\words-en.txt",words-en /resource:"%~dp0src\words-hi.txt",words-hi /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "%~dp0src\*.cs" > "%place%\build.txt" 2>&1
+"%csc%" /nologo /codepage:65001 /target:winexe /optimize+ /out:"%new%\PageSetter.exe" /win32icon:"%~dp0src\page-setter.ico" /resource:"%~dp0src\page-setter.ico",icon /resource:"%~dp0src\words-en.txt",words-en /resource:"%~dp0src\words-hi.txt",words-hi /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "%~dp0src\*.cs" > "%place%\build.txt" 2>&1
 if errorlevel 1 (
   type "%place%\build.txt"
   echo.
@@ -61,20 +61,14 @@ if errorlevel 1 (
 )
 
 rem Word last, so that it is in front. When it is open already, it stays as it is.
-tasklist /fi "imagename eq winword.exe" 2>nul | findstr /i "WINWORD.EXE" >nul
-if not errorlevel 1 goto done
-set "word="
-for %%k in (HKLM\SOFTWARE HKLM\SOFTWARE\Wow6432Node HKCU\SOFTWARE) do (
-  reg query "%%k\Microsoft\Windows\CurrentVersion\App Paths\winword.exe" >nul 2>&1
-  if not errorlevel 1 set "word=yes"
-)
-if not defined word (
+start "" /wait "%place%\PageSetter.exe" word
+if errorlevel 2 goto done
+if errorlevel 1 (
   echo.
   echo  Microsoft Word nahi mila. Word khud kholein, Page Setter apne aap jud jayega.
   goto wait
 )
 echo  3. Microsoft Word khul raha hai...
-start "" winword.exe
 
 :done
 echo.

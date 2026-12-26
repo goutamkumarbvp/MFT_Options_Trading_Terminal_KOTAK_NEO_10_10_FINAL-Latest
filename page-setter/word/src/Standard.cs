@@ -67,6 +67,7 @@ namespace PageSetter
         const string common = "|times new roman|times|calibri|calibri light|cambria|arial|arial narrow|arial unicode ms|helvetica|helvetica neue|verdana|tahoma|georgia|garamond|trebuchet ms|" +
             "segoe ui|segoe ui semibold|aptos|aptos display|candara|constantia|corbel|book antiqua|bookman old style|century|century gothic|century schoolbook|palatino linotype|" +
             "franklin gothic book|lucida sans|lucida sans unicode|microsoft sans serif|ms sans serif|roboto|open sans|lato|noto sans|noto serif|inter|liberation serif|liberation sans|mangal|nirmala ui|" +
+            "aptos narrow|aptos light|aptos semibold|aptos extrabold|aptos black|aptos serif|bierstadt|grandview|seaford|skeena|tenorite|" +
             "comic sans ms|arial black|impact|rockwell|gill sans mt|tw cen mt|segoe ui light|poppins|montserrat|nunito|raleway|google sans|kokila|utsaah|aparajita|noto sans devanagari|";
         static string hindi;
 

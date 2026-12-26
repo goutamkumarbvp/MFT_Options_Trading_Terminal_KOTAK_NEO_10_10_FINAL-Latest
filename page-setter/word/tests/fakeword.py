@@ -1,6 +1,6 @@
-"""A stand-in for Word 2007, in its own process, with Word's window classes and COM objects.
-Strict: a name that Microsoft's Word 2007 interop file does not have is refused, and so is a wrong number of arguments."""
-import ctypes, json, os, re, sys, time, zipfile, weakref
+"""A stand-in for Word 2019 and later, in its own process, with Word's window classes and COM objects.
+Strict: a name that Microsoft's interop file for Word 2013 and later does not have is refused, and so is a wrong number of arguments."""
+import copy, ctypes, json, os, re, subprocess, sys, time, zipfile, weakref
 import pythoncom, win32gui, win32con, win32api, win32event, winerror
 from ctypes import wintypes
 from win32com.server.policy import DynamicPolicy
@@ -11,25 +11,22 @@ import lxml.etree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ['PS_OUT']                                                       # the work folder
-LIST = json.load(open(os.path.join(OUT, 'word12.json')))['types']
+LIST = json.load(open(os.path.join(OUT, 'word15.json')))['types']
 PIA = {'Application': '_Application', 'Document': '_Document', 'Font': '_Font', 'ParagraphFormat': '_ParagraphFormat'}
 UNDEF = 9999999
 AUTO = -16777216
 calls = {}
-NUMBERS = {}
+NAMES = dict(enumerate(sorted({m for t in LIST.values() for m in t['members']}), 1000)); NUMBERS = {name: n for n, name in NAMES.items()}          # the same in every Word, as those of its type library
 R4 = lambda v: VARIANT(pythoncom.VT_R4, float(v))
 
 
 class Strict(DynamicPolicy):
     def _getdispid_(self, name, fdex):
         ob = self._obj_
-        members = LIST[PIA.get(ob.T, ob.T)]['members']
-        if name not in members: raise COMException(scode=winerror.DISP_E_UNKNOWNNAME, desc=f'{ob.T}.{name}')
-        n = NUMBERS.setdefault(name, 1000 + len(NUMBERS))                        # fixed numbers, as in Word's type library
-        self._dyn_dispid_to_name_[n] = name
-        return n
+        if name not in LIST[PIA.get(ob.T, ob.T)]['members']: raise COMException(scode=winerror.DISP_E_UNKNOWNNAME, desc=f'{ob.T}.{name}')
+        return NUMBERS[name]
     def _invokeex_(self, dispid, *a):
-        self._dyn_dispid_to_name_.setdefault(dispid, next((k for k, v in NUMBERS.items() if v == dispid), None))
+        self._dyn_dispid_to_name_ = NAMES
         return DynamicPolicy._invokeex_(self, dispid, *a)
 
 
@@ -164,18 +161,20 @@ class Story:
 
 
 # ---------------------------------------------------------------- looks
-FONT0 = dict(Name='Calibri', NameBi='Times New Roman', Size=11.0, SizeBi=11.0, Bold=0, BoldBi=0, Italic=0, Color=AUTO, Back=AUTO)
-PARA0 = dict(Alignment=0, SpaceBefore=0.0, SpaceAfter=10.0, SpaceBeforeAuto=0, SpaceAfterAuto=0, Rule=5, Line=13.8, LeftIndent=0.0, RightIndent=0.0, FirstLineIndent=0.0, KeepWithNext=0, Back=AUTO)
-BLUE = 0x916F36
+FONT0 = dict(Name='Calibri', NameBi='Times New Roman', Size=11.0, SizeBi=11.0, Bold=0, BoldBi=0, Italic=0, Spacing=0.0, Color=AUTO, Back=AUTO)
+PARA0 = dict(Alignment=0, SpaceBefore=0.0, SpaceAfter=8.0, SpaceBeforeAuto=0, SpaceAfterAuto=0, Rule=5, Line=12.95, LeftIndent=0.0, RightIndent=0.0, FirstLineIndent=0.0, KeepWithNext=0, Back=AUTO)
 
 
-def styles2007():
+def styles(new=False):
+    """The styles of a new document in Word 2019 and 2021, or in Microsoft 365 since it writes in Aptos."""
+    def head(n, size, before, color): return dict(name=f'Heading {n}', font=dict(Name=face, Size=size, SizeBi=size, Color=color), para=dict(SpaceBefore=before, SpaceAfter=4.0 if new else 0.0, KeepWithNext=-1), next=-1, level=n)
+    face = 'Aptos Display' if new else 'Calibri Light'
     return {
-        -1: dict(name='Normal', font={}, para={}, next=-1),
-        -63: dict(name='Title', font=dict(Name='Cambria', Size=26.0, SizeBi=26.0, Color=0x5D3617), para=dict(SpaceAfter=15.0, Rule=5, Line=12.0), next=-1, tight=True, border=1),
-        -2: dict(name='Heading 1', font=dict(Name='Cambria', Size=14.0, SizeBi=14.0, Bold=-1, BoldBi=-1, Color=BLUE), para=dict(SpaceBefore=24.0, SpaceAfter=0.0, KeepWithNext=-1), next=-1, level=1),
-        -3: dict(name='Heading 2', font=dict(Name='Cambria', Size=13.0, SizeBi=13.0, Bold=-1, BoldBi=-1, Color=BLUE), para=dict(SpaceBefore=10.0, SpaceAfter=0.0, KeepWithNext=-1), next=-1, level=2),
-        -4: dict(name='Heading 3', font=dict(Name='Cambria', Bold=-1, BoldBi=-1, Color=BLUE), para=dict(SpaceBefore=10.0, SpaceAfter=0.0, KeepWithNext=-1), next=-1, level=3),
+        -1: dict(name='Normal', font=dict(Name='Aptos', Size=12.0, SizeBi=12.0) if new else {}, para=dict(Line=13.9) if new else {}, next=-1),
+        -63: dict(name='Title', font=dict(Name=face, Size=28.0, SizeBi=28.0, Spacing=-0.5), para=dict(SpaceAfter=4.0 if new else 0.0, Rule=5, Line=12.0), next=-1, tight=True),
+        -2: head(1, 20.0, 18.0, 0x61470F) if new else head(1, 16.0, 12.0, 0x96542F),
+        -3: head(2, 16.0, 8.0, 0x61470F) if new else head(2, 13.0, 2.0, 0x96542F),
+        -4: head(3, 14.0, 8.0, 0x61470F) if new else head(3, 12.0, 2.0, 0x63371F),
         -20: dict(name='TOC 1', font={}, para=dict(SpaceAfter=5.0), next=-1),
         -21: dict(name='TOC 2', font={}, para=dict(SpaceAfter=5.0, LeftIndent=11.0), next=-1),
         -180: dict(name='List Paragraph', font={}, para=dict(LeftIndent=36.0), next=-180, tight=True),
@@ -187,9 +186,9 @@ class Font(Com):
     def __init__(s, get, put, back=None): s.g = get; s.p = put; s.b = back
     def _prop(name):
         def g(s): return s.g(name)
-        def p(s, v): s.p(name, float(v) if name in ('Size', 'SizeBi') else int(v) if name not in ('Name', 'NameBi') else v)
+        def p(s, v): s.p(name, float(v) if name in ('Size', 'SizeBi', 'Spacing') else int(v) if name not in ('Name', 'NameBi') else v)
         return g, p
-    for n in ('Name', 'NameBi', 'Size', 'SizeBi', 'Bold', 'BoldBi', 'Italic', 'Color'): vars()[n], vars()['set_' + n] = _prop(n)
+    for n in ('Name', 'NameBi', 'Size', 'SizeBi', 'Bold', 'BoldBi', 'Italic', 'Spacing', 'Color'): vars()[n], vars()['set_' + n] = _prop(n)
     def Shading(s): return Shading(s.b)
 
 
@@ -202,9 +201,9 @@ class Shading(Com):
 
 class Borders(Com):
     T = 'Borders'
-    def __init__(s, st): s.st = st
+    def __init__(s, doc, st): s.doc = doc; s.st = st
     def Enable(s): return s.st.get('border', 0)
-    def set_Enable(s, v): s.st['border'] = v
+    def set_Enable(s, v): s.doc.touch(); s.st['border'] = v
 
 
 class ParagraphFormat(Com):
@@ -233,7 +232,7 @@ class ParagraphFormat(Com):
 
 def same(vals, name):
     vals = set(vals)
-    return vals.pop() if len(vals) == 1 else ('' if name in ('Name', 'NameBi') else UNDEF if name not in ('Size', 'SizeBi', 'SpaceBefore', 'SpaceAfter', 'Line', 'LeftIndent', 'RightIndent', 'FirstLineIndent') else float(UNDEF))
+    return vals.pop() if len(vals) == 1 else ('' if name in ('Name', 'NameBi') else UNDEF if name not in ('Size', 'SizeBi', 'Spacing', 'SpaceBefore', 'SpaceAfter', 'Line', 'LeftIndent', 'RightIndent', 'FirstLineIndent') else float(UNDEF))
 
 
 class Style(Com):
@@ -243,16 +242,16 @@ class Style(Com):
     def Font(s):
         st = s.doc.styles[s.id]
         def get(n): return st['font'].get(n, s.doc.styles[-1]['font'].get(n, FONT0[n]))
-        def put(n, v): st['font'][n] = v; s.doc.touch()
+        def put(n, v): s.doc.touch(); st['font'][n] = v
         return Font(get, put)
     def ParagraphFormat(s):
         st = s.doc.styles[s.id]
         def get(n): return st['para'].get(n, s.doc.styles[-1]['para'].get(n, PARA0[n]))
-        def put(n, v): st['para'][n] = v; s.doc.touch()
+        def put(n, v): s.doc.touch(); st['para'][n] = v
         return ParagraphFormat(get, put)
-    def Borders(s): return Borders(s.doc.styles[s.id])
+    def Borders(s): return Borders(s.doc, s.doc.styles[s.id])
     def NoSpaceBetweenParagraphsOfSameStyle(s): return bool(s.doc.styles[s.id].get('tight'))
-    def set_NoSpaceBetweenParagraphsOfSameStyle(s, v): s.doc.styles[s.id]['tight'] = v
+    def set_NoSpaceBetweenParagraphsOfSameStyle(s, v): s.doc.touch(); s.doc.styles[s.id]['tight'] = v
 
 
 class Coll(Com):
@@ -279,13 +278,13 @@ class Paragraph(Com):
     def set_Style(s, v):
         d = s.st.doc
         if v not in d.styles: fail('style')
-        s.p.style = v; s.p.d = {}
+        d.touch(); s.p.style = v; s.p.d = {}
         if v in (-2, -3, -4, -63, -1): s.p.lst = None
         looks = [c[1] for c in s.p.chars] or [{}]
         for key in FONT0:                                                        # Word clears a direct look that most of the paragraph has
             if sum(key in f for f in looks) * 2 > len(looks):
                 for f in looks: f.pop(key, None)
-        s.p.mark[1].clear(); d.touch()
+        s.p.mark[1].clear()
 
 
 class Range(Com):
@@ -302,8 +301,8 @@ class Range(Com):
         return ''.join(out)
     def set_Text(s, v):
         """As Word: the new text looks like the first letter of the old one, and the range is around it."""
-        look = dict(s._chars()[0][1][1]); at = s.s
-        s.st.delete(s.s, s.e); s.st.insert(at, v, look); s.s = at; s.e = at + len(v); s.st.doc.touch()
+        s.st.doc.touch(); look = dict(s._chars()[0][1][1]); at = s.s
+        s.st.delete(s.s, s.e); s.st.insert(at, v, look); s.s = at; s.e = at + len(v)
     def Select(s): s.st.doc.sel.story = s.st; s.st.doc.sel.s = s.s; s.st.doc.sel.e = s.e
     def Find(s): return Find(s)
     def Paragraphs(s): return Coll('Paragraphs', [Paragraph(s.st, s.st.paras[i]) for i in s.st.pars(s.s, s.e)])
@@ -315,15 +314,15 @@ class Range(Com):
         doc = s.st.doc
         def get(n): return same([doc.look(p, c, n) for p, c in s._chars()], n)
         def put(n, v):
-            for p, c in s._chars(): c[1][n] = v
             doc.touch()
+            for p, c in s._chars(): c[1][n] = v
         return Font(get, put, (lambda: get('Back'), lambda v: put('Back', v)))
     def _para(s):
         doc = s.st.doc; ps = [s.st.paras[i] for i in s.st.pars(s.s, s.e)]
         def get(n): return same([doc.form(p, n) for p in ps], n)
         def put(n, v):
-            for p in ps: p.d[n] = v
             doc.touch()
+            for p in ps: p.d[n] = v
         return get, put
     def ParagraphFormat(s): return ParagraphFormat(*s._para())
     def Shading(s): g, p = s._para(); return Shading((lambda: g('Back'), lambda v: p('Back', v)))
@@ -340,12 +339,13 @@ class Range(Com):
         else: s.e = s.s
     def MoveEnd(s, unit=1, n=1): assert unit == 1; s.e = max(0, min(s.st.end, s.e + n)); s.s = min(s.s, s.e); return n
     def InsertAfter(s, t):
-        at = s.e if s.e < s.st.end else s.e - 1
-        s.st.insert(at, t); s.e = at + len(t); s.st.doc.touch()
-    def Delete(s): s.st.delete(s.s, s.e); s.e = s.s; s.st.doc.touch(); return 1
+        s.st.doc.touch(); at = s.e if s.e < s.st.end else s.e - 1
+        s.st.insert(at, t); s.e = at + len(t)
+    def Delete(s): s.st.doc.touch(); s.st.delete(s.s, s.e); s.e = s.s; return 1
     def InsertFile(s, path, *a):
         assert s.s == s.e
-        s.st.insert_paras(s.s, read_docx(path, s.st.doc), app.joins); s.st.doc.touch()
+        s.st.doc.touch(); s.st.insert_paras(s.s, read_docx(path, s.st.doc), app.joins)
+        if app.joins and UndoRecord.doc: UndoRecord().EndCustomRecord()          # Word has opened another document for it
     def WordOpenXML(s): return '<?xml version="1.0" standalone="yes"?>\r\n<?mso-application progid="Word.Document"?>\r\n<t>' + re.sub('[<&\x00-\x08\x0b\x0c]', '?', s.Text()) + '</t>'
 
 
@@ -374,7 +374,7 @@ class Fields(Com):
     def Count(s): return sum(1 for _, c in s.r.st.cells(s.r.s, s.r.e) if c[0] == '\x13')
     def Add(s, r, kind=-1, *a):
         code = {33: 'PAGE', 26: 'NUMPAGES'}[kind]
-        st = r.st; i, k = st.at(r.s); p = st.paras[i]
+        st = r.st; st.doc.touch(); i, k = st.at(r.s); p = st.paras[i]
         new = [['\x13', {}, True]] + [[c, {}, True] for c in code] + [['\x14', {}, True], ['1', {}, False], ['\x15', {}, True]]
         st.shift(st.start(i) + k, 0, len(new)); p.chars[k:k] = new
 
@@ -385,8 +385,8 @@ class InlineShape(Com):
     def Range(s): return Paragraph(s.st, s.p).Range()
     def Width(s): return s.q[0]
     def Height(s): return s.q[1]
-    def set_Width(s, v): k = v / s.q[0]; s.q[0] = float(v)
-    def set_Height(s, v): k = v / s.q[1]; s.q[1] = float(v); s.q[0] *= k           # with the sides locked, the other follows
+    def set_Width(s, v): s.st.doc.touch(); s.q[0] = float(v)
+    def set_Height(s, v): s.st.doc.touch(); k = v / s.q[1]; s.q[1] = float(v); s.q[0] *= k           # with the sides locked, the other follows
 
 
 class Table(Com):
@@ -397,10 +397,10 @@ class Table(Com):
         return Range(s.st, s.st.start(idx[0]), s.st.start(idx[-1]) + len(s.st.paras[idx[-1]]))
     def Columns(s): return Coll('Columns', [0] * s.t.cols)
     def Rows(s): return Rows(s.st, s.t)
-    def Shading(s): return Shading((lambda: s.t.back, lambda v: setattr(s.t, 'back', v)))
+    def Shading(s): return Shading((lambda: s.t.back, lambda v: (s.st.doc.touch(), setattr(s.t, 'back', v))))
     def PreferredWidthType(s): return s.t.pw[0]
     def PreferredWidth(s): return float(s.t.pw[1])
-    def AutoFitBehavior(s, n): assert n == 2; s.t.pw = (2, 100)
+    def AutoFitBehavior(s, n): assert n == 2; s.st.doc.touch(); s.t.pw = (2, 100)
 
 
 class Rows(Com):
@@ -423,11 +423,11 @@ class Row(Com):
 
 class PageSetup(Com):
     T = 'PageSetup'
-    def __init__(s, v): s.v = v
+    def __init__(s, d): s.d = d; s.v = d.page
     def _prop(name):
         def g(s): return s.v[name]
         def p(s, x):
-            v = s.v
+            s.d.touch(); v = s.v
             if name == 'Orientation':
                 if x != v['Orientation']: v['PageWidth'], v['PageHeight'] = v['PageHeight'], v['PageWidth']
                 v[name] = x; return
@@ -443,12 +443,14 @@ class HeaderFooter(Com):
     def __init__(s, st): s.st = st
     def LinkToPrevious(s): return False
     def Range(s): return Range(s.st, 0, s.st.end)
+    def Shapes(s): return Coll('Shapes', [])
 
 
 class Section(Com):
     T = 'Section'
     def __init__(s, d): s.d = d
-    def PageSetup(s): return PageSetup(s.d.page)
+    def PageSetup(s): return PageSetup(s.d)
+    def Headers(s): return Coll('HeadersFooters', [HeaderFooter(s.d.head)])
     def Footers(s): return Coll('HeadersFooters', [HeaderFooter(s.d.foot)])
     def Range(s): return Range(s.d.main, 0, s.d.main.end)
 
@@ -496,9 +498,30 @@ class Selection(Com):
 class Window(Com):
     T = 'Window'
     def __init__(s, d): s.d = d
-    def Application(s): return app.com
+    def Application(s): return Application(s.d.shut == 'object')
     def Document(s): return s.d.obj()
     def Selection(s): return s.d.sel
+    def Hwnd(s): return s.d.hwnd
+    def View(s): return View(s.d)
+
+
+class View(Com):
+    T = 'View'
+    def __init__(s, d): s.d = d
+    def ReadingLayout(s): return s.d.reading
+    def set_ReadingLayout(s, v): s.d.reading = v
+
+
+class CoAuthoring(Com):
+    T = 'CoAuthoring'
+    def __init__(s, d): s.d = d
+    def Authors(s): return Coll('CoAuthors', [CoAuthor(i == 0) for i in range(1 + s.d.others)])
+
+
+class CoAuthor(Com):
+    T = 'CoAuthor'
+    def __init__(s, me): s.me = me
+    def IsMe(s): return s.me
 
 
 class Document(Com):
@@ -528,6 +551,9 @@ class Document(Com):
     def Styles(s): return Styles(s.d)
     def Bookmarks(s): return Bookmarks(s.d.main)
     def ActiveWindow(s): return Window(s.d)
+    def CoAuthoring(s):
+        if '://' not in s.d.path: fail('This command is not available.')
+        return CoAuthoring(s.d)
     def ComputeStatistics(s, n, *a): assert n == 2; return 1 + s.d.main.end // 2500
 
 
@@ -546,20 +572,55 @@ class Documents(Com):
 
 class Application(Com):
     T = 'Application'
+    def __init__(s, shut=False): s.shut = shut
+    def Version(s): return app.version
+    def IsSandboxed(s): return s.shut
     def Documents(s): return Documents()
+    def ActiveDocument(s): return app.active().obj()
+    def ActiveWindow(s): return Window(app.active())
     def ScreenUpdating(s): return app.updating
     def set_ScreenUpdating(s, v): app.updating = v
+    def UndoRecord(s): return UndoRecord()
+
+
+class UndoRecord(Com):
+    """Puts the changes of a program in one step for Ctrl+Z. As Microsoft writes, a change in another document ends it."""
+    T = 'UndoRecord'
+    doc = None; name = ''; used = False                                         # the document that is recorded, and whether anything has changed there
+    def StartCustomRecord(s, name=''): assert not UndoRecord.doc and 0 < len(name) < 65; UndoRecord.doc = app.active(); UndoRecord.name = name; UndoRecord.used = False
+    def IsRecordingCustomRecord(s): return UndoRecord.doc is not None
+    def CustomRecordName(s): return UndoRecord.name if UndoRecord.doc else ''
+    def EndCustomRecord(s):
+        d = UndoRecord.doc; UndoRecord.doc = None
+        if d and not UndoRecord.used: d.undo += 1; d.empty += 1                  # the hard case: a step that takes nothing back
 
 
 class Doc:
-    def __init__(s, name, path='', a4=False):
-        s.name = name; s.path = path; s.protection = -1; s.track = False; s.revisions = 0; s.saved = True; s.undo = 0
-        s.styles = styles2007(); s.main = None; s.sel = None
-        s.main = Story(s, 1); s.sel = Selection(s); s.foot = Story(s, 9)
+    def __init__(s, name, path='', new=False):
+        s.name = name; s.path = path; s.protection = -1; s.track = False; s.revisions = 0; s.saved = True; s.undo = 0; s.empty = 0
+        s.reading = False; s.others = 0                                         # Read Mode; how many other people have it open
+        s.shut = None                                                           # Protected View, as "process": drawn by another process; "title": Word gives no object; "object": Word gives one, and says so
+        s.drawn = '_WwG'                                                        # what the window with the page is called
+        s.steps = None                                                          # a list, to be able to go back: the document before each step of a program
+        s.styles = styles(new); s.main = None; s.sel = None
+        s.main = Story(s, 1); s.sel = Selection(s); s.head = Story(s, 7); s.foot = Story(s, 9)
         s.page = dict(Orientation=0, PageWidth=612.0, PageHeight=792.0, MirrorMargins=0, Gutter=0.0, TopMargin=72.0, BottomMargin=72.0, LeftMargin=72.0, RightMargin=72.0, HeaderDistance=36.0, FooterDistance=36.0, LayoutMode=0)
         s.hwnd = None; s._obj = None
     def obj(s): s._obj = s._obj or Document(s); return s._obj
-    def touch(s): s.saved = False; s.undo += 1
+    def touch(s):
+        """Before every change: counts the steps that Ctrl+Z goes back."""
+        if s.reading or s.shut: fail('This method or property is not available because this command is not available for reading.')
+        s.saved = False
+        if UndoRecord.doc not in (None, s): UndoRecord().EndCustomRecord()
+        if UndoRecord.doc is None or not UndoRecord.used:
+            s.undo += 1
+            if s.steps is not None: s.steps.append(s.state())
+        UndoRecord.used = True
+    def state(s): return copy.deepcopy((s.main.paras, s.main.marks, s.foot.paras, s.page, s.styles, (s.sel.s, s.sel.e)))
+    def become(s, state): s.main.paras, s.main.marks, s.foot.paras, s.page, s.styles, (s.sel.s, s.sel.e) = state
+    def back(s):
+        """Ctrl+Z, or the arrow in Word's window. Returns what the arrow next to it brings again, for become()."""
+        now = s.state(); s.become(s.steps.pop()); s.undo -= 1; return now
     def look(s, p, c, n):
         if n in c[1]: return c[1][n]
         return s.styles[p.style]['font'].get(n, s.styles[-1]['font'].get(n, FONT0[n]))
@@ -636,22 +697,33 @@ oleacc.LresultFromObject.argtypes = [ctypes.c_void_p, wintypes.WPARAM, ctypes.c_
 IDISP = (ctypes.c_byte * 16)(*bytes.fromhex('0004020000000000C000000000000046'))
 
 
+PANE = r"""import site, sys, time; site.addsitedir(r'C:\ps\env\Lib\site-packages'); import win32gui, win32con
+wc = win32gui.WNDCLASS(); wc.lpszClassName = '_WwG'; wc.lpfnWndProc = {}; win32gui.RegisterClass(wc); up = int(sys.argv[1])
+h = win32gui.CreateWindow('_WwG', '', win32con.WS_CHILD | win32con.WS_VISIBLE, 0, 40, 740, 560, up, 0, 0, None)
+while win32gui.IsWindow(up): win32gui.PumpWaitingMessages(); time.sleep(0.05)"""
+
+
 class App:
     def __init__(s):
-        s.docs = []; s.opened = []; s.updating = True; s.com = Application(); s.joins = False; s.codes = False; s.hooks = []; s.keep = {}
+        s.docs = []; s.opened = []; s.updating = True; s.version = '16.0'; s.joins = False; s.codes = False; s.hooks = []; s.keep = {}
     def before(s, ob, name, kind, args):
         for h in list(s.hooks): h(ob, name, kind, args)
     def windows(s):
         wc = win32gui.WNDCLASS(); wc.lpszClassName = 'OpusApp'; wc.hbrBackground = win32con.COLOR_WINDOW + 1; wc.lpfnWndProc = {}; win32gui.RegisterClass(wc)
         wc = win32gui.WNDCLASS(); wc.lpszClassName = '_WwG'; wc.hbrBackground = win32con.COLOR_WINDOW + 1; wc.lpfnWndProc = {0x3D: s.getobject}; win32gui.RegisterClass(wc)
     def show(s, doc):
-        doc.hwnd = win32gui.CreateWindow('OpusApp', doc.name + ' - Microsoft Word', win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE, 40, 60, 760, 640, 0, 0, 0, None)
-        doc.pane = win32gui.CreateWindow('_WwG', '', win32con.WS_CHILD | win32con.WS_VISIBLE, 0, 40, 740, 560, doc.hwnd, 0, 0, None)
+        doc.hwnd = s.frame(doc.name + ('  [Protected View]' if doc.shut == 'title' else '') + ' - Word')
+        if doc.shut == 'process': doc.pane = 0; subprocess.Popen([sys.executable, '-c', PANE, str(doc.hwnd)])
+        else: doc.pane = win32gui.CreateWindow(doc.drawn, '', win32con.WS_CHILD | win32con.WS_VISIBLE, 0, 40, 740, 560, doc.hwnd, 0, 0, None)
         s.docs.insert(0, doc); s.front(doc)
-    def front(s, doc): win32gui.SetForegroundWindow(doc.hwnd)
+    def register(s): pythoncom.RegisterActiveObject(wrap(Application(), usePolicy=Strict), '{000209FF-0000-0000-C000-000000000046}', 0)        # as Word does when it loses the focus
+    def frame(s, title): return win32gui.CreateWindow('OpusApp', title, win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE, 40, 60, 760, 640, 0, 0, 0, None)
+    def front(s, doc): win32gui.SetForegroundWindow(doc.hwnd); s.last = doc
+    def active(s): h = win32gui.GetForegroundWindow(); return next((d for d in s.docs if d.hwnd == h), s.last if s.last in s.docs else s.docs[0])
     def getobject(s, h, m, w, l):
         if l & 0xFFFFFFFF != 0xFFFFFFF0: return 0
         doc = next(d for d in s.docs if d.pane == h)
+        if doc.shut == 'title': return 0
         ob = wrap(Window(doc), usePolicy=Strict); s.keep[h] = ob
         p = int(re.search(r'obj at 0x([0-9A-Fa-f]+)', repr(ob)).group(1), 16)
         return oleacc.LresultFromObject(IDISP, w, p)

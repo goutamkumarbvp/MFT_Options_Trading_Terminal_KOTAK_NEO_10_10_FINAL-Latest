@@ -195,15 +195,22 @@ namespace PageSetter
                 start += p.Length + 1;
             }
             Dictionary<string, bool> own = new Dictionary<string, bool>();
-            try
-            {
-                string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\UProof");
-                if (list.Count > 0 && Directory.Exists(folder)) foreach (string f in Directory.GetFiles(folder, "*.dic")) foreach (string w in File.ReadAllLines(f)) own[Key(w)] = true;
-            }
+            try { if (list.Count > 0) foreach (string f in Added()) foreach (string w in File.ReadAllLines(f)) own[Key(w)] = true; }
             catch (SystemException) { }                                         // Word is writing it: next time
             list.RemoveAll(delegate(Mistake m) { string k = Key(m.Slip.Wrong); return m.End == typing || skipped.ContainsKey(k) || own.ContainsKey(k); });
             list.Sort(delegate(Mistake a, Mistake b) { return a.At - b.At; });
             Found = list.ToArray();
+        }
+
+        /// <summary>Where Word keeps the words that the user has added to its dictionary. When Word is signed in to a Microsoft account, there is one more place.</summary>
+        static List<string> Added()
+        {
+            string microsoft = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft"), office = Path.Combine(microsoft, "Office");
+            List<string> folders = new List<string>(), files = new List<string>();
+            folders.Add(Path.Combine(microsoft, "UProof"));
+            if (Directory.Exists(office)) foreach (string version in Directory.GetDirectories(office)) foreach (string account in Directory.GetDirectories(version)) folders.Add(Path.Combine(account, "Proofing"));
+            foreach (string f in folders) if (Directory.Exists(f)) files.AddRange(Directory.GetFiles(f, "*.dic"));
+            return files;
         }
 
         /// <summary>Something was skipped, so it can be brought back.</summary>

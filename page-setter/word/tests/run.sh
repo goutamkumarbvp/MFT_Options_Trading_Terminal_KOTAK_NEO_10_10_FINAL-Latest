@@ -1,8 +1,8 @@
 #!/bin/bash
-# run.sh [test[:joins]]...  Runs RUN-ALL.bat as a user does, which builds Page Setter and opens Word (the stand-in for Word 2007), then the
+# run.sh [test[:data]]...  Runs RUN-ALL.bat as a user does, which builds Page Setter and opens Word (the stand-in for Word 2019), then the
 # tests with that program, up to three at a time, each in its own test Windows. PS_WORK is the work folder described in README.md.
 W=$(realpath "${PS_WORK:?set PS_WORK to the work folder}"); HERE=$(dirname "$(realpath "$0")"); WORD=$(realpath "$HERE/.."); export LC_ALL=C.UTF-8
-[ $# -gt 0 ] || set -- new_page paste paste:joins old_file ask ask:joins typing documents answers ai own_ai grammar review window wide_table
+[ $# -gt 0 ] || set -- new_page new_page:365 paste old_file ask ask:joins typing documents answers new_word two_words ai own_ai grammar review window wide_table
 dos() { echo "Z:$1" | tr / '\\'; }
 win() { local n=$1 e=(); shift; while [[ $1 == *=* ]]; do e+=("$1"); shift; done
   env -i HOME="$HOME" PATH=/usr/bin:/bin WINEPREFIX="$W/wp$n" WINEDEBUG=-all DISPLAY=:$((90 + n)) PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 "${e[@]}" /usr/lib/wine/wine64 "$@"; }
@@ -16,17 +16,21 @@ if [ -z "$NOBUILD" ]; then
     win $n reg.exe add 'HKCR\https' /v 'URL Protocol' /d '' /f >/dev/null 2>&1; win $n reg.exe add 'HKCR\https\shell\open\command' /ve /d "\"$py\\chrome.exe\" \"$(dos "$HERE/browser.py")\" \"%1\"" /f >/dev/null 2>&1
   done
   for n in 1 2 3; do mkdir -p "$W/wp$n/drive_c/Meri AI"; mcs -target:winexe -r:System.Windows.Forms.dll -out:"$W/wp$n/drive_c/Meri AI/meri-ai.exe" "$HERE/OwnAi.cs"; done
-  # winword.exe, found the way Windows finds it, opens the stand-in with test_run_all.py
-  o="$W/wp1/drive_c/Program Files/Microsoft Office/Office12"; mkdir -p "$o"; echo "class P { static void Main() { System.Diagnostics.Process.Start(@\"$(python 1)\\python.exe\", @\"$(dos "$HERE/test_run_all.py")\").WaitForExit(); } }" >"$W/winword.cs"
-  mcs -out:"$o/WINWORD.EXE" "$W/winword.cs"; win 1 reg.exe add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\winword.exe' /ve /d 'C:\Program Files\Microsoft Office\Office12\WINWORD.EXE' /f >/dev/null 2>&1
+  # winword.exe, found the way Windows finds it, opens the stand-in with test_run_all.py when it is asked for a new page (/w). One is
+  # running already, without a window: Microsoft 365 loads itself in advance
+  o="$W/wp1/drive_c/Program Files/Microsoft Office/root/Office16"; word='C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE'; mkdir -p "$o"
+  echo "class P { static void Main(string[] a) { if (a.Length == 1 && a[0] == \"/w\") System.Diagnostics.Process.Start(@\"$(python 1)\\python.exe\", @\"$(dos "$HERE/test_run_all.py")\").WaitForExit(); else System.Threading.Thread.Sleep(90000); } }" >"$W/winword.cs"
+  mcs -out:"$o/WINWORD.EXE" "$W/winword.cs"; win 1 reg.exe add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\winword.exe' /ve /d "$word" /f >/dev/null 2>&1
+  win 1 "$word" -Embedding >/dev/null 2>&1 </dev/null &
   u=$(dirname "$(dirname "$(dirname "$(home 1)")")"); d="$u/Downloads/My Files/word"; rm -rf "$d"; mkdir -p "$d"; cp -r "$WORD"/{RUN-ALL.bat,src} "$d/"
-  sed -i 's#/platform:x86#/platform:x64#' "$d/RUN-ALL.bat"                        # Ubuntu's Wine has no 32-bit part, and its fc.exe is empty
+  # Wine's own fc.exe is empty
   echo 'using System.IO; class P { static int Main(string[] a) { return !File.Exists(a[1]) || !File.Exists(a[2]) ? 2 : File.ReadAllText(a[1]) == File.ReadAllText(a[2]) ? 0 : 1; } }' >"$W/fc.cs"; mcs -out:"$d/fc.exe" "$W/fc.cs"
   rm -f "$(home 1)"/{PageSetter.exe,source.txt,settings.txt} "$W"/browser-run_all-*.json "$W"/{out-run_all,again}.txt
   for out in build again; do [ $out = again ] && printf 'Ai = Claude\r\n' >"$(home 1)/settings.txt"; (cd "$d"; win 1 PS_OUT="$(dos "$W")" PS_TEST=run_all cmd.exe /c RUN-ALL.bat </dev/null >"$W/$out.txt" 2>&1); done
   [ -f "$(home 1)/PageSetter.exe" ] || { cat "$W/build.txt" "$(home 1)/build.txt"; exit 1; }
   for i in $(seq 40); do grep -qaE "^[0-9]+ ok|Traceback" "$W/out-run_all.txt" 2>/dev/null && break; sleep 0.5; done
   echo "== run_all"; grep -aE "^(ok|FAIL) |^[0-9]+ ok|Traceback|Error" "$W/out-run_all.txt" || { echo "FAIL Word did not open"; cat "$W/build.txt"; }
+  win 1 taskkill.exe /f /im WINWORD.EXE >/dev/null 2>&1 </dev/null
   # Word was closed and is opened again, as a new process, while Page Setter goes on
   win 1 PS_OUT="$(dos "$W")" PS_TEST=word_again "$(python 1)\python.exe" "$(dos "$HERE/test_new_page.py")" >/dev/null 2>&1 </dev/null
   echo "== word_again"; grep -aE "^(ok|FAIL) |^[0-9]+ ok|Traceback|Error" "$W/out-word_again.txt" || echo "FAIL no result"
