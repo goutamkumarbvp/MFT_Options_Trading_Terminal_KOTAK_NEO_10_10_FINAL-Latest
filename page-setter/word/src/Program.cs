@@ -108,7 +108,7 @@ namespace PageSetter
             BackColor = Color.White;
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
             StartPosition = FormStartPosition.Manual;
-            Icon = Icon.ExtractAssociatedIcon(Program.Exe);
+            using (Stream s = typeof(Panel).Assembly.GetManifestResourceStream("icon")) Icon = new Icon(s);     // the file has a drawing for each size
 
             // always in sight: is Word joined, what happened last, what to do next
             TableLayoutPanel all = Rows();
@@ -165,7 +165,7 @@ namespace PageSetter
             Deactivate += delegate { foreach (NumericUpDown n in sides) n.Value = Math.Round(n.Value, 2); };       // typed, and then straight back to Word
             always.CheckedChanged += delegate { using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Run)) if (always.Checked) k.SetValue("PageSetter", "\"" + Program.Exe + "\" quiet"); else k.DeleteValue("PageSetter", false); };
 
-            tray.Icon = Icon; tray.Text = "Page Setter"; tray.Visible = true;
+            tray.Icon = new Icon(Icon, SystemInformation.SmallIconSize); tray.Text = "Page Setter"; tray.Visible = true;
             tray.ContextMenu = new ContextMenu(new MenuItem[] { new MenuItem("Kholo", delegate { Open(); }), new MenuItem("Band karo", delegate { Exit(); }) });
             tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Open(); };
 
