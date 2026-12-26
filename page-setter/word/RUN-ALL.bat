@@ -1,5 +1,5 @@
 @echo off
-rem Starts everything together: Page Setter, ChatGPT in the browser, and Microsoft Word.
+rem Starts everything together: Page Setter, the AI chosen there (ChatGPT, Claude, Gemini or the user's own), and Microsoft Word.
 rem Page Setter is built from the src folder by the C# compiler that is part of Windows, the first time and whenever src has changed.
 rem Nothing is downloaded. The program goes to %LOCALAPPDATA%\PageSetter.
 setlocal
@@ -50,8 +50,8 @@ copy /y "%new%\source.txt" "%place%\source.txt" >nul
 :run
 echo  1. Page Setter chalu ho raha hai...
 start "" "%place%\PageSetter.exe" new
-echo  2. ChatGPT browser me khul raha hai...
-start "" "https://chatgpt.com/"
+echo  2. Aapka AI khul raha hai (ChatGPT, Claude, Gemini ya apna)...
+start "" "%place%\PageSetter.exe" ai
 ping -n 4 127.0.0.1 >nul
 tasklist /fi "imagename eq PageSetter.exe" 2>nul | findstr /i "PageSetter.exe" >nul
 if errorlevel 1 (

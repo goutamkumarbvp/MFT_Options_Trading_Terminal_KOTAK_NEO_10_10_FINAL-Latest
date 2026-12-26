@@ -1,11 +1,11 @@
-"""Plays the browser: gets the link as Windows gives it, and the person who sends it and presses Copy under the answer."""
+"""Plays the browser: gets the link as Windows gives it, and the person who sends the question and presses Copy under the answer."""
 import os, site, sys, time, urllib.parse, json
 site.addsitedir(r'C:\ps\env\Lib\site-packages')
 import win32gui, win32con, win32clipboard, win32api
 here = os.path.dirname(os.path.abspath(__file__)); url = sys.argv[1]
 q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query, keep_blank_values=True).get('q', [''])[0]
 wc = win32gui.WNDCLASS(); wc.lpszClassName = 'Chrome_WidgetWin_1'; wc.lpfnWndProc = {}; win32gui.RegisterClass(wc)
-h = win32gui.CreateWindow('Chrome_WidgetWin_1', 'ChatGPT - Google Chrome', win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE, 0, 0, 1000, 700, 0, 0, 0, None)
+h = win32gui.CreateWindow('Chrome_WidgetWin_1', urllib.parse.urlparse(url).hostname + ' - Google Chrome', win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE, 0, 0, 1000, 700, 0, 0, 0, None)
 win32gui.SetForegroundWindow(h)
 def clip():
     win32clipboard.OpenClipboard(h)
@@ -24,8 +24,9 @@ def wait(t):
     end = time.time() + t
     while time.time() < end: win32gui.PumpWaitingMessages(); time.sleep(0.02)
 wait(0.4)
-if not q and 'Write only the answer itself' in clip(): q = clip()               # too long for a link: the person pastes it
-json.dump({'url': url, 'q': q}, open(os.path.join(os.environ['PS_OUT'], 'browser-%s-%d.json' % (os.environ.get('PS_TEST'), int(time.time() * 10))), 'w'))
+there = clip().replace('\r\n', '\n')
+if not q and 'Write only the answer itself' in there: q = there                  # not in the link: the person pastes it
+json.dump({'url': url, 'q': q, 'clip': there}, open(os.path.join(os.environ['PS_OUT'], 'browser-%s-%d.json' % (os.environ.get('PS_TEST'), int(time.time() * 10))), 'w'))
 answers = json.load(open(os.path.join(here, 'answers.json'), encoding='utf-8'))
 wait(1.0)
 for key, steps in answers.items():

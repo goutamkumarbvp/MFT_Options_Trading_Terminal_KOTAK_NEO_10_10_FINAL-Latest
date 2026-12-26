@@ -50,6 +50,9 @@ namespace PageSetter
             return string.Join(" ", Plan.Roles(ps, true, true, true));
         }
 
+        /// <summary>Which AI a line asks, and what; or null.</summary>
+        static string Asks(string line, Standard s) { Question q = Question.In(line, s); return q == null ? null : q.To.Name + ": " + q.Text; }
+
         static bool Readable(string font, string text) { int[] n = new int[2]; Fonts.Count(text, n); return Fonts.Replaceable(font, n); }
 
         static int Main()
@@ -71,23 +74,50 @@ namespace PageSetter
             Is("a letter has no headings", Roles("To,", "The Manager", "Subject: Leave", "Dear Sir,", text, "Yours faithfully"), "body body body body body body");
             Is("a numbered list is no heading", Roles(text, "1. doodh", "2. chini", "3. chai"), "body body body body");
 
-            // the question in Word
-            Is("/gpt", Chat.Question("/gpt Diwali par likho"), "Diwali par likho");
-            Is("/Gpt:", Chat.Question(" /Gpt: Diwali\vaur Holi"), "Diwali\naur Holi");
-            Is("/search", Chat.Question("/search Delhi ka mausam"), "Delhi ka mausam");
-            Is("no question", Chat.Question("/gpt") ?? Chat.Question("likho /gpt x") ?? Chat.Question("/gptx y") ?? Chat.Question("and/or"), null);
-            Is("link", Chat.Link("A & B?").StartsWith("https://chatgpt.com/?q=A%20%26%20B%3F%0A"), true);
-            Is("Hindi stays short", Chat.Link("दिवाली पर निबंध").Contains("दिवाली%20पर"), true);
-            Is("too long for a link", Chat.Link(new string('a', 2500)), null);
+            // the question in Word, and which AI it goes to
+            Standard s = new Standard();
+            Is("/gpt", Asks("/gpt Diwali par likho", s), "ChatGPT: Diwali par likho");
+            Is("/Gpt:", Asks(" /Gpt: Diwali\vaur Holi", s), "ChatGPT: Diwali\naur Holi");
+            Is("/claude, /gemini", Asks("/claude x", s) + ", " + Asks("/ Gemini - y", s), "Claude: x, Google Gemini: y");
+            Is("ChatGPT when nothing is chosen", Asks("/ai x", s), "ChatGPT: x");
+            s.Ai = "Claude";
+            Is("the chosen one", Asks("/ai x", s) + ", " + Asks("/ask x", s) + ", " + Asks("/search Delhi ka mausam", s) + ", " + Asks("/gpt x", s), "Claude: x, Claude: x, Claude: Delhi ka mausam, ChatGPT: x");
+            foreach (string line in new string[] { "/gpt", "/ai", "/aim", "/ai_x y", "likho /gpt x", "/gptx y", "and/or", "/home par jao", "/ x" }) Is("no question: " + line, Asks(line, s), null);
+            s.AiName = "Meta AI"; Is("own name", Asks("/metaai x", s) + ", " + Asks("/meta x", s), "Meta AI: x, ");
+            s.AiName = "मेरा साथी"; Is("own name in Hindi", Asks("/मेरासाथी x", s), "मेरा साथी: x");
+            s.AiName = "Claude"; Is("own name that is taken", Asks("/claude x", s) + Ai.OwnWord(s) + Ai.Called("claude", s).Home, "Claude: xhttps://claude.ai/new");
+
+            // the link
+            Is("link", Ai.Called("gpt", s).Page("A & B?\n"), "https://chatgpt.com/?q=A%20%26%20B%3F%0A");
+            Is("link of Claude, none of Gemini", Ai.Called("claude", s).Page("A B") + Ai.Called("gemini", s).Page("A B"), "https://claude.ai/new?q=A%20B");
+            Is("Hindi stays short", Ai.Called("gpt", s).Page("दिवाली पर निबंध").Contains("दिवाली%20पर"), true);
+            Is("too long for a link", Ai.Called("gpt", s).Page(new string('a', 2500)), null);
+            s.Ai = Ai.Own; s.AiName = "";
+            Is("own, no address yet", Ai.Chosen(s).Name + Ai.Chosen(s).Home, Ai.Own);
+            s.AiLink = "www.perplexity.ai/search?q={sawal}&m=1";
+            Is("own link with the question", Ai.Chosen(s).Page("5 & 6") + " " + Ai.Chosen(s).Home, "https://www.perplexity.ai/search?q=5%20%26%206&m=1 https://www.perplexity.ai/search?q=&m=1");
+            foreach (string a in new string[] { "ai.example.org/chat>https://ai.example.org/chat", "http://ai.example.org>http://ai.example.org", "ai.example.org:8080>https://ai.example.org:8080", "localhost:5000>http://localhost:5000", "192.168.1.5:80/x>http://192.168.1.5:80/x",
+                " \"C:\\Meri AI\\ai.exe\" >C:\\Meri AI\\ai.exe", "C:/ai/ai.exe>C:/ai/ai.exe", "ai.exe>ai.exe", "ms-copilot:>ms-copilot:" })
+            {
+                s.AiLink = a.Split('>')[0]; Is("own address " + s.AiLink, Ai.Chosen(s).Home + Ai.Chosen(s).Page("x"), a.Split('>')[1]);
+            }
 
             // which copy is the answer
             const string page = "Version:0.9\r\nSourceURL:https://chatgpt.com/c/1\r\n<html>", other = "Version:0.9\r\nSourceURL:https://example.com/\r\n<html>";
-            Is("answer", Chat.IsAnswer("Nayi Dilli.", page, "chrome", "rajdhani?"), true);
-            Is("answer without a page", Chat.IsAnswer("Nayi Dilli.", null, "msedge", "rajdhani?"), true);
-            Is("another page", Chat.IsAnswer("Nayi Dilli.", other, "chrome", "rajdhani?"), false);
-            Is("copied in Word", Chat.IsAnswer("Nayi Dilli.", null, "winword", "rajdhani?"), false);
-            Is("the question itself", Chat.IsAnswer("rajdhani?", page, "chrome", "rajdhani?"), false);
-            Is("a link", Chat.IsAnswer("https://chatgpt.com/share/1", null, "firefox", "rajdhani?"), false);
+            Question q = new Question("rajdhani?", Ai.Called("gemini", s));
+            foreach (string site in new string[] { "chatgpt.com/c/1", "claude.ai/chat/1", "gemini.google.com/app/1" }) Is("answer from " + site, Chat.IsAnswer("Nayi Dilli.", page.Replace("chatgpt.com/c/1", site), "chrome", q), true);
+            Is("answer without a page", Chat.IsAnswer("Nayi Dilli.", null, "msedge", q), true);
+            Is("another page", Chat.IsAnswer("Nayi Dilli.", other, "chrome", q) || Chat.IsAnswer("Nayi Dilli.", page.Replace("chatgpt.com/c", "docs.google.com/d"), "chrome", q), false);
+            Is("copied in Word, in another program", Chat.IsAnswer("Nayi Dilli.", null, "winword", q) || Chat.IsAnswer("Nayi Dilli.", null, "meri-ai", q), false);
+            Is("the question itself", Chat.IsAnswer("rajdhani?", page, "chrome", q) || Chat.IsAnswer(Chat.Full("rajdhani?"), page, "chrome", q), false);
+            Is("a link", Chat.IsAnswer("https://chatgpt.com/share/1", null, "firefox", q), false);
+            s.AiLink = "https://www.example.com/ai"; q = new Question("rajdhani?", Ai.Chosen(s));
+            Is("own page", Chat.IsAnswer("Nayi Dilli.", other, "chrome", q) && !Chat.IsAnswer("Nayi Dilli.", other.Replace("example", "other-example"), "chrome", q), true);
+            s.AiLink = @"C:\Meri AI\Meri-AI.exe"; q = new Question("rajdhani?", Ai.Chosen(s));
+            Is("own program", Chat.IsAnswer("Nayi Dilli.", other, "meri-ai", q) && Chat.IsAnswer("Nayi Dilli.", null, "chrome", q), true);
+            Is("not the own program", Chat.IsAnswer("Nayi Dilli.", null, "excel", q) || Chat.IsAnswer("Nayi Dilli.", null, "kuchaur", q) || Chat.IsAnswer("Nayi Dilli.", other, "chrome", q), false);
+            s.AiLink = @"C:\Users\me\Desktop\Meri AI.lnk"; q = new Question("rajdhani?", Ai.Chosen(s));
+            Is("a shortcut", Chat.IsAnswer("Nayi Dilli.", null, "kuchaur", q) && !Chat.IsAnswer("Nayi Dilli.", null, "winword", q) && !Chat.IsAnswer("Nayi Dilli.", null, "excel", q), true);
 
             // Markdown
             Is("text", Md("# A\n\nyeh **mota** aur *tircha* `x_1` hai\ndoosri line\n\n## B\n---\n> kaha"), "h1(A) p(yeh *mota* aur /tircha/ `x_1` hai\\ndoosri line) h2(B) p(kaha)");
@@ -96,6 +126,7 @@ namespace PageSetter
             Is("table", Md("| A | B |\n|---|:-:|\n| 1 \\| 2 | **x** |"), "table(A|B|;1 | 2|*x*|;)");
             Is("links", Md("[Wiki][1] ([do](https://b.in/x_y)) https://c.in/z.\n\n[1]: https://a.in/?q=1 \"Wiki\""), "p(Wiki<https://a.in/?q=1> (do<https://b.in/x_y>) https://c.in/z<https://c.in/z>.)");
             Is("plain text stays", Md("2 * 3 * 4 = 24, snake_case_name, \\*tara\\*, 5 < 6 &amp; 7【3†source】"), "p(2 * 3 * 4 = 24, snake_case_name, *tara*, 5 < 6 & 7)");
+            Is("Gemini's lists and marks for sources", Md("[cite_start]*   **Ek:** pehla [cite: 1, 2]\n*   do [cite: 3]. [cite_start]Teen[span_0](start_span)[span_0](end_span)\n    *   andar"), "li0(*Ek:* pehla) li0(do. Teen) li1(andar)");
             Is("code", Md("```py\n# x\n  y = 1\n```"), "code(`# x\\n  y = 1`)");
 
             // formulas

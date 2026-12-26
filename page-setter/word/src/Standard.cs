@@ -18,6 +18,7 @@ namespace PageSetter
         public string Font = "Times New Roman";
         public bool Justify = true, Headings = true, Numbers = true;            // numbers: "Page 1 of 3", only where the footer is empty
         public bool Auto = true;
+        public string Ai = "ChatGPT", AiName = "", AiLink = "";                 // who answers /ai; the name and address of the user's own AI
         public bool App = false;                                                // ask in the ChatGPT app instead of the browser
 
         public const double Cm = 72 / 2.54;

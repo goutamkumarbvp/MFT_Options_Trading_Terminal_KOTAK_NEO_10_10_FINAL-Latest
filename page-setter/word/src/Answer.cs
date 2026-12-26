@@ -1,4 +1,4 @@
-// ChatGPT's answer, as Markdown or as copied web page text, turned into a small .docx that Word inserts.
+// The AI's answer, as Markdown or as copied web page text, turned into a small .docx that Word inserts.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -40,8 +40,8 @@ namespace PageSetter
 
         public static List<Block> Markdown(string text)
         {
-            // marks ChatGPT leaves for its own page
-            text = Regex.Replace(text, @"【[^】]*†[^】]*】|:contentReference\[[^\]]*\](\{[^}]*\})?|\uE200[^\uE201]*\uE201", "");
+            // marks for sources that ChatGPT and Gemini leave for their own pages
+            text = Regex.Replace(text, @"【[^】]*†[^】]*】|:contentReference\[[^\]]*\](\{[^}]*\})?|\uE200[^\uE201]*\uE201|\[cite_(start|end)\]| ?\[cite:[^\]\n]*\]|\[span_\d+\]\((start|end)_span\)", "");
             List<string> lines = new List<string>();
             Dictionary<string, string> links = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             bool code = false;
@@ -186,7 +186,7 @@ namespace PageSetter
             if (to.Count > 0 && to[to.Count - 1].Like(like)) to[to.Count - 1].Text += text; else to.Add(like.Same(text));
         }
 
-        // ---------- formulas: ChatGPT writes them in LaTeX, here they become ordinary text ----------
+        // ---------- formulas: the AI writes them in LaTeX, here they become ordinary text ----------
         static readonly Dictionary<string, string> signs = Signs("times × cdot · div ÷ pm ± mp ∓ le ≤ leq ≤ leqslant ≤ ge ≥ geq ≥ geqslant ≥ lt < gt > ne ≠ neq ≠ approx ≈ equiv ≡ sim ~ simeq ≃ cong ≅ propto ∝ infty ∞ " +
             "sum ∑ prod ∏ int ∫ iint ∬ oint ∮ partial ∂ nabla ∇ to → rightarrow → longrightarrow → Rightarrow ⇒ implies ⇒ Longrightarrow ⇒ leftarrow ← gets ← leftrightarrow ↔ Leftrightarrow ⇔ iff ⇔ uparrow ↑ downarrow ↓ rightleftharpoons ⇌ " +
             "in ∈ notin ∉ ni ∋ subset ⊂ subseteq ⊆ supset ⊃ supseteq ⊇ cup ∪ cap ∩ setminus \\ emptyset ∅ varnothing ∅ forall ∀ exists ∃ neg ¬ land ∧ wedge ∧ lor ∨ vee ∨ oplus ⊕ otimes ⊗ angle ∠ triangle △ perp ⊥ parallel ∥ mid | " +
@@ -305,7 +305,7 @@ namespace PageSetter
             });
         }
 
-        /// <summary>The highest heading becomes level 1, whatever ChatGPT started with.</summary>
+        /// <summary>The highest heading becomes level 1, whatever the AI started with.</summary>
         static List<Block> Levels(List<Block> all)
         {
             int top = 9;
