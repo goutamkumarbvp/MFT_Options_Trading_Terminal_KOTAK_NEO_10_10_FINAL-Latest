@@ -10,6 +10,7 @@ const out=process.argv[2]||fs.mkdtempSync(path.join(os.tmpdir(),'page-setter-'))
   const fits=p=>p.evaluate(()=>{const g=PageSetter.geo,z=PageSetter.zoom,t=doc.getBoundingClientRect().top,bad=[];for(const b of doc.children){if(b.classList.contains('pb'))continue;const r=b.getBoundingClientRect(),y=(r.top-t)/z,e=(r.bottom-t)/z,n=Math.floor(y/(g.H+24)),a=n*(g.H+24)+g.mt;if(y<a-1||e>a+g.CH+1.5)bad.push([n,b.tagName,y-a,e-a-g.CH,b.textContent.slice(0,30)])}return bad});
   const t=async(n,f)=>{try{await f();console.log('ok   '+n)}catch(e){fails++;console.log('FAIL '+n+'\n'+e.message)}};
   const same=(a,b)=>{let i=0;while(i<a.length&&a[i]===b[i])i++;assert(a===b,`differs at ${i} of ${a.length}/${b.length}: ${JSON.stringify(a.slice(i-20,i+40))} | ${JSON.stringify(b.slice(i-20,i+40))}`)};
+  const set=p=>p.evaluate(()=>PageSetter.settings);
   const words=n=>Array.from({length:n},(_,i)=>['market','the','paper','every','margin','quiet','of','line'][i*7%8]+(i%9?'':i)).join(' ')+'.';
 
   await t('sample text',async()=>{const p=await open();await p.screenshot({path:out+'/empty.png'});await p.click('#sample');const s=await shape(p);console.log(s.map(x=>x[0]).join(' '));
@@ -59,7 +60,7 @@ const out=process.argv[2]||fs.mkdtempSync(path.join(os.tmpdir(),'page-setter-'))
     await p.keyboard.press('Control+a');await p.keyboard.press('Delete');assert.equal((await shape(p)).map(x=>x[1]).join(''),'');await p.keyboard.type('new');assert.equal((await shape(p)).map(x=>x[1]).join(''),'new')});
 
   await t('phone width and dark',async()=>{const p=await open({width:390,height:800});await p.click('#sample');assert.deepEqual(await fits(p),[]);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await p.emulateMedia({colorScheme:'dark'});await p.screenshot({path:out+'/phone.png'});await p.click('#setup');await p.waitForTimeout(100);await p.screenshot({path:out+'/phone-setup.png'});await p.click('#close')});
-  const set=p=>p.evaluate(()=>PageSetter.settings);
+  
   await t('auto layout: same standard for letter and report, wide sheet turns the page',async()=>{const p=await open();await paste(p,'','To,\nThe Manager\n\nSubject: Leave\n\nDear Sir,\n\nPlease grant me leave for two days.\n\nYours faithfully,\nA');const std=await set(p);assert.equal(std.land,'');assert.equal(std.margin,'normal');assert.equal(std.space,'1.5');
     await p.click('#new');const cell=(r,c)=>r?(c?r*c*100:'Item '+r):'Col '+c;await paste(p,'<table>'+Array.from({length:60},(_,r)=>'<tr>'+Array.from({length:10},(_,c)=>`<td>${cell(r,c)}</td>`).join('')+'</tr>').join('')+'</table>','x');
     assert.equal((await set(p)).land,'1');assert.equal(await p.evaluate(()=>doc.querySelector('table').rows[0].cells[0].tagName),'TH');assert.deepEqual(await fits(p),[]);await p.screenshot({path:out+'/wide.png'});
@@ -73,6 +74,16 @@ const out=process.argv[2]||fs.mkdtempSync(path.join(os.tmpdir(),'page-setter-'))
     const a=await m();console.log('    ',JSON.stringify(a));assert.deepEqual([a.left,a.right,a.top,a.bottom],[[96],[96],[96],96]);assert(Math.max(...a.gaps)-Math.min(...a.gaps)<=.2&&Math.abs(a.gaps[0]-8*96/72)<.2);assert.equal(a.lines.length,1);
     await p.click('#setup');await p.selectOption('#gap','12');const b=await m();assert(b.gaps.every(x=>Math.abs(x-16)<.2),JSON.stringify(b.gaps));await p.click('#close');await p.screenshot({path:out+'/uniform.png'});
     const [d]=await Promise.all([p.waitForEvent('download'),p.click('#word')]);await d.saveAs(out+'/uniform.docx');await p.pdf({path:out+'/uniform.pdf',preferCSSPageSize:true})});
+  await t('manual margins: each side, kept on paste and reload, in print and Word',async()=>{const p=await open();await p.click('#setup');
+    for(const [k,v] of [['t','3'],['b','1.5'],['l','4'],['r','2']])await p.fill('#m-'+k,v);assert.equal((await set(p)).margin,'custom');await p.click('#close');
+    await paste(p,'',Array.from({length:14},()=>words(120)).join('\n\n'));assert.deepEqual(await fits(p),[]);
+    const cm=()=>p.evaluate(()=>{const z=PageSetter.zoom,g=PageSetter.geo,D=doc.getBoundingClientRect(),b=doc.children[0].getBoundingClientRect(),c=x=>Math.round(x/96*254)/100;return [c((b.top-D.top)/z),c(g.H-g.mt-g.CH),c((b.left-D.left)/z),c((D.right-b.right)/z)]});
+    assert.deepEqual(await cm(),[3,1.5,4,2]);await p.screenshot({path:out+'/manual.png'});
+    const [d]=await Promise.all([p.waitForEvent('download'),p.click('#word')]);await d.saveAs(out+'/manual.docx');await p.pdf({path:out+'/manual.pdf',preferCSSPageSize:true});
+    await p.reload();assert.deepEqual(await cm(),[3,1.5,4,2]);await p.click('#setup');await p.screenshot({path:out+'/manual-setup.png'});
+    await p.fill('#m-l','99');await p.press('#m-l','Tab');assert.equal(await p.inputValue('#m-l'),'4');
+    await p.fill('#m-l','10');await p.fill('#m-r','10');await p.selectOption('#paper','Letter');assert.deepEqual(await fits(p),[]);assert(await p.evaluate(()=>PageSetter.geo.CW>=191));
+    await p.selectOption('#margin','normal');assert.deepEqual(await cm(),[2.54,2.54,2.54,2.54]);assert.equal(await p.inputValue('#m-l'),'2.54')});
   await t('open .docx: own files come back the same',async()=>{for(const f of ['sample','table','word','wide']){const p=await open();await p.setInputFiles('#docfile',out+'/'+f+'.docx');await p.waitForFunction(()=>!PageSetter.clean().startsWith('<p><br></p>'));const s=await shape(p);assert.deepEqual(await fits(p),[]);
       if(f==='sample'){const q=await open();await q.click('#sample');assert.deepEqual(s,await shape(q))}
       if(f==='table'){assert.deepEqual(await p.evaluate(()=>[...doc.querySelectorAll('.li')].map(b=>b.dataset.n)),['3.','◦','4.'])}

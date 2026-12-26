@@ -20,7 +20,7 @@ button:hover{background:var(--hit)}
 button[aria-pressed=true]{background:var(--ink);color:var(--ui)}
 :focus-visible{outline:3px solid light-dark(#111,#ffe600);outline-offset:-3px}
 #doc:focus-visible{outline:0}
-select,input[type=text]{min-height:44px;width:100%;border:1px solid var(--line);border-radius:6px;background:var(--ui);padding:0 10px;font-size:16px}
+select,input[type=text],input[type=number]{min-height:44px;width:100%;border:1px solid var(--line);border-radius:6px;background:var(--ui);padding:0 10px;font-size:16px}
 header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:8px 16px;background:var(--ui)}
 h1.app{font-size:20px;font-weight:700;margin:0;margin-right:auto}
 #word{background:var(--key);color:#111;font-weight:700;padding:0 16px}
@@ -36,6 +36,8 @@ aside{width:272px;overflow:auto;background:var(--ui);border-left:1px solid var(-
 aside h2{font-size:17px;margin:0 0 10px}
 aside label{display:block;font-size:14px;color:var(--soft);margin-bottom:10px}
 aside label>select,aside label>input[type=text]{display:block;color:var(--ink);margin-top:3px}
+aside fieldset{border:0;padding:0;margin:0 0 10px;display:grid;grid-template-columns:1fr 1fr;gap:0 10px}aside legend{font-size:14px;color:var(--soft);padding:0;margin-bottom:4px}
+aside label>input[type=number]{display:block;color:var(--ink);margin-top:3px}
 aside .ck{display:flex;gap:10px;align-items:center;min-height:44px;margin:0;color:var(--ink);font-size:15px}
 aside .ck input{width:20px;height:20px;accent-color:#111}
 footer{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 18px;align-items:center;padding:0 16px;background:var(--ui);border-top:1px solid var(--line);font-size:14px;color:var(--soft)}
@@ -48,9 +50,9 @@ body.drag main{outline:4px dashed var(--ink);outline-offset:-12px}
 
 /* paper: stays white in both themes, because it is what prints */
 .sheet{position:absolute;left:0;background:#fff;color:#111;box-shadow:0 1px 3px #0005}
-.hd,.ft{position:absolute;left:0;right:0;text-align:center;font:10pt/1.2 var(--face);color:#444;padding:0 var(--ml);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.hd{top:calc(var(--mt)*.5 - 6pt)}.ft{bottom:calc(var(--mt)*.5 - 6pt)}
-.doc{color-scheme:light;position:relative;display:flex;flex-direction:column;padding:0 var(--ml);color:#111;font:var(--fs)/calc(var(--lh)*1em) var(--face);overflow-wrap:anywhere;outline:0;caret-color:#111}
+.hd,.ft{position:absolute;left:0;right:0;text-align:center;font:10pt/1.2 var(--face);color:#444;padding:0 var(--mr) 0 var(--ml);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hd{top:calc(var(--mt)*.5 - 6pt)}.ft{bottom:calc(var(--mb)*.5 - 6pt)}
+.doc{color-scheme:light;position:relative;display:flex;flex-direction:column;padding:0 var(--mr) 0 var(--ml);color:#111;font:var(--fs)/calc(var(--lh)*1em) var(--face);overflow-wrap:anywhere;outline:0;caret-color:#111}
 .doc>*{flex:none;margin:0 0 var(--gap);line-height:calc(var(--lh)*1em);text-align:var(--al)}
 .doc>[data-al=left]{text-align:left}.doc>[data-al=center]{text-align:center}.doc>[data-al=right]{text-align:right}.doc>[data-al=justify]{text-align:justify}
 .doc>h1,.doc>h2,.doc>h3,.doc>.title{font-weight:700}
@@ -76,7 +78,7 @@ body.drag main{outline:4px dashed var(--ink);outline-offset:-12px}
 .doc sup,.doc sub{line-height:0;font-size:.7em}
 .doc>[data-head]{margin-bottom:0}
 .jl{text-align-last:justify}
-#ghost{position:absolute;left:var(--ml);right:var(--ml);top:calc(var(--mt) + 40pt);color:#555;font:18px/1.5 "Hanken Grotesk",system-ui,sans-serif;pointer-events:none}
+#ghost{position:absolute;left:var(--ml);right:var(--mr);top:calc(var(--mt) + 40pt);color:#555;font:18px/1.5 "Hanken Grotesk",system-ui,sans-serif;pointer-events:none}
 #ghost b{display:block;font-size:34px;line-height:1.1;color:#111;margin-bottom:12px}
 #ghost button{pointer-events:auto;background:#111;color:#fff;margin-top:18px;padding:0 18px}
 #print{display:none}
@@ -114,7 +116,11 @@ body.drag main{outline:4px dashed var(--ink);outline-offset:-12px}
  <label>Format<select id="preset"><option value="auto">Auto (apne aap)</option><option value="standard">Standard document</option><option value="letter">Office letter</option><option value="compact">Compact</option><option value="custom">Custom</option></select></label>
  <label>Paper<select id="paper"><option value="A4">A4 (21 × 29.7 cm)</option><option value="Letter">Letter (8.5 × 11 in)</option><option value="Legal">Legal (8.5 × 14 in)</option></select></label>
  <label>Direction<select id="land"><option value="">Portrait</option><option value="1">Landscape</option></select></label>
- <label>Margins, all four sides<select id="margin"><option value="normal">1 in (2.54 cm)</option><option value="narrow">0.5 in (1.27 cm)</option><option value="wide">1.25 in (3.18 cm)</option></select></label>
+ <label>Margins<select id="margin"><option value="normal">Charon taraf 2.54 cm (1 in)</option><option value="narrow">Charon taraf 1.27 cm (0.5 in)</option><option value="wide">Charon taraf 3.18 cm (1.25 in)</option><option value="custom">Manual</option></select></label>
+ <fieldset><legend>Manual margin, cm me likhein</legend>
+  <label>Top<input type="number" id="m-t" min="0.5" max="10" step="0.1" inputmode="decimal"></label><label>Bottom<input type="number" id="m-b" min="0.5" max="10" step="0.1" inputmode="decimal"></label>
+  <label>Left<input type="number" id="m-l" min="0.5" max="10" step="0.1" inputmode="decimal"></label><label>Right<input type="number" id="m-r" min="0.5" max="10" step="0.1" inputmode="decimal"></label>
+ </fieldset>
  <label>Font<select id="font"><option>Times New Roman</option><option>Calibri</option><option>Arial</option></select></label>
  <label>Text size<select id="size"><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option></select></label>
  <label>Line spacing<select id="space"><option value="1">1.0</option><option value="1.15">1.15</option><option value="1.5">1.5</option><option value="2">2.0</option></select></label>
@@ -137,11 +143,12 @@ const $=i=>document.getElementById(i), doc=$('doc'), main=$('main');
 const el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const IN=96,PT=96/72,GAP=24;
-const PAPER={A4:[8.2677,11.6929],Letter:[8.5,11],Legal:[8.5,14]}, MARGIN={normal:[1,1],narrow:[.5,.5],wide:[1.25,1.25]};
+const PAPER={A4:[8.2677,11.6929],Letter:[8.5,11],Legal:[8.5,14]}, MARGIN={normal:2.54,narrow:1.27,wide:3.175},SIDES=['t','b','l','r'];
 const FACE={'Times New Roman':'"Times New Roman",Tinos,"Liberation Serif","Noto Sans Devanagari","Nirmala UI",Mangal,serif',Calibri:'Calibri,Carlito,"Noto Sans Devanagari","Nirmala UI",Mangal,sans-serif',Arial:'Arial,Arimo,"Liberation Sans","Noto Sans Devanagari","Nirmala UI",Mangal,sans-serif'};
 const PRESET={standard:{font:'Times New Roman',size:'12',space:'1.5',gap:'8',align:'justify',margin:'normal'},letter:{font:'Calibri',size:'11',space:'1.15',gap:'8',align:'left',margin:'normal'},compact:{font:'Calibri',size:'10',space:'1',gap:'6',align:'justify',margin:'narrow'}};
 const KEYS=['paper','land','margin','font','size','space','gap','align','head'];
-let S={preset:'auto',land:'',paper:'A4',head:'',nums:true,auto:true,...PRESET.standard};
+let S={m:{t:2.54,b:2.54,l:2.54,r:2.54},preset:'auto',land:'',paper:'A4',head:'',nums:true,auto:true,...PRESET.standard};
+const sides=()=>S.margin==='custom'?S.m:Object.fromEntries(SIDES.map(k=>[k,MARGIN[S.margin]||2.54]));
 let geo={}, zoom=0, Z=1, pages=1, composing=false;
 const isHead=b=>/^H[1-3]$/.test(b.tagName)||b.classList.contains('title');
 const txt=b=>b.textContent.replace(/\u200b/g,'').trim();
@@ -320,10 +327,12 @@ function status(){
   $('count').textContent=`Page ${curPage()} of ${pages}`;
 }
 function applyPage(){
-  const [w,h]=S.land?[...PAPER[S.paper]].reverse():PAPER[S.paper],[mt,ml]=MARGIN[S.margin];
-  geo={W:w*IN,H:h*IN,mt:mt*IN,ml:ml*IN};geo.CH=geo.H-2*geo.mt;geo.CW=geo.W-2*geo.ml;
+  const [w,h]=S.land?[...PAPER[S.paper]].reverse():PAPER[S.paper],q=sides();
+  const fit=(a,b,max)=>{const k=Math.min(1,max/(a+b));return [a*k,b*k]}; // always leave 2 in of page for text
+  const [mt,mb]=fit(q.t/2.54,q.b/2.54,h-2),[ml,mr]=fit(q.l/2.54,q.r/2.54,w-2);
+  geo={W:w*IN,H:h*IN,mt:mt*IN,mb:mb*IN,ml:ml*IN,mr:mr*IN};geo.CH=geo.H-geo.mt-geo.mb;geo.CW=geo.W-geo.ml-geo.mr;
   const R=document.documentElement.style;
-  for(const [k,v] of Object.entries({'--mt':geo.mt+'px','--ml':geo.ml+'px','--fs':S.size*PT+'px','--lh':S.space*1.15,'--gap':S.gap+'pt','--al':S.align,'--face':FACE[S.font],'--ih':geo.CH-4+'px'}))R.setProperty(k,v);
+  for(const [k,v] of Object.entries({'--mt':geo.mt+'px','--mb':geo.mb+'px','--ml':geo.ml+'px','--mr':geo.mr+'px','--fs':S.size*PT+'px','--lh':S.space*1.15,'--gap':S.gap+'pt','--al':S.align,'--face':FACE[S.font],'--ih':geo.CH-4+'px'}))R.setProperty(k,v);
   $('stage').style.width=geo.W+'px';
   $('pagecss').textContent=`@page{size:${w}in ${h}in;margin:0}`;
   setZoom();
@@ -338,7 +347,7 @@ function setZoom(){
 function autoLayout(){
   if(S.preset!=='auto')return '';
   const wide=[...doc.children].some(b=>b.tagName==='TABLE'&&b.querySelectorAll('col').length>6),was=JSON.stringify(S);
-  Object.assign(S,PRESET.standard);S.land=wide?'1':'';
+  Object.assign(S,PRESET.standard,{margin:S.margin});S.land=wide?'1':'';
   if(was!==JSON.stringify(S)){showSettings();applyPage()}
   return wide?'Landscape page, chaudi table ke liye':'';
 }
@@ -834,8 +843,8 @@ function docx(){
   const files=[],CT=[];let refs='';
   if(S.head){files.push(['word/header1.xml',XML+`<w:hdr ${NS}><w:p>${pp}${T(S.head)}</w:p></w:hdr>`]);CT.push('header');refs+=`<w:headerReference w:type="default" r:id="${rel('header','header1.xml')}"/>`}
   if(S.nums){files.push(['word/footer1.xml',XML+`<w:ftr ${NS}><w:p>${pp}${T('Page ')}${fld('PAGE')}${T(' of ')}${fld('NUMPAGES')}</w:p></w:ftr>`]);CT.push('footer');refs+=`<w:footerReference w:type="default" r:id="${rel('footer','footer1.xml')}"/>`}
-  const g=tw(geo.mt),l=tw(geo.ml),hf=Math.round(g/2-100);
-  const D=XML+`<w:document ${NS}><w:body>${body}<w:sectPr>${refs}<w:pgSz w:w="${tw(geo.W)}" w:h="${tw(geo.H)}"${S.land?' w:orient="landscape"':''}/><w:pgMar w:top="${g}" w:right="${l}" w:bottom="${g}" w:left="${l}" w:header="${hf}" w:footer="${hf}" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const hf=x=>Math.max(0,Math.round(tw(x)/2-100));
+  const D=XML+`<w:document ${NS}><w:body>${body}<w:sectPr>${refs}<w:pgSz w:w="${tw(geo.W)}" w:h="${tw(geo.H)}"${S.land?' w:orient="landscape"':''}/><w:pgMar w:top="${tw(geo.mt)}" w:right="${tw(geo.mr)}" w:bottom="${tw(geo.mb)}" w:left="${tw(geo.ml)}" w:header="${hf(geo.mt)}" w:footer="${hf(geo.mb)}" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   const WM='application/vnd.openxmlformats-officedocument.wordprocessingml.',ov=(p,t)=>`<Override PartName="/word/${p}.xml" ContentType="${WM+t}+xml"/>`,RX='http://schemas.openxmlformats.org/package/2006/relationships';
   return zip([['[Content_Types].xml',XML+`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>${ov('document','document.main')}${ov('styles','styles')}${ov('numbering','numbering')}${CT.map(t=>ov(t+'1',t)).join('')}</Types>`],
     ['_rels/.rels',XML+`<Relationships xmlns="${RX}"><Relationship Id="rId1" Type="${REL}officeDocument" Target="word/document.xml"/></Relationships>`],
@@ -860,10 +869,13 @@ if(framed){$('print-btn').hidden=true;$('paste-btn').hidden=true}
 $('print-btn').addEventListener('click',()=>window.print());
 
 /* ---------- settings and frame ---------- */
-function showSettings(){for(const k of KEYS)$(k).value=S[k];$('preset').value=S.preset;$('nums').checked=S.nums;$('auto').checked=S.auto}
+function showSettings(){for(const k of KEYS)$(k).value=S[k];$('preset').value=S.preset;$('nums').checked=S.nums;$('auto').checked=S.auto;const q=sides();for(const k of SIDES)if(document.activeElement!==$('m-'+k))$('m-'+k).value=+q[k].toFixed(2)}
 function relay(){applyPage();reflow();store()}
-for(const k of KEYS)$(k).addEventListener(k==='head'?'input':'change',()=>{S[k]=$(k).value;if(k in PRESET.standard||k==='land'){S.preset=Object.keys(PRESET).find(p=>Object.entries(PRESET[p]).every(([a,b])=>S[a]===b))||'custom';$('preset').value=S.preset}if(k==='head'){drawSheets();store()}else relay()});
-$('preset').addEventListener('change',()=>{S.preset=$('preset').value;if(S.preset==='auto')autoLayout();else{Object.assign(S,PRESET[S.preset]);S.land=''}showSettings();relay()});
+for(const k of KEYS)$(k).addEventListener(k==='head'?'input':'change',()=>{if(k==='margin'&&$(k).value==='custom')S.m={...sides()};S[k]=$(k).value;if(k==='margin')showSettings();if((k in PRESET.standard||k==='land')&&!(k==='margin'&&S.preset==='auto')){S.preset=Object.keys(PRESET).find(p=>Object.entries(PRESET[p]).every(([a,b])=>S[a]===b))||'custom';$('preset').value=S.preset}if(k==='head'){drawSheets();store()}else relay()});
+$('preset').addEventListener('change',()=>{S.preset=$('preset').value;if(S.preset==='auto'){S.margin='normal';autoLayout()}else{Object.assign(S,PRESET[S.preset]);S.land=''}showSettings();relay()});
+for(const k of SIDES){const f=$('m-'+k);
+  f.addEventListener('input',()=>{const v=f.valueAsNumber;if(!(v>=.5&&v<=10))return;S.m={...sides(),[k]:v};S.margin='custom';if(S.preset!=='auto')S.preset='custom';showSettings();relay()});
+  f.addEventListener('change',()=>{const v=f.valueAsNumber;if(!(v>=.5&&v<=10)){f.value=+sides()[k].toFixed(2);toast('Margin 0.5 se 10 cm ke beech rakhein.')}})}
 $('nums').addEventListener('change',()=>{S.nums=$('nums').checked;drawSheets();store()});
 $('auto').addEventListener('change',()=>{S.auto=$('auto').checked;store()});
 const side=o=>{document.body.classList.toggle('open',o);$('setup').setAttribute('aria-expanded',o);if(o)$('preset').focus();else $('setup').focus()};
@@ -925,7 +937,7 @@ The year showed that a quiet, well-lit room is as valuable as a new shelf of boo
 /* ---------- start ---------- */
 function start(d){
   let v=d&&d.h?d:null;if(!v)try{v=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-  if(v&&v.s){if(v.s.land===undefined&&v.s.preset==='standard')v.s.preset='auto';S={...S,...v.s}}if(!PAPER[S.paper])S.paper='A4';if(v&&v.h)doc.innerHTML=v.h;
+  if(v&&v.s){if(v.s.land===undefined&&v.s.preset==='standard')v.s.preset='auto';S={...S,...v.s};if(S.margin!=='custom'&&!MARGIN[S.margin])S.margin='normal'}if(!PAPER[S.paper])S.paper='A4';if(v&&v.h)doc.innerHTML=v.h;
   showSettings();applyPage();reflow();hist=[];hi=-1;commit();$('saved').textContent='';
   if(matchMedia('(pointer:fine)').matches){doc.focus({preventScroll:true});caret(doc.firstElementChild,0)}
   if(document.fonts)document.fonts.ready.then(()=>{if(!isEmpty())reflow()});
@@ -935,7 +947,7 @@ if(hot&&hot.snapshot)hot.snapshot(()=>({h:clean().innerHTML,s:S}));
 if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data);
 if(framed&&window.claude&&claude.use)claude.use('desktop').then(async d=>{ // offered inside the Claude desktop app
   if(d&&d.install&&await d.install.state()==='available'){$('install').hidden=false;$('install').onclick=()=>d.install.request().catch(()=>toast('Install nahi hua. Dobara try karein.'))}}).catch(()=>{});
-window.PageSetter={open:openFile,get settings(){return {...S}},reflow,paste:pasteData,docx,clean:()=>clean().innerHTML,get pages(){return pages},get geo(){return geo},get zoom(){return Z}};
+window.PageSetter={open:openFile,get settings(){return JSON.parse(JSON.stringify(S))},reflow,paste:pasteData,docx,clean:()=>clean().innerHTML,get pages(){return pages},get geo(){return geo},get zoom(){return Z}};
 }
 </script>
 </body>
