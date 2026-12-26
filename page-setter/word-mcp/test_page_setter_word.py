@@ -50,6 +50,21 @@ def test_wide_table_turns_page_and_names(tmp_path):
     with pytest.raises(ValueError): P.set_file(tmp_path / "x.doc")
 
 
+def test_typed_margins(tmp_path):
+    from docx.oxml import OxmlElement
+    f = tmp_path / "m.docx"; messy(f); d = Document(f); d.settings.element.insert(0, OxmlElement("w:mirrorMargins")); d.save(f)
+    cm = lambda s: [round(x.cm, 1) for x in (s.top_margin, s.bottom_margin, s.left_margin, s.right_margin)]
+    answers = iter(["3", "1,5 cm", "abc", "99", "4", "2", ""]); P.ask_margins(lambda q: next(answers))
+    d = Document(P.set_file(f)["saved"]); assert cm(d.sections[0]) == [3, 1.5, 4, 2] and "mirrorMargins" not in d.settings.element.xml
+    w = sum(int(c.get(c.keys()[0])) for c in d.tables[0]._tbl.tblGrid); assert abs(w / 20 - (595.3 - 6 * 72 / 2.54)) < 1
+    app, doc, ps, *_ = fake(["a", LONG]); P.set_open(app, doc, P.standard())
+    assert [round(x * 2.54 / 72, 2) for x in (ps.TopMargin, ps.BottomMargin, ps.LeftMargin, ps.RightMargin)] == [3, 1.5, 4, 2] and ps.MirrorMargins is False
+    answers = iter([""] * 5); P.ask_margins(lambda q: next(answers)); assert P.standard().left_cm == 4      # Enter keeps
+    assert P.standard(left_cm=1).margins()[2] < 30 and P.standard().left_cm == 4                             # once only
+    assert P.standard(margin_inch=1).margins() == [72] * 4                                                   # equal again
+    with pytest.raises(ValueError): P.standard(left_cm=10, right_cm=10)
+
+
 def test_letter_has_no_headings():
     t = ["To,", "The Manager", "City Bank", "Subject: Cheque book", "Dear Sir,", LONG, "Yours faithfully,", "A Customer"]
     assert set(P.plan([P.Para(x) for x in t], True)) == {"body"}
@@ -76,7 +91,7 @@ def fake(texts):
         r = Obj(Text=t + "\r", Font=fnt(), ShapeRange=Coll(), Fields=Coll(), Bookmarks=Coll(), ListFormat=Obj(ListType=0), Information=lambda n: False)
         r.__dict__["Delete"] = lambda t=t: log.append(t)
         pars.append(Obj(Range=r, Format=fmt(), OutlineLevel=10, Style=Obj(NameLocal="Normal")))
-    ps = Obj(Orientation=0, PageWidth=1, PageHeight=1, LeftMargin=1, RightMargin=2, TopMargin=3, BottomMargin=4, Gutter=5, HeaderDistance=1, FooterDistance=1, LayoutMode=2)
+    ps = Obj(Orientation=0, PageWidth=1, PageHeight=1, LeftMargin=1, RightMargin=2, TopMargin=3, BottomMargin=4, Gutter=5, HeaderDistance=1, FooterDistance=1, LayoutMode=2, MirrorMargins=True)
     styles = {-1: Obj(NameLocal="Normal", Font=fnt(), ParagraphFormat=fmt()), -63: Obj(NameLocal="Title"), -2: Obj(NameLocal="H1"), -3: Obj(NameLocal="H2"), -4: Obj(NameLocal="H3")}
     class Styles:
         def __call__(self, i): return styles[i]
@@ -127,8 +142,8 @@ def test_mcp_over_stdio(tmp_path):
     async def go():
         async with stdio_client(StdioServerParameters(command=sys.executable, args=[str(Path(P.__file__)), "serve"])) as (r, w), ClientSession(r, w) as s:
             await s.initialize(); names = {t.name for t in (await s.list_tools()).tools}
-            return names, await s.call_tool("set_word_file", {"path": str(f), "paragraph_gap_pt": 10}), await s.call_tool("set_open_word_document", {})
+            return names, await s.call_tool("set_word_file", {"path": str(f), "paragraph_gap_pt": 10, "left_cm": 4}), await s.call_tool("set_open_word_document", {})
     names, ok, live = asyncio.run(asyncio.wait_for(go(), 40))
     assert names == {"set_open_word_document", "paste_and_set", "set_word_file", "list_open_word_documents", "change_standard"}
-    d = Document(json.loads(ok.content[0].text)["saved"]); assert {p.paragraph_format.space_after for p in d.paragraphs} == {Pt(10)}
+    d = Document(json.loads(ok.content[0].text)["saved"]); assert {p.paragraph_format.space_after for p in d.paragraphs} == {Pt(10)} and round(d.sections[0].left_margin.cm, 1) == 4 and d.sections[0].right_margin == Inches(1)
     if sys.platform != "win32": assert "Windows only" in live.content[0].text
