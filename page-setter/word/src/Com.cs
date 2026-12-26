@@ -45,6 +45,9 @@ namespace PageSetter
             open.Clear();
         }
 
+        /// <summary>Word was closed. The next one can be another version, so its numbers are asked anew.</summary>
+        public static void Closed() { ids.Clear(); }
+
         public W Obj(string name, params object[] a) { object r = Call(name, Get, a); return r == null ? null : new W(r, TypeOf(type, name)); }
         public string Str(string name, params object[] a) { object r = Call(name, Get, a); return r == null ? "" : r.ToString(); }
         public int Int(string name, params object[] a) { return (int)Math.Round(Num(name, a)); }

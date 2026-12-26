@@ -70,7 +70,7 @@ namespace PageSetter
                 try { W.Patience = 0; Look(); failed = 0; wrong = null; }
                 catch (WordBusy) { }                                            // a menu or dialog is open in Word: next time
                 catch (Moved) { }                                               // the user went on typing: next time
-                catch (WordGone) { seen.Clear(); }
+                catch (WordGone) { seen.Clear(); W.Closed(); }
                 catch (Exception e)
                 {
                     if (e.Message != wrong) Log(e.ToString());
@@ -111,7 +111,7 @@ namespace PageSetter
             W win = w.Window == IntPtr.Zero ? null : Native.Word(w.Window);
             if (win == null)
             {
-                if (w.Window == IntPtr.Zero) { seen.Clear(); Show("off", "Word band hai", "Word kholein. Page Setter apne aap jud jayega."); }
+                if (w.Window == IntPtr.Zero) { seen.Clear(); W.Closed(); Show("off", "Word band hai", "Word kholein. Page Setter apne aap jud jayega."); }
                 else Show("busy", "Word khula hai, document nahi", "Word me koi document kholein.");
                 lock (orders) if (orders.Count > 0) { orders.Clear(); Tell("Pehle Word me document kholein."); }
                 return;

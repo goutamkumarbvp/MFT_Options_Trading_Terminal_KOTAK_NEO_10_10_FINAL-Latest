@@ -10,10 +10,10 @@ mkdir -p /tmp/ps && cp answer.md /tmp/ps && mcs -langversion:3 -main:PageSetter.
 
 ## The whole program against a stand-in for Word 2007
 
-`fakeword.py` is a small Word in its own process: Word's window classes, its COM objects, styles of 2007, tables, lists, fields, bookmarks, dialogs that turn calls away. It refuses every name and every number of arguments that Microsoft's Word 2007 interop file does not have. The tests type, paste, undo, ask and press Copy like a person, while the real `PageSetter.exe`, built by `PAGE-SETTER.cmd`, runs next to it.
+`fakeword.py` is a small Word in its own process: Word's window classes, its COM objects, styles of 2007, tables, lists, fields, bookmarks, dialogs that turn calls away. It refuses every name and every number of arguments that Microsoft's Word 2007 interop file does not have. The tests type, paste, undo, ask and press Copy like a person, while the real `PageSetter.exe` runs next to it. `RUN-ALL.bat` builds it and opens the stand-in as `winword.exe`, which is the first test.
 
 ```sh
-PS_WORK=/path/to/work ./run.sh              # all, about 3 minutes
+PS_WORK=/path/to/work ./run.sh              # all, about 4 minutes
 PS_WORK=/path/to/work ./run.sh ask paste    # some
 ```
 

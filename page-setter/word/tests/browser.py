@@ -24,7 +24,7 @@ def wait(t):
     end = time.time() + t
     while time.time() < end: win32gui.PumpWaitingMessages(); time.sleep(0.02)
 wait(0.4)
-if not q: q = clip()                                                            # too long for a link: the person pastes it
+if not q and 'Write only the answer itself' in clip(): q = clip()               # too long for a link: the person pastes it
 json.dump({'url': url, 'q': q}, open(os.path.join(os.environ['PS_OUT'], 'browser-%s-%d.json' % (os.environ.get('PS_TEST'), int(time.time() * 10))), 'w'))
 answers = json.load(open(os.path.join(here, 'answers.json'), encoding='utf-8'))
 wait(1.0)
