@@ -1,6 +1,6 @@
 from user import *
 app.windows()
-d = Doc('Document1'); app.show(d); u = User(d)
+d = Doc('Document1', new='365' in os.environ.get('PS_DATA', '')); app.show(d); u = User(d)           # looks like Word 2019, or like Microsoft 365
 def story():
     yield from ready(4)
     check('naya page apne aap A4, 1 inch margin', page(d), d.page)

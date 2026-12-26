@@ -1,5 +1,5 @@
-// A thin late-bound layer over Word's object model. Names are looked up while the program runs,
-// so one program works with Word 2007 and every later version, without Microsoft's interop files.
+// A thin late-bound layer over Word's object model. Names are looked up while the program runs, so one program works
+// with Word 2019, 2021, 2024 and Microsoft 365, in 32 and 64 bit, without Microsoft's interop files.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -12,6 +12,7 @@ namespace PageSetter
 {
     class WordBusy : Exception { public WordBusy() : base("Word abhi busy hai (koi menu ya dialog khula hai).") { } }
     class WordGone : Exception { public WordGone() : base("Word band ho gaya.") { } }
+    class WordShut : Exception { }                                              // a file in Protected View: nobody can change it before "Enable Editing" is pressed
     class WordError : Exception { public WordError(string m) : base(m) { } }
 
     [ComImport, Guid("00020400-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -30,6 +31,7 @@ namespace PageSetter
         static readonly Dictionary<string, int> ids = new Dictionary<string, int>();    // "Range.Text" -> Word's number for it
         static readonly List<object> open = new List<object>();
         public static int Patience;                                                     // milliseconds to keep trying while Word is busy
+        public static ThreadStart First;                                                // called once, right before the next change
 
         readonly object raw;
         readonly string type;
@@ -56,8 +58,9 @@ namespace PageSetter
         /// <summary>The members of a collection.</summary>
         public IEnumerable<W> Each() { for (int i = 1, n = Int("Count"); i <= n; i++) yield return Obj("Item", i); }
 
-        public void Do(string name, params object[] a) { Call(name, Get, a); }
-        public void Set(string name, object v) { Call(name, Put, v); }
+        public void Do(string name, params object[] a) { Begin(); Call(name, Get, a); }
+        public void Set(string name, object v) { Begin(); Call(name, Put, v); }
+        static void Begin() { ThreadStart f = First; First = null; if (f != null) f(); }
 
         /// <summary>Sets a number only when it differs: no needless entry in Word's undo list.</summary>
         public void Want(string name, double v)
@@ -78,10 +81,11 @@ namespace PageSetter
             switch (member)
             {
                 case "Content": case "Range": return "Range";
-                case "Document": return "Document";
+                case "Document": case "ActiveDocument": return "Document";
                 case "ActiveWindow": return "Window";
                 case "Format": case "ParagraphFormat": return "ParagraphFormat";
-                case "Footers": return "HeadersFooters";
+                case "Headers": case "Footers": return "HeadersFooters";
+                case "Authors": return "CoAuthors";
                 case "Next": case "First": case "Last": return parent == "Paragraph" || parent == "Paragraphs" ? "Paragraph" : null;
                 case "Item":
                     if (parent == "HeadersFooters") return "HeaderFooter";
@@ -89,7 +93,8 @@ namespace PageSetter
                     return parent != null && parent.EndsWith("s") && parent != "Words" ? parent.Substring(0, parent.Length - 1) : null;
                 case "Application": case "Selection": case "Documents": case "Paragraphs": case "Sections": case "Styles": case "Tables": case "Bookmarks":
                 case "InlineShapes": case "ShapeRange": case "Fields": case "TablesOfContents": case "Font": case "ListFormat": case "PageSetup": case "Columns":
-                case "Borders": case "Shading": case "Style": case "UndoRecord": case "Revisions": case "Find": case "Rows": return member;
+                case "Borders": case "Shading": case "Shapes": case "Style": case "UndoRecord": case "Revisions": case "Find": case "Rows": case "View":
+                case "CoAuthoring": return member;
             }
             return null;
         }
@@ -199,6 +204,7 @@ namespace PageSetter
         [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc f, IntPtr l);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
@@ -208,6 +214,7 @@ namespace PageSetter
         [DllImport("user32.dll")] static extern bool AttachThreadInput(int a, int b, bool on);
         [DllImport("kernel32.dll")] static extern int GetCurrentThreadId();
         [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr h, uint id, ref Guid iid, out IntPtr o);
+        [DllImport("oleaut32.dll")] static extern int GetActiveObject(ref Guid id, IntPtr none, out IntPtr ob);
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
         [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
         [DllImport("user32.dll")] static extern IntPtr GetClipboardOwner();
@@ -221,38 +228,54 @@ namespace PageSetter
         [DllImport("kernel32.dll")] static extern UIntPtr GlobalSize(IntPtr h);
 
         static string Class(IntPtr h) { StringBuilder s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
+        static string Title(IntPtr h) { StringBuilder s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
 
         public static bool WordInFront { get { return Class(GetForegroundWindow()) == "OpusApp"; } }
+
+        /// <summary>All Word windows, the one used last first.</summary>
+        public static List<IntPtr> WordWindows()
+        {
+            List<IntPtr> all = new List<IntPtr>();
+            EnumWindows(delegate(IntPtr h, IntPtr l) { if (IsWindowVisible(h) && Class(h) == "OpusApp") all.Add(h); return true; }, IntPtr.Zero);
+            return all;
+        }
 
         /// <summary>The Word window the user works in: the front one, else the one used last.</summary>
         public static IntPtr WordWindow()
         {
-            IntPtr front = GetForegroundWindow(), found = IntPtr.Zero;
-            if (Class(front) == "OpusApp") return front;
-            EnumWindows(delegate(IntPtr h, IntPtr l)
-            {
-                if (!IsWindowVisible(h) || Class(h) != "OpusApp") return true;
-                found = h; return false;                                        // windows come in order, last used first
-            }, IntPtr.Zero);
-            return found;
+            if (WordInFront) return GetForegroundWindow();
+            List<IntPtr> all = WordWindows();
+            return all.Count > 0 ? all[0] : IntPtr.Zero;
         }
 
         /// <summary>
-        /// Word's Window object for a Word window, asked from the window itself. The usual way, GetActiveObject, fails
-        /// until Word has lost the focus once, so it would miss a user who opens Word and starts to type.
+        /// Word's Window object for a Word window, asked from the page in it. The usual way, GetActiveObject, fails until
+        /// Word has lost the focus once, so it would miss a user who opens Word and starts to type; and it may give another
+        /// window. It is only for a page that does not answer, or is not found: Word may draw it in another way, as in Read Mode.
         /// </summary>
         public static W Word(IntPtr h)
         {
             IntPtr page = IntPtr.Zero;
             EnumChildWindows(h, delegate(IntPtr c, IntPtr l) { if (Class(c) != "_WwG") return true; page = c; return false; }, IntPtr.Zero);
-            if (page == IntPtr.Zero) return null;                               // Word is open without a document
-            Guid dispatch = new Guid("00020400-0000-0000-C000-000000000046");
+            int word, inside;
+            GetWindowThreadProcessId(h, out word); GetWindowThreadProcessId(page, out inside);
+            if (page != IntPtr.Zero && inside != word) throw new WordShut();    // the page is drawn by a second Word, which is locked in
+            Guid dispatch = new Guid("00020400-0000-0000-C000-000000000046"), application = new Guid("000209FF-0000-0000-C000-000000000046");
             IntPtr p;
-            if (AccessibleObjectFromWindow(page, 0xFFFFFFF0, ref dispatch, out p) >= 0 && p != IntPtr.Zero)
-                try { return new W(Marshal.GetObjectForIUnknown(p), "Window"); } finally { Marshal.Release(p); }
-            try { return new W(Marshal.GetActiveObject("Word.Application"), "Application").Obj("ActiveWindow"); }
-            catch (Exception) { throw new WordError("Window: no access"); }     // Word runs as administrator, or shows a dialog
+            if (page != IntPtr.Zero && AccessibleObjectFromWindow(page, 0xFFFFFFF0, ref dispatch, out p) >= 0 && p != IntPtr.Zero) return Take(p, "Window");
+            if (Title(h).Contains("Protected View")) throw new WordShut();      // so in English; the advice for "no access" says the same
+            if (GetActiveObject(ref application, IntPtr.Zero, out p) >= 0 && p != IntPtr.Zero)
+                try
+                {
+                    W active = Take(p, "Application").Obj("ActiveWindow");
+                    if (active.Int("Hwnd") == (int)h.ToInt64()) return active;
+                }
+                catch (WordError) { }                                           // it has no document
+            if (page == IntPtr.Zero) return null;                               // Word is open without a document
+            throw new WordError("Window: no access");                           // Word runs as administrator, or shows a dialog
         }
+
+        static W Take(IntPtr p, string type) { try { return new W(Marshal.GetObjectForIUnknown(p), type); } finally { Marshal.Release(p); } }
 
         public static void Front(IntPtr h)
         {

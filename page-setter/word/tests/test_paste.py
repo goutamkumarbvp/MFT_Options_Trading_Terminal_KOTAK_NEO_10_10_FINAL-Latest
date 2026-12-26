@@ -1,6 +1,5 @@
 from user import *
 app.windows()
-app.joins = 'joins' in os.environ.get('PS_DATA', '')
 d = Doc('Document1'); app.show(d); u = User(d)
 def pasted():
     web = dict(Name='Arial', Size=10.5, SizeBi=10.5, Color=0xFFFFFF, Back=0x202020)
@@ -16,7 +15,7 @@ def story():
     yield from ready(4)
     yield from u.paste(pasted())
     yield from settled(4)
-    show(d)
+    show(d); check('ek Ctrl+Z me wapas', d.undo == 1 and not d.empty, (d.undo, d.empty))
     uniform_ps = [p for p in d.dump()]
     x = {p['text']: p for p in uniform_ps}
     k = x.get('dfhVy vkSj fgUnh'); check('Kruti Dev waisa hi raha', k and k['font'] == 'Kruti Dev 010' and k['size'] == 16.0, k)
