@@ -13,6 +13,6 @@ On Windows, double-click `start-windows.cmd` for its own window, or open `index.
 
 Pictures inside text copied from Word do not reach the browser; open the `.docx` itself instead, or use the Image button.
 
-Connecting Claude to Word files through MCP: see [WORD-MCP.md](WORD-MCP.md).
+Setting pages directly in Microsoft Word, by itself or through MCP: see [word-mcp](word-mcp/README.md).
 
 Tests (Playwright with Chromium): `node page-setter/tests/run.js`. `tests/fixture.docx` was made with python-docx.
