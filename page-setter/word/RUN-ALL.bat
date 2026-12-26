@@ -15,6 +15,7 @@ if not exist "%new%" mkdir "%new%"
 
 copy /y /b "%~dp0src\*.cs" "%new%\source.txt" >nul
 if not exist "%place%\PageSetter.exe" goto build
+if not exist "%place%\source.txt" goto build
 fc /b "%new%\source.txt" "%place%\source.txt" >nul 2>&1
 if not errorlevel 1 goto run
 

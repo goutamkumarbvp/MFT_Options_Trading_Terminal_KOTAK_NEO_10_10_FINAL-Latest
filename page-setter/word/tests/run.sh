@@ -29,6 +29,12 @@ if [ -z "$NOBUILD" ]; then
   # Word was closed and is opened again, as a new process, while Page Setter goes on
   win 1 PS_OUT="$(dos "$W")" PS_TEST=word_again "$(python 1)\python.exe" "$(dos "$HERE/test_new_page.py")" >/dev/null 2>&1 </dev/null
   echo "== word_again"; grep -aE "^(ok|FAIL) |^[0-9]+ ok|Traceback|Error" "$W/out-word_again.txt" || echo "FAIL no result"
+  # an older Page Setter is running, from before there was source.txt, and this computer has no Word
+  win 1 reg.exe delete 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\winword.exe' /f >/dev/null 2>&1; rm -f "$(home 1)"/{source.txt,old-*.exe}
+  (cd "$d"; win 1 PS_OUT="$(dos "$W")" PS_TEST=upgrade cmd.exe /c RUN-ALL.bat </dev/null >"$W/upgrade.txt" 2>&1)
+  { echo "== upgrade"; for t in "taiyar ho raha hai" "Word nahi mila"; do grep -q "$t" "$W/upgrade.txt" && echo "ok   $t" || echo "FAIL $t"; done
+    [ "$(ls "$(home 1)"/old-*.exe 2>/dev/null | wc -l)" = 1 ] && [ -f "$(home 1)/source.txt" ] && echo "ok   purana band hua, naya laga" || echo "FAIL purana Page Setter nahi badla"
+    [ "$(win 1 tasklist.exe 2>/dev/null </dev/null | grep -c "^PageSetter.exe")" = 1 ] && echo "ok   ek hi Page Setter chal raha hai" || echo "FAIL ek Page Setter chalna chahiye"; } | tee "$W/out-upgrade.txt"
   win 1 "$(dos "$(home 1)/PageSetter.exe")" quit >/dev/null 2>&1 </dev/null
   for n in 2 3; do mkdir -p "$(home $n)"; cp "$(home 1)/PageSetter.exe" "$(home $n)/"; done
 fi
@@ -51,4 +57,4 @@ pids=
 for n in 1 2 3; do (while t=$(flock "$W/todo.txt" sh -c 'head -1 "$0"; sed -i 1d "$0"' "$W/todo.txt"); [ -n "$t" ]; do one $n "$t"; done) & pids="$pids $!"; done
 wait $pids
 for t in "$@"; do cat "$W/result-${t/:/-}.txt"; done
-! grep -lE "FAIL [^\[]|Traceback" "$W"/out-{run_all,word_again}.txt $(for t in "$@"; do echo "$W/result-${t/:/-}.txt"; done) >/dev/null
+! grep -lE "FAIL [^\[]|Traceback" "$W"/out-{run_all,word_again,upgrade}.txt $(for t in "$@"; do echo "$W/result-${t/:/-}.txt"; done) >/dev/null
