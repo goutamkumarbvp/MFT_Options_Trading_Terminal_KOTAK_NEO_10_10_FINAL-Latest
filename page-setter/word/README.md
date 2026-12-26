@@ -3,6 +3,7 @@
 - **Word + Page Setter:** Word me kuch bhi likhein ya paste karein, page apne aap set ho jata hai.
 - **Word + AI:** Word me `/ai aapka sawal` likhkar Enter dabayein. Jawab usi jagah Word me aata hai aur apne aap set hota hai.
 - **AI aap chunte hain:** ChatGPT, Claude, Google Gemini ya aapka apna AI app.
+- **Grammar aur spelling:** likhte hi galtiyan apne aap jaanchi jati hain, English, Hindi aur Hinglish me, bina internet ke.
 
 Word 2007 aur uske baad ke sabhi Word (Windows) ke liye. API key, Codex ya Claude Desktop ki zaroorat nahi: AI aapke browser me, aapke apne account se chalta hai.
 
@@ -34,6 +35,21 @@ Bas Word me kaam karein.
 - **Purani file** kholne par kuch nahi badalta. Usme nayi line likhte ya kuch paste karte hi poori file set hoti hai. Pehle uski copy ban jati hai: window me **"Purani copy kholo"**.
 - Turant set karna ho to **"Abhi set karo"**.
 
+## Grammar aur spelling
+
+Kuch dabana nahi hai: likhna rukte hi Page Setter poore document ko jaanch leta hai. Window me **"3 galtiyan mili."** jaisa dikhta hai. Window band ho to ghadi ke paas chhota sandesh aata hai.
+
+1. **"Galtiyan dekho"** dabayein. List me galat shabd, sahi shabd aur wajah dikhti hai.
+2. Kisi galti par click karein: woh Word me chuni hui dikhegi.
+3. Jo theek karni hain un par tick rakhein. Jinme shak kam hai un par tick pehle se hota hai.
+4. **"Tick wali theek karo"** dabayein. Bina iske Word me kuch nahi badalta. Wapas chahiye to Word me Ctrl+Z.
+
+- **Naam ya khaas shabd** galti me aaye to use chunkar **"Yeh sahi hai, chhodo"** dabayein. Woh phir kabhi nahi aayega. "Chhode hue wapas lao" se wapas aata hai. Word ke apne shabdkosh me jode gaye shabd bhi sahi maane jate hain.
+- **"AI se bhi jaanch karao":** chuna hua AI poore vaakya samajhkar jaanchta hai, isliye woh galtiyan bhi pakadta hai jo niyamon se nahi pakdi jati. Isme agle kuch paragraph (ya jo Word me chune hain) AI ko jate hain. AI me **Copy** dabate hi uske sujhaav usi list me aate hain.
+- **Kya nahi jaancha jata:** header, footer aur text box, Kruti Dev jaise purane font ka text, aur Track Changes ya protection wala document. Hinglish me Hindi shabdon ki spelling nahi jaanchi jati, kyunki unki ek tay spelling nahi hoti.
+- Yeh madad hai, guarantee nahi: kuch galtiyan chhoot sakti hain aur kabhi sahi shabd bhi list me aa sakta hai.
+- Jaanch nahi chahiye to **"Likhte hi galtiyan jaancho"** se tick hatayein.
+
 ## AI se poochna
 
 1. Word me nayi line par likhein: `/ai Diwali par 2 page ka nibandh likho` aur Enter dabayein.
@@ -64,17 +80,13 @@ Sawal aapke apne account me jata hai, isliye ChatGPT me juda **Google Drive** bh
 
 App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh bhi Word me aa jata hai.
 
-### Bina Copy dabaye (sirf ChatGPT, marzi ho to)
-
-Windows 10 ya 11 par ChatGPT ka Windows app ho to window me **"ChatGPT ke Windows app me"** chunein, ek baar **"App se jodo"** dabayein, app ko poora band karke kholein, phir **"Sunna shuru karo"**. Ab `/gpt` ka jawab bina kuch dabaye Word me aata hai. Yeh raasta ChatGPT app ke Codex wale hisse (MCP) se chalta hai.
-
 ## Dhyan rakhein
 
 - Khali lines hat jati hain, taaki gap har jagah barabar rahe. Jahan khali jagah chahiye wahan **Shift+Enter**, naye page ke liye **Ctrl+Enter**.
 - Word 2007 me **Ctrl+Z** ek-ek kadam peeche jata hai.
 - Kruti Dev jaise purane Hindi font nahi badle jate, warna akshar bigad jate.
 - Track Changes chalu ho ya document protected ho, to apne aap kuch nahi badalta.
-- Program khud internet par nahi jata. AI ko sirf aapka sawal jata hai, poora document nahi.
+- Program khud internet par nahi jata. AI ko sirf aapka sawal jata hai, ya woh paragraph jinki jaanch aap AI se karate hain.
 - Claude, Gemini aur apne app ke liye sawal clipboard par rakha jata hai (taaki Ctrl+V se lag sake). Pehle se copy ki hui cheez usse hat jati hai.
 
 ## Dikkat ho to
@@ -87,3 +99,5 @@ Windows 10 ya 11 par ChatGPT ka Windows app ho to window me **"ChatGPT ke Window
 ## Code
 
 `src/` is the whole program (C# 3, .NET Framework 2.0 or later, late-bound COM). `RUN-ALL.bat` compiles it, then starts it, the chosen AI and Word. Tests: see [tests](tests/README.md).
+
+The word lists `src/words-en.txt` and `src/words-hi.txt` are made from SCOWL, wordfreq (CC BY-SA 4.0) and codespell (CC BY-SA 3.0); their sources and licences are at the top of each file.

@@ -1,11 +1,11 @@
 # Tests
 
-## Quick: headings, questions, answers, formulas, settings
+## Quick: headings, questions, answers, formulas, settings, grammar, spelling
 
 Linux or macOS with Mono, from this folder:
 
 ```sh
-mkdir -p /tmp/ps && cp answer.md /tmp/ps && mcs -langversion:3 -main:PageSetter.Tests -r:System.Drawing.dll -r:System.Windows.Forms.dll -out:/tmp/ps/tests.exe Tests.cs ../src/*.cs && mono /tmp/ps/tests.exe
+mkdir -p /tmp/ps && cp answer.md /tmp/ps && mcs -langversion:3 -main:PageSetter.Tests -r:System.Drawing.dll -r:System.Windows.Forms.dll -resource:../src/words-en.txt,words-en -resource:../src/words-hi.txt,words-hi -out:/tmp/ps/tests.exe Tests.cs ../src/*.cs && mono /tmp/ps/tests.exe
 ```
 
 ## The whole program against a stand-in for Word 2007
@@ -23,5 +23,8 @@ The work folder needs:
 
 - `wp1`, `wp2`, `wp3`: 64-bit Wine prefixes with Wine Mono 8.1 (`wine-mono-8.1.0-x86.msi`), and in `C:\ps\env` a Python 3.12 venv made with uv, with pywin32 and lxml. Make one and copy it.
 - `word12.json`: `python interop.py Microsoft.Office.Interop.Word.dll word12.json`, with the dll from the NuGet package Microsoft.Office.Interop.Word 12.0.4518.1014 (needs dnfile).
-- `py`: a Linux venv with mcp, for `chatgpt_app` only.
 - Xvfb.
+
+## The word lists
+
+`words.py` makes `src/words-en.txt` and `src/words-hi.txt` for the spelling checker. Where to get SCOWL, wordfreq and codespell, and the order of the arguments, is written at its top.

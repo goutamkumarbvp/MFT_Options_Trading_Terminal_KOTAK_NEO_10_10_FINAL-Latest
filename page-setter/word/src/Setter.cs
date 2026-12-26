@@ -56,9 +56,10 @@ namespace PageSetter
         /// <summary>Only margins and page numbers, after the user changed them.</summary>
         public void Pages() { Together(Page); }
 
-        delegate void Work();
+        public delegate void Work();
 
-        void Together(Work work)
+        /// <summary>Does something as one step that Ctrl+Z takes back, without Word drawing in between.</summary>
+        public void Together(Work work)
         {
             if (!noUndoRecord) try { app.Obj("UndoRecord").Do("StartCustomRecord", "Page Setter"); } catch (WordError) { noUndoRecord = true; }
             Frozen = true;
@@ -79,10 +80,10 @@ namespace PageSetter
         // ---------- pages ----------
         void Page()
         {
-            W all = doc.Obj("Sections");
-            for (int i = 1, n = all.Int("Count"); i <= n; i++)
+            bool begin = true;
+            foreach (W sec in doc.Obj("Sections").Each())
             {
-                W sec = all.Obj("Item", i), p = sec.Obj("PageSetup");
+                W p = sec.Obj("PageSetup");
                 bool land = p.Int("Orientation") == 1 || Wide(sec);
                 p.Want("Orientation", land ? 1 : 0);
                 p.Want("PageWidth", land ? A4H : A4W);
@@ -96,25 +97,25 @@ namespace PageSetter
                 p.Want("HeaderDistance", s.Top * Standard.Cm / 2);
                 p.Want("FooterDistance", s.Bottom * Standard.Cm / 2);
                 p.Try("LayoutMode", 0);                                         // no line grid
-                Number(sec, i, s.Numbers);
+                Number(sec, begin, s.Numbers);
+                begin = false;
             }
         }
 
         /// <summary>A table of seven or more columns needs a page on its side.</summary>
         static bool Wide(W sec)
         {
-            W tables = sec.Obj("Range").Obj("Tables");
-            for (int i = 1, n = tables.Int("Count"); i <= n; i++) if (Columns(tables.Obj("Item", i)) > 6) return true;
+            foreach (W t in sec.Obj("Range").Obj("Tables").Each()) if (Columns(t) > 6) return true;
             return false;
         }
 
         static int Columns(W table) { try { return table.Obj("Columns").Int("Count"); } catch (WordError) { return 0; } }
 
         /// <summary>"Page 1 of 3", only where the footer is empty. When it is not wanted, only our own is taken away.</summary>
-        static void Number(W sec, int section, bool on)
+        static void Number(W sec, bool first, bool on)
         {
             W foot = sec.Obj("Footers").Obj("Item", 1);
-            if (section > 1 && foot.Yes("LinkToPrevious")) return;
+            if (!first && foot.Yes("LinkToPrevious")) return;
             string text = foot.Obj("Range").Str("Text").Trim();
             int fields = foot.Obj("Range").Obj("Fields").Int("Count");
             if (!on) { if (fields == 2 && Regex.IsMatch(text, @"^Page \d+ of \d+$")) foot.Obj("Range").Do("Delete"); return; }
@@ -145,7 +146,7 @@ namespace PageSetter
             {
                 f.Want("Name", s.Font);
                 if (Fonts.Hindi != "") f.Try("NameBi", Fonts.Hindi);
-                f.Want("Size", Size(role)); f.Try("SizeBi", Size(role));
+                f.Want("Size", s.Points(role)); f.Try("SizeBi", s.Points(role));
             }
             if (head) { f.Want("Bold", -1); f.Try("BoldBi", -1); f.Want("Italic", 0); Black(f); p.Want("KeepWithNext", -1); }
             Space(p, 0, s.Gap);
@@ -156,13 +157,8 @@ namespace PageSetter
 
         static bool Head(string role) { return role == "title" || role[0] == 'h'; }
 
-        double Size(string role) { return Points(s, role); }
-
-        public static double Points(Standard s, string role)
-        {
-            double k = role == "title" ? 1.667 : role == "h1" ? 1.333 : role == "h2" ? 1.167 : 1;
-            return Math.Round(s.Size * k * 2) / 2;                              // Word keeps half points
-        }
+        /// <summary>No background, neither of the paragraphs nor of the letters.</summary>
+        static void Bare(W paragraphs, W font) { foreach (W x in new W[] { paragraphs, font }) x.Obj("Shading").Want("BackgroundPatternColor", Auto); }
 
         static void Black(W font) { int c = font.Int("Color"); if (c != 0 && c != Auto) font.Set("Color", Auto); }
 
@@ -182,8 +178,7 @@ namespace PageSetter
         {
             List<Para> ps = new List<Para>();
             List<int> toc = new List<int>();
-            W contents = doc.Obj("TablesOfContents");
-            for (int i = 1, n = contents.Int("Count"); i <= n; i++) { W r = contents.Obj("Item", i).Obj("Range"); toc.Add(r.Int("Start")); toc.Add(r.Int("End")); }
+            foreach (W t in doc.Obj("TablesOfContents").Each()) { W r = t.Obj("Range"); toc.Add(r.Int("Start")); toc.Add(r.Int("End")); }
             for (W p = doc.Obj("Range", from, to).Obj("Paragraphs").Obj("First"); p != null; p = p.Obj("Next"))
             {
                 W r = p.Obj("Range"), f = r.Obj("Font");
@@ -246,8 +241,7 @@ namespace PageSetter
             }
 
             Same();
-            W tables = area.Obj("Tables");
-            for (int i = 1, n = tables.Int("Count"); i <= n; i++) { Same(); Table(tables.Obj("Item", i), pasted); }
+            foreach (W t in area.Obj("Tables").Each()) { Same(); Table(t, pasted); }
             Pictures(area);
 
             for (int i = ps.Count - 1; i >= 0; i--) if (roles[i] == "drop") Drop(ps[i]);
@@ -316,16 +310,11 @@ namespace PageSetter
             string role = roles[i];
             W r = doc.Obj("Range", x.Start, ps[j - 1].End), f = r.Obj("Font"), p = r.Obj("ParagraphFormat");
             bool head = Head(role);
-            if (!Fonts.OldHindi(x.Font)) Font(x.Start, ps[j - 1].End, Size(role));
+            if (!Fonts.OldHindi(x.Font)) Font(x.Start, ps[j - 1].End, s.Points(role));
             if (head) { f.Want("Bold", -1); Black(f); p.Want("KeepWithNext", -1); }
             if (pasted && !head) Black(f);
             if (pasted)                                                         // a web page in dark mode brings white text on black
-                try
-                {
-                    r.Obj("Shading").Want("BackgroundPatternColor", Auto);
-                    f.Obj("Shading").Want("BackgroundPatternColor", Auto);
-                }
-                catch (WordError) { }
+                try { Bare(r, f); } catch (WordError) { }
             Space(p, AfterTable(ps, roles, i) ? s.Gap : 0, s.Gap);
             if (role == "toc") { if (x.Align == 3) p.Want("Alignment", 0); return; }
             if (role != "list") { p.Want("LeftIndent", 0); p.Want("RightIndent", 0); p.Want("FirstLineIndent", 0); }
@@ -381,8 +370,7 @@ namespace PageSetter
                 {
                     W f = r.Obj("Font"), cells = t.Obj("Shading");
                     Black(f);
-                    p.Obj("Shading").Want("BackgroundPatternColor", Auto);
-                    f.Obj("Shading").Want("BackgroundPatternColor", Auto);
+                    Bare(p, f);
                     if (Dark(cells.Int("BackgroundPatternColor"))) cells.Set("BackgroundPatternColor", Auto);      // a light header row stays
                 }
                 catch (WordError) { }
@@ -400,12 +388,11 @@ namespace PageSetter
 
         void Pictures(W range)
         {
-            W all = range.Obj("InlineShapes");
-            for (int i = 1, n = all.Int("Count"); i <= n; i++)
+            foreach (W pic in range.Obj("InlineShapes").Each())
             {
                 try
                 {
-                    W pic = all.Obj("Item", i), page = pic.Obj("Range").Obj("Sections").Obj("Item", 1).Obj("PageSetup");
+                    W page = pic.Obj("Range").Obj("Sections").Obj("Item", 1).Obj("PageSetup");
                     double room = page.Num("PageWidth") - (s.Left + s.Right) * Standard.Cm, wide = pic.Num("Width"), high = pic.Num("Height");
                     if (wide <= room + 0.5) continue;
                     pic.Set("Height", high * room / wide);

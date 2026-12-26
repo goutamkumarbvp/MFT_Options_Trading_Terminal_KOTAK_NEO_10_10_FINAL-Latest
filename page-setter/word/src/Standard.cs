@@ -17,9 +17,8 @@ namespace PageSetter
         public double Gap = 8, Lines = 1.5, Size = 12;                          // after every paragraph (pt), line spacing, text size
         public string Font = "Times New Roman";
         public bool Justify = true, Headings = true, Numbers = true;            // numbers: "Page 1 of 3", only where the footer is empty
-        public bool Auto = true;
-        public string Ai = "ChatGPT", AiName = "", AiLink = "";                 // who answers /ai; the name and address of the user's own AI
-        public bool App = false;                                                // ask in the ChatGPT app instead of the browser
+        public bool Auto = true, Proof = true;                                  // set by itself; look for mistakes by itself
+        public string Ai = PageSetter.Ai.Gpt, AiName = "", AiLink = "";         // who answers /ai; the name and address of the user's own AI
 
         public const double Cm = 72 / 2.54;
         public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PageSetter");
@@ -37,17 +36,12 @@ namespace PageSetter
                 try { f.SetValue(s, Convert.ChangeType(line.Substring(i + 1).Trim(), f.FieldType, CultureInfo.InvariantCulture)); } catch (FormatException) { }
             }
             Standard d = new Standard();
-            foreach (string m in new string[] { "Top", "Bottom", "Left", "Right" })
-            {
-                FieldInfo f = typeof(Standard).GetField(m);
-                double v = (double)f.GetValue(s);
-                if (!(v >= 0.5 && v <= 10)) f.SetValue(s, f.GetValue(d));
-            }
-            if (!(s.Gap >= 0 && s.Gap <= 72)) s.Gap = d.Gap;
-            if (!(s.Lines >= 0.8 && s.Lines <= 4)) s.Lines = d.Lines;
-            if (!(s.Size >= 6 && s.Size <= 40)) s.Size = d.Size;
+            Check(ref s.Top, 0.5, 10, d.Top); Check(ref s.Bottom, 0.5, 10, d.Bottom); Check(ref s.Left, 0.5, 10, d.Left); Check(ref s.Right, 0.5, 10, d.Right);
+            Check(ref s.Gap, 0, 72, d.Gap); Check(ref s.Lines, 0.8, 4, d.Lines); Check(ref s.Size, 6, 40, d.Size);
             return s;
         }
+
+        static void Check(ref double v, double low, double high, double usual) { if (!(v >= low && v <= high)) v = usual; }     // also when it is not a number
 
         public void Save()
         {
@@ -56,6 +50,13 @@ namespace PageSetter
             foreach (FieldInfo f in typeof(Standard).GetFields(BindingFlags.Public | BindingFlags.Instance))
                 b.Append(f.Name).Append(" = ").Append(Convert.ToString(f.GetValue(this), CultureInfo.InvariantCulture)).Append("\r\n");
             File.WriteAllText(file, b.ToString(), Encoding.UTF8);
+        }
+
+        /// <summary>The text size for a title, h1, h2, or anything else.</summary>
+        public double Points(string role)
+        {
+            double k = role == "title" ? 1.667 : role == "h1" ? 1.333 : role == "h2" ? 1.167 : 1;
+            return Math.Round(Size * k * 2) / 2;                                // Word keeps half points
         }
     }
 
@@ -77,6 +78,9 @@ namespace PageSetter
 
         static readonly Regex special = new Regex("symbol|dings|emoji|math|mt extra|consolas|courier|console|mono|menlo|barcode", RegexOptions.IgnoreCase);
 
+        /// <summary>A font in which the letters are not words: old Hindi, symbols, computer code.</summary>
+        public static bool Foreign(string name) { return OldHindi(name) || special.IsMatch(name); }
+
         /// <summary>Counts, in n, the letters that read as words in text, and the words there are.</summary>
         public static void Count(string text, int[] n)
         {
@@ -87,7 +91,7 @@ namespace PageSetter
         /// <summary>Whether text in this font reads the same in the standard font: the letters themselves are words. In an old Hindi font only a few are, by chance.</summary>
         public static bool Replaceable(string name, int[] n)
         {
-            return Common(name) || name != "" && !OldHindi(name) && !special.IsMatch(name) && n[0] > 0 && n[0] * 25 >= n[1];
+            return Common(name) || name != "" && !Foreign(name) && n[0] > 0 && n[0] * 25 >= n[1];
         }
 
         /// <summary>The font on this computer for Unicode Hindi, or "" when Word should choose.</summary>

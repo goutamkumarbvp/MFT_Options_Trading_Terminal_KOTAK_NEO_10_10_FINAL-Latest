@@ -13,7 +13,7 @@ set "place=%LOCALAPPDATA%\PageSetter"
 set "new=%place%\new"
 if not exist "%new%" mkdir "%new%"
 
-copy /y /b "%~dp0src\*.cs" "%new%\source.txt" >nul
+copy /y /b "%~dp0src\*.*" "%new%\source.txt" >nul
 if not exist "%place%\PageSetter.exe" goto build
 if not exist "%place%\source.txt" goto build
 fc /b "%new%\source.txt" "%place%\source.txt" >nul 2>&1
@@ -29,14 +29,14 @@ if not defined csc (
   goto wait
 )
 echo  Page Setter taiyar ho raha hai. Yeh sirf pehli baar hota hai...
-"%csc%" /nologo /codepage:65001 /target:winexe /platform:x86 /optimize+ /out:"%new%\PageSetter.exe" /win32icon:"%~dp0src\page-setter.ico" /resource:"%~dp0src\page-setter.ico",icon /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "%~dp0src\*.cs" > "%place%\build.txt" 2>&1
+"%csc%" /nologo /codepage:65001 /target:winexe /platform:x86 /optimize+ /out:"%new%\PageSetter.exe" /win32icon:"%~dp0src\page-setter.ico" /resource:"%~dp0src\page-setter.ico",icon /resource:"%~dp0src\words-en.txt",words-en /resource:"%~dp0src\words-hi.txt",words-hi /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "%~dp0src\*.cs" > "%place%\build.txt" 2>&1
 if errorlevel 1 (
   type "%place%\build.txt"
   echo.
   echo  Page Setter nahi ban paya. Is window ka screenshot bhej dein.
   goto wait
 )
-rem an older one that is still running is closed first; one that ChatGPT uses can only be renamed
+rem an older one that is still running is closed first; Windows lets its file be renamed even when it is slow to close
 if exist "%place%\PageSetter.exe" start "" /wait "%place%\PageSetter.exe" quit
 del "%place%\old-*.exe" >nul 2>&1
 if exist "%place%\PageSetter.exe" ren "%place%\PageSetter.exe" "old-%RANDOM%.exe"

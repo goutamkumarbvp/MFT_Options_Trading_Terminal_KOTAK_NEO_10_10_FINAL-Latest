@@ -103,22 +103,53 @@ def window():
     import subprocess; subprocess.Popen([os.path.expandvars(r'%LOCALAPPDATA%\PageSetter\PageSetter.exe')], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     yield from until(lambda: seen('Word se juda hai')); yield 0.5
 def panel(): return win32gui.FindWindow(None, 'Page Setter')
-def controls():
-    out = []; win32gui.EnumChildWindows(panel(), lambda h, l: out.append((win32gui.GetWindowText(h), h, win32gui.GetWindowRect(h), win32gui.IsWindowVisible(h))) or True, None); return out
-def seen(text): return any(v and text in t for t, h, r, v in controls())
+def controls(of=None):
+    out = []; win32gui.EnumChildWindows(of or panel(), lambda h, l: out.append((win32gui.GetWindowText(h), h, win32gui.GetWindowRect(h), win32gui.IsWindowVisible(h))) or True, None); return out
+def seen(text, of=None): return any(v and text in t for t, h, r, v in controls(of))
 def at(x, y):
     win32api.SetCursorPos((x, y)); win32api.mouse_event(2, 0, 0, 0, 0); win32api.mouse_event(4, 0, 0, 0, 0)
-def click(text, dx=None):
-    t, h, r, v = next(c for c in controls() if c[0] == text and c[3]); at(r[0] + (dx or (r[2] - r[0]) // 2), (r[1] + r[3]) // 2)
+def click(text, dx=None, of=None):
+    t, h, r, v = next(c for c in controls(of) if c[0] == text and c[3]); at(r[0] + (dx or (r[2] - r[0]) // 2), (r[1] + r[3]) // 2)
 def keys(s):
     for c in s: k = 0xBE if c == '.' else 9 if c == '\t' else ord(c); win32api.keybd_event(k, 0, 0, 0); win32api.keybd_event(k, 0, 2, 0)
 def news(): return max((t for t, h, r, v in controls() if v), key=len, default='')
 
+# ---------- the list of mistakes ----------
+def found():
+    """Its window, 0 while it is closed."""
+    h = win32gui.FindWindow(None, 'Grammar aur spelling - Page Setter'); return h if h and win32gui.IsWindowVisible(h) else 0
+
+def rows():
+    """[ticked, wrong, right, why] of every row. The texts are in the memory of Page Setter."""
+    k = ctypes.WinDLL('kernel32'); k.OpenProcess.restype = k.VirtualAllocEx.restype = ctypes.c_void_p
+    lv = next(h for t, h, r, v in controls(found()) if 'SysListView32' in win32gui.GetClassName(h) or 'SYSLISTVIEW32' in win32gui.GetClassName(h).upper())
+    import win32process
+    p = ctypes.c_void_p(k.OpenProcess(0x38, 0, win32process.GetWindowThreadProcessId(lv)[1])); there = k.VirtualAllocEx(p, None, 4096, 0x1000, 4); out = []
+    for i in range(win32gui.SendMessage(lv, 0x1004, 0, 0)):                      # LVM_GETITEMCOUNT
+        row = [win32gui.SendMessage(lv, 0x102C, i, 0xF000) >> 12 == 2]          # LVM_GETITEMSTATE
+        for c in range(3):
+            item = (ctypes.c_uint64 * 9)(1 | i << 32, c, 0, there + 1024, 1000)  # LVITEM: mask and row, column, -, text, its size
+            k.WriteProcessMemory(p, ctypes.c_void_p(there), item, 72, None); win32gui.SendMessage(lv, 0x1073, i, there)          # LVM_GETITEMTEXTW
+            text = ctypes.create_unicode_buffer(1000); k.ReadProcessMemory(p, ctypes.c_void_p(there + 1024), text, 2000, None); row.append(text.value)
+        out.append(row)
+    k.VirtualFreeEx(p, ctypes.c_void_p(there), 0, 0x8000); k.CloseHandle(p)
+    return out
+
+def wrong(): return [r[1] for r in rows()] if found() else []
+def press(text): click(next(t for t, h, r, v in controls(found()) if v and t.startswith(text)), of=found())
+def row(i, x=60):
+    """Clicks on a row of the list, or with x = 10 on its box."""
+    r = win32gui.GetWindowRect(next(h for t, h, r, v in controls(found()) if 'SysHeader32' in win32gui.GetClassName(h))); at(r[0] + x, r[3] + 8 + 16 * i)
+
+names = ['ChatGPT', 'Claude', 'Google Gemini', 'Apna AI app']
+def box(): return next(h for t, h, r, v in controls() if v and 'COMBOBOX' in win32gui.GetClassName(h).upper())
+def chosen(): return names[win32gui.SendMessage(box(), 0x147, 0, 0)]           # CB_GETCURSEL
+
 def choose(name):
     """Chooses an AI in the list."""
-    box = next(h for t, h, r, v in controls() if v and 'COMBOBOX' in win32gui.GetClassName(h).upper()); r = win32gui.GetWindowRect(box)
+    r = win32gui.GetWindowRect(box())
     at(r[2] - 10, (r[1] + r[3]) // 2); yield 0.4
-    n = ['ChatGPT', 'Claude', 'Google Gemini', 'Apna AI app'].index(name) - win32gui.SendMessage(box, 0x147, 0, 0); k = 0x28 if n > 0 else 0x26        # CB_GETCURSEL: from where the list stands now
+    n = names.index(name) - names.index(chosen()); k = 0x28 if n > 0 else 0x26  # from where the list stands now
     for i in range(abs(n)): win32api.keybd_event(k, 0, 1, 0); win32api.keybd_event(k, 0, 3, 0); yield 0.2
     keys('\r'); yield 0.4
 

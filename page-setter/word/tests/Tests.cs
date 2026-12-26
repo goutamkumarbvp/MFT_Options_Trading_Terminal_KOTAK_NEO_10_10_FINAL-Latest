@@ -53,6 +53,17 @@ namespace PageSetter
         /// <summary>Which AI a line asks, and what; or null.</summary>
         static string Asks(string line, Standard s) { Question q = Question.In(line, s); return q == null ? null : q.To.Name + ": " + q.Text; }
 
+        /// <summary>A paragraph with every mistake that is found put right; the ones that are not sure are marked with ?.</summary>
+        static string Right(string text) { return Right(text, Grammar.Check(text)); }
+
+        static string Right(string text, List<Slip> slips)
+        {
+            for (int i = slips.Count - 1; i >= 0; i--) text = text.Substring(0, slips[i].At) + slips[i].New + (slips[i].Sure ? "" : "?") + text.Substring(slips[i].End);
+            return text;
+        }
+
+        static string Compare(string text, string better) { return Right(text, Checker.Compare(text, better)); }
+
         static bool Readable(string font, string text) { int[] n = new int[2]; Fonts.Count(text, n); return Fonts.Replaceable(font, n); }
 
         static int Main()
@@ -105,19 +116,19 @@ namespace PageSetter
             // which copy is the answer
             const string page = "Version:0.9\r\nSourceURL:https://chatgpt.com/c/1\r\n<html>", other = "Version:0.9\r\nSourceURL:https://example.com/\r\n<html>";
             Question q = new Question("rajdhani?", Ai.Called("gemini", s));
-            foreach (string site in new string[] { "chatgpt.com/c/1", "claude.ai/chat/1", "gemini.google.com/app/1" }) Is("answer from " + site, Chat.IsAnswer("Nayi Dilli.", page.Replace("chatgpt.com/c/1", site), "chrome", q), true);
-            Is("answer without a page", Chat.IsAnswer("Nayi Dilli.", null, "msedge", q), true);
-            Is("another page", Chat.IsAnswer("Nayi Dilli.", other, "chrome", q) || Chat.IsAnswer("Nayi Dilli.", page.Replace("chatgpt.com/c", "docs.google.com/d"), "chrome", q), false);
-            Is("copied in Word, in another program", Chat.IsAnswer("Nayi Dilli.", null, "winword", q) || Chat.IsAnswer("Nayi Dilli.", null, "meri-ai", q), false);
-            Is("the question itself", Chat.IsAnswer("rajdhani?", page, "chrome", q) || Chat.IsAnswer(Chat.Full("rajdhani?"), page, "chrome", q), false);
-            Is("a link", Chat.IsAnswer("https://chatgpt.com/share/1", null, "firefox", q), false);
+            foreach (string site in new string[] { "chatgpt.com/c/1", "claude.ai/chat/1", "gemini.google.com/app/1" }) Is("answer from " + site, q.IsAnswer("Nayi Dilli.", page.Replace("chatgpt.com/c/1", site), "chrome"), true);
+            Is("answer without a page", q.IsAnswer("Nayi Dilli.", null, "msedge"), true);
+            Is("another page", q.IsAnswer("Nayi Dilli.", other, "chrome") || q.IsAnswer("Nayi Dilli.", page.Replace("chatgpt.com/c", "docs.google.com/d"), "chrome"), false);
+            Is("copied in Word, in another program", q.IsAnswer("Nayi Dilli.", null, "winword") || q.IsAnswer("Nayi Dilli.", null, "meri-ai"), false);
+            Is("the question itself", q.IsAnswer("rajdhani?", page, "chrome") || q.IsAnswer(q.Full, page, "chrome"), false);
+            Is("a link", q.IsAnswer("https://chatgpt.com/share/1", null, "firefox"), false);
             s.AiLink = "https://www.example.com/ai"; q = new Question("rajdhani?", Ai.Chosen(s));
-            Is("own page", Chat.IsAnswer("Nayi Dilli.", other, "chrome", q) && !Chat.IsAnswer("Nayi Dilli.", other.Replace("example", "other-example"), "chrome", q), true);
+            Is("own page", q.IsAnswer("Nayi Dilli.", other, "chrome") && !q.IsAnswer("Nayi Dilli.", other.Replace("example", "other-example"), "chrome"), true);
             s.AiLink = @"C:\Meri AI\Meri-AI.exe"; q = new Question("rajdhani?", Ai.Chosen(s));
-            Is("own program", Chat.IsAnswer("Nayi Dilli.", other, "meri-ai", q) && Chat.IsAnswer("Nayi Dilli.", null, "chrome", q), true);
-            Is("not the own program", Chat.IsAnswer("Nayi Dilli.", null, "excel", q) || Chat.IsAnswer("Nayi Dilli.", null, "kuchaur", q) || Chat.IsAnswer("Nayi Dilli.", other, "chrome", q), false);
+            Is("own program", q.IsAnswer("Nayi Dilli.", other, "meri-ai") && q.IsAnswer("Nayi Dilli.", null, "chrome"), true);
+            Is("not the own program", q.IsAnswer("Nayi Dilli.", null, "excel") || q.IsAnswer("Nayi Dilli.", null, "kuchaur") || q.IsAnswer("Nayi Dilli.", other, "chrome"), false);
             s.AiLink = @"C:\Users\me\Desktop\Meri AI.lnk"; q = new Question("rajdhani?", Ai.Chosen(s));
-            Is("a shortcut", Chat.IsAnswer("Nayi Dilli.", null, "kuchaur", q) && !Chat.IsAnswer("Nayi Dilli.", null, "winword", q) && !Chat.IsAnswer("Nayi Dilli.", null, "excel", q), true);
+            Is("a shortcut", q.IsAnswer("Nayi Dilli.", null, "kuchaur") && !q.IsAnswer("Nayi Dilli.", null, "winword") && !q.IsAnswer("Nayi Dilli.", null, "excel"), true);
 
             // Markdown
             Is("text", Md("# A\n\nyeh **mota** aur *tircha* `x_1` hai\ndoosri line\n\n## B\n---\n> kaha"), "h1(A) p(yeh *mota* aur /tircha/ `x_1` hai\\ndoosri line) h2(B) p(kaha)");
@@ -140,17 +151,33 @@ namespace PageSetter
                 "h1(A) p(x *y*\\nz 1) li0#3(ek) li1(do) table(N|;5 m^2^|;)");
             Is("page formula", Show(Answer.Html("<p>A: <span class=\"katex\"><math><mi>x</mi><annotation encoding=\"application/x-tex\">x^2</annotation></math><span class=\"katex-html\"><span>x</span><span>2</span></span></span> hai</p>")), "p(A: x^2^ hai)");
 
-            // the settings file of the ChatGPT app: only our own part changes
-            string config = Chat.Config("model = \"x\"\r\n[mcp_servers.page-setter]\ncommand = \"old\"\n[mcp_servers.page-setter.env]\nA = \"1\"\n[other]\nb = 2\n", @"C:\Users\राम\P.exe");
-            Is("config", config.StartsWith("model = \"x\"\n[other]\nb = 2\n\n[mcp_servers.page-setter]\ncommand = \"C:\\\\Users\\\\राम\\\\P.exe\"\nargs = [\"mcp\"]\n") && !config.Contains("old") && !config.Contains("A = "), true);
-            Is("config twice", Chat.Config(config, @"C:\Users\राम\P.exe"), config);
+            // grammar and spelling: wrong > right
+            foreach (string pair in new string[] {
+                "He go to school every day.>He goes to school every day.", "She don't like tea.>She doesn't like tea.", "I has two brother.>I have two brothers.", "They was late yesterday.>They were late yesterday.",
+                "He is a honest man.>He is an honest man.", "I have went there.>I have gone there.", "Please recieve the the parcel tommorow.>Please receive the parcel tomorrow.", "This is my freind , he is nice.>This is my friend, he is nice.",
+                "i am going to delhi on monday.>I am going to Delhi on Monday.", "We discussed about the accomodation.>We discussed the accommodation.",
+                "मैं रोज स्कूल जाता है।>मैं रोज स्कूल जाता हूँ।", "वह ने मुझे बताया।>उसने मुझे बताया।", "लोगो को आर्शीवाद मिला।>लोगों को आशीर्वाद मिला।", "उसने कहा की वह आएगा।>उसने कहा कि वह आएगा।", "हम सब दिल्ली जा रहे है।>हम सब दिल्ली जा रहे हैं।",
+                "Main roz school jata hai.>Main roz school jata hoon.", "Mere ko chai chahiye.>Mujhe chai chahiye.", "I did'nt see teh beta log.>I didn't see the beta log.", "US PAGE KO STANDATD FORMAT ME SET KARO.>US PAGE KO STANDARD? FORMAT ME SET KARO." })
+                Is("grammar: " + pair.Split('>')[0], Right(pair.Split('>')[0]), pair.Split('>')[1]);
+            foreach (string right in new string[] {
+                "He goes to school every day, and his friends go with him.", "The team has finished its work; the players have gone home.", "If I were you, I would let him go.", "See https://example.com/recieve or write to teh.boss@example.com.",
+                "मैं रोज स्कूल जाता हूँ और वे घर पर रहते हैं।", "उसने कहा कि किताबों की कीमत बढ़ गई है।", "Main roz school jata hoon aur wo ghar par rehte hain.", "Meeting kal 5 baje hai, please time par aana.", "Bas Word me kaam karein.", "Naye tests pehli baar me pass hue. Maine do page likhe.", "Is folder me jao aur RUN-ALL.bat par double-click karein.", "/gpt teh qick brown fox", "Dr. Rahul Sharma, M.A., Ph.D., Lucknow",
+                "Le chat est sur la table et il mange du poisson.", "esjk uke jkgqy gS vkSj eSa fnYyh esa jgrk gw¡A" })
+                Is("no mistake: " + right, Right(right), right);
 
-            // JSON
-            Dictionary<string, object> o = (Dictionary<string, object>)Json.Read("{\"a\": [1, -2.5, true, null, {\"b\": \"x\\n\\u0939\\\"\"}], \"id\": \"7\"}");
-            List<object> l = (List<object>)o["a"];
-            Is("json", l[0] + "|" + ((double)l[1] == -2.5) + "|" + l[2] + "|" + (l[3] == null) + "|" + Json.Get((Dictionary<string, object>)l[4], "b"), "1|True|True|True|x\nह\"");
-            Is("json text", Json.Read(Json.Write("a\"\\\n\u0001😀 ह")), "a\"\\\n\u0001😀 ह");
-            foreach (string wrong in new string[] { "", "{", "{\"a\"}", "[1,", "\"x", "{} x", "\"\\u12\"" }) { string got = "read"; try { Json.Read(wrong); } catch (FormatException) { got = "refused"; } Is("json " + wrong, got, "refused"); }
+            // what the AI would write differently
+            Is("AI: words", Compare("Ram have went home.", "Ram has gone home."), "Ram has gone home.");
+            Is("AI: put in, taken out", Compare("He goes school in every day by a bus", "He goes to school every day by bus."), "He goes to school every day by bus.");
+            Is("AI: at the start", Compare("dog is big.", "The dog is big."), "The dog is big.");
+            Is("AI: its own quotation marks", Checker.Compare("“Haan” – usne kaha", "\"Haan\" - usne  kaha").Count, 0);
+            Is("AI: another text", Checker.Compare("Ek do teen chaar", "I cannot help with that").Count, 0);
+            Is("AI: Hindi", Compare("वह बाजार गया थी", "वह बाजार गया था"), "वह बाजार गया था");
+            Slip far = Grammar.Check("Main kal subah report bhej raha hai.")[0];
+            Is("list: the change with two words before it", far.Short(far.Wrong) + ">" + far.Short(far.Right), "bhej raha hai>bhej raha hoon");
+            Is("AI: not what is in Kruti Dev, nor a line of the contents", string.Join("|", new Checker(delegate { }).Unread("Ram ghar gaya.\rjke ?kj tkrk gS vkSj [kkuk [kkrk gSA\rPehla adhyay\t12\rRam ghar gaya.\rYeh do hai.").ToArray()), "Ram ghar gaya.|Yeh do hai.");
+            Is("opinion", Checker.IsOpinion("Theek hai:\n\n[2] Yeh sahi hai.") && Checker.IsOpinion("**OK**") && Checker.IsOpinion("\\[12\\] x") && !Checker.IsOpinion("Yeh koi jawab nahi") && !Checker.IsOpinion("Okra is a vegetable"), true);
+            q = new Question(new List<string>(new string[] { "Ram have went home." }), Ai.Called("gpt", s));
+            Is("opinion in the browser", q.IsAnswer("[1] Ram has gone home.", null, "chrome") && !q.IsAnswer(q.Full, null, "chrome") && !q.IsAnswer("Nayi Dilli.", null, "chrome"), true);
 
             // cut-off and mixed-up text must neither fail nor get lost
             string all = File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(Tests).Assembly.Location), "answer.md"));

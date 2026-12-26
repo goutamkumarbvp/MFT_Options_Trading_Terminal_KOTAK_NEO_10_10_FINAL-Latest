@@ -1,5 +1,5 @@
 // Stays joined to Word: looks at the open document twice a second, sets what was just written or pasted,
-// passes questions to the AI and puts the answers in. Everything that touches Word happens on this one thread.
+// passes questions to the AI and puts the answers in, and gives the text to the checker. Everything that touches Word happens on this one thread.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -24,6 +24,7 @@ namespace PageSetter
         public int End, Start, Stop, Count, Picked;                             // at the last look: length, the cursor's paragraph, number of paragraphs, length of the selection
         public int From = -1, To;                                               // text that changed and is not set yet
         public int Quiet;                                                       // looks without a change
+        public DateTime Read;                                                   // when to look at the text again for mistakes
         public bool Ours, Pasted, All, Drawn;                                   // Ours: this document is already in standard; Drawn: something changed in the table the cursor is in
     }
 
@@ -34,6 +35,7 @@ namespace PageSetter
         public Standard S = Standard.Load();
         public volatile string Light = "off", State = "Word dhoondh raha hoon...", Name = "", News = "";    // for the window
         public event ThreadStart Changed;
+        public readonly Checker Checker;
 
         readonly List<Seen> seen = new List<Seen>();
         readonly Queue<Order> orders = new Queue<Order>();
@@ -44,6 +46,8 @@ namespace PageSetter
         int failed, tries, keys;
         DateTime last = DateTime.UtcNow;                                        // the look before this one
         string wrong;
+
+        public Engine() { Checker = new Checker(delegate { wake.Set(); }); }
 
         public bool Asking { get { return open != null; } }
 
@@ -104,6 +108,7 @@ namespace PageSetter
             W win = w.Window == IntPtr.Zero ? null : Native.Word(w.Window);
             if (win == null)
             {
+                Rest("Word me document kholein.");
                 if (w.Window == IntPtr.Zero) { seen.Clear(); W.Closed(); Show("off", "Word band hai", "Word kholein. Page Setter apne aap jud jayega."); }
                 else Show("busy", "Word khula hai, document nahi", "Word me koi document kholein.");
                 lock (orders) if (orders.Count > 0) { orders.Clear(); Tell("Pehle Word me document kholein."); }
@@ -111,12 +116,12 @@ namespace PageSetter
             }
             w.App = win.Obj("Application"); w.Doc = win.Obj("Document"); w.Sel = win.Obj("Selection");
             if (Setter.Frozen) Setter.Thaw(w.App);
-            bool locked = w.Doc.Int("ProtectionType") != -1;
             Seen d = w.Seen = Find(w);
-            Show(locked ? "busy" : "on", locked ? "Document protected hai" : "Word se juda hai", w.Doc.Str("Name"));
-
             Spot at = Where(w);
             w.Cursor = at.Cursor;
+            bool locked = w.Doc.Int("ProtectionType") != -1;                    // after Where: what is written once the protection has gone must not be missed
+            Show(locked ? "busy" : "on", locked ? "Document protected hai" : "Word se juda hai", w.Doc.Str("Name"));
+
             int grown = at.End - d.End, now = Native.Keys(), pressed = now | keys;      // Word may show the effect of a key only at the next look
             keys = now;
             if (grown == 0) d.Quiet++;
@@ -124,7 +129,7 @@ namespace PageSetter
             {
                 int fresh = grown + d.Picked;                                   // new letters: more than anyone types in the time, or Ctrl+V was pressed
                 bool pasted = fresh >= Math.Max(30, 25 * seconds) || fresh > 0 && (pressed & 2) != 0;
-                d.Quiet = 0;
+                d.Quiet = 0; d.Read = DateTime.MinValue;
                 if ((pressed & 1) != 0 && !pasted) { d.From = -1; d.Pasted = d.Drawn = false; }      // the user takes something back: leave it so
                 else if (at.Table) { d.Drawn = true; d.Pasted |= pasted; }
                 else if (at.Cursor >= 0)
@@ -137,11 +142,13 @@ namespace PageSetter
             }
             Note(d, at);
 
-            if (locked) { d.From = -1; lock (orders) if (orders.Count > 0) { orders.Clear(); Tell("Yeh document protected hai. Word me Review > Protect Document se protection hatayein."); } return; }
+            if (locked) { d.From = -1; Rest("Protected document ki jaanch nahi hoti."); lock (orders) if (orders.Count > 0) { orders.Clear(); Tell("Yeh document protected hai. Word me Review > Protect Document se protection hatayein."); } return; }
             if (Orders(w)) return;
             if (Answers(w)) return;
             try { Live(w, at.Table); }
             catch (WordError) { d.From = -1; d.Pasted = d.All = d.Drawn = false; throw; }        // Word refused something here: do not try the same for ever
+            try { Proof(w); }
+            catch (WordError e) { Log(e.ToString()); Rest("Is document ki jaanch nahi ho payi."); d.Read = DateTime.UtcNow.AddMinutes(1); }
         }
 
         static Spot Where(Here w)
@@ -191,8 +198,7 @@ namespace PageSetter
 
         static bool IsOpen(Here w, string name)
         {
-            W all = w.App.Obj("Documents");
-            for (int i = 1, n = all.Int("Count"); i <= n; i++) if (all.Obj("Item", i).Str("FullName") == name) return true;
+            foreach (W d in w.App.Obj("Documents").Each()) if (d.Str("FullName") == name) return true;
             return false;
         }
 
@@ -204,6 +210,7 @@ namespace PageSetter
             Note(d, at);
             w.Cursor = at.Cursor;
             d.Count = d.Ours ? 0 : w.Doc.Obj("Paragraphs").Int("Count");
+            d.Read = DateTime.MinValue;
             if (d.End == size) return;
             d.From = Math.Max(0, Math.Min(start, d.Start)); d.To = d.Stop;
             d.Pasted = d.End - size >= 30;
@@ -220,7 +227,7 @@ namespace PageSetter
             catch (Moved) { if (++tries < 8) return true; }
             catch (WordError e) { Log(e.ToString()); Tell("Word ne mana kiya: " + e.Message); }
             tries = 0;
-            lock (orders) orders.Dequeue();
+            lock (orders) { orders.Dequeue(); if (orders.Count > 0) wake.Set(); }
             return true;
         }
 
@@ -320,6 +327,71 @@ namespace PageSetter
 
         public void OpenCopy(Here w) { if (!string.IsNullOrEmpty(LastCopy) && File.Exists(LastCopy)) w.App.Obj("Documents").Do("Open", LastCopy); else Tell("Abhi koi purani copy nahi hai."); }
 
+        // ---------- mistakes ----------
+        /// <summary>Gives the text to the checker when the user has stopped writing, and takes its list.</summary>
+        void Proof(Here w)
+        {
+            Seen d = w.Seen;
+            DateTime now = DateTime.UtcNow;
+            if (!S.Proof) Rest("Jaanch band hai.");
+            else if (d.Quiet >= 3 && now >= d.Read)                             // a letter that was put in the place of another is seen at the next time
+            {
+                if (w.Doc.Yes("TrackRevisions") || w.Doc.Obj("Revisions").Int("Count") > 0) Rest("Track Changes chalu hai, isliye jaanch ruki hai.");       // what is deleted is still in the text
+                else { Checker.Give(d.Name, Checker.Text(w.Doc.Obj("Content"))); Raise(); }
+                d.Read = DateTime.UtcNow.AddSeconds(Math.Max(5, 50 * (DateTime.UtcNow - now).TotalSeconds));
+            }
+            if (Checker.Take(w.Doc)) Raise();
+        }
+
+        void Rest(string why) { if (Checker.Rest(why)) Raise(); }
+
+        /// <summary>Shows a mistake in Word.</summary>
+        public void Point(Here w, Mistake m)
+        {
+            foreach (W place in Checker.Places(w.Doc, Now(w, new Mistake[] { m }))) if (place != null) place.Do("Select");
+        }
+
+        List<Mistake> Now(Here w, IList<Mistake> mistakes) { return Checker.Now(w.Seen.Name, Checker.Text(w.Doc.Obj("Content")), mistakes); }
+
+        /// <summary>Puts right what the user has ticked in the list.</summary>
+        public void Correct(Here w, List<Mistake> ticked)
+        {
+            W.Patience = 10000;
+            int size = w.Seen.End, left = ticked.Count;
+            List<Mistake> done = new List<Mistake>();
+            new Setter(w.App, w.Doc, S).Together(delegate
+            {
+                List<Mistake> now = Now(w, ticked);
+                W[] places = Checker.Places(w.Doc, now);
+                for (int i = places.Length - 1; i >= 0; i--)
+                {
+                    if (places[i] == null) continue;
+                    try { places[i].Set("Text", now[i].Slip.New); }
+                    catch (WordError e) { Log(e.ToString()); continue; }        // a part of the page that Word does not let anyone change
+                    size += now[i].Slip.New.Length - now[i].Slip.Old.Length; left--;
+                    done.Insert(0, now[i]);
+                }
+            });
+            Checker.Corrected(done);
+            Remember(w, w.Seen, size);
+            w.Seen.Quiet = 3;                                                   // the new list at once
+            Tell(done.Count + (done.Count == 1 ? " galti theek ho gayi." : " galtiyan theek ho gayi.") + (left > 0 ? " " + left + " nahi badli ja saki, shayad unka vaakya badal gaya hai." : "") + (done.Count > 0 ? " Wapas chahiye to Word me Ctrl+Z dabayein." : ""));
+        }
+
+        /// <summary>Gives the text to the AI too: the paragraphs that are selected, else the next part of the document.</summary>
+        public void Review(Here w)
+        {
+            W part = w.Doc.Obj("Content");
+            if (w.Cursor >= 0 && w.Sel.Int("End") - w.Cursor > 60)
+            {
+                W chosen = w.Sel.Obj("Paragraphs");
+                part = w.Doc.Obj("Range", chosen.Obj("First").Obj("Range").Int("Start"), chosen.Obj("Last").Obj("Range").Int("End"));
+            }
+            List<string> next = Checker.Unread(Checker.Text(part));
+            if (next.Count == 0) Tell("AI yeh sab jaanch chuka hai.");
+            else Ask(w, part, new Question(next, Ai.Chosen(S)));
+        }
+
         // ---------- questions ----------
         static string Line(W paragraph) { return paragraph.Str("Text").Trim('\r', '\a', '\f', ' '); }
 
@@ -351,31 +423,25 @@ namespace PageSetter
         void Ask(Here w, W place, Question q)
         {
             Ai to = q.To;
-            string text = q.Text;
             if (to.Home == "") { Tell("Pehle is window me apne AI app ka address likhein. Phir Word me usi line par Ctrl+Alt+G dabayein."); Program.Signal("Show"); return; }
             if (Fonts.OldHindi(place.Obj("Font").Str("Name"))) { Tell("Yeh line Kruti Dev jaise purane font me hai, " + to.Name + " ise nahi padh sakta. Sawal Mangal (Unicode) Hindi ya English letters me likhein."); return; }
-            if (open != null && open.Browser) Forget(w);
+            Forget(w);
             q.Ticket = DateTime.Now.ToString("HHmmssff"); q.Document = w.Doc.Str("FullName");
             w.Doc.Obj("Bookmarks").Do("Add", Mark(q.Ticket), place);
-            bool app = S.App && to.IsGpt;
-            if (app && Chat.Listening) { Chat.Send(q.Ticket, text); open = q; Guide = false; Tell("Sawal ChatGPT ko gaya. Jawab apne aap Word me aayega."); return; }
-            q.Browser = !app;
-            string full = app ? Chat.AppQuestion(q.Ticket, text) : Chat.Full(text), link = app ? Chat.AppLink(full) : to.Page(full);
-            bool paste = link == null;
-            if ((paste || !app && !to.IsGpt) && !Copy(full)) { Unmark(w.Doc, q.Ticket); Tell("Sawal copy nahi hua, clipboard kisi aur program ke paas hai. Usi line par Ctrl+Alt+G dabayein."); return; }
-            if (paste) link = app ? "codex://threads/new" : to.Home;
-            try { Ai.Open(link); }
+            string link = to.Page(q.Full);
+            if ((link == null || !to.Fills) && !Copy(q.Full)) { Unmark(w.Doc, q.Ticket); Tell("Sawal copy nahi hua, clipboard kisi aur program ke paas hai. Usi line par Ctrl+Alt+G dabayein."); return; }
+            try { Ai.Open(link ?? to.Home); }
             catch (Exception e)
             {
                 Log(e.ToString());
                 Unmark(w.Doc, q.Ticket);
-                Tell(app ? "ChatGPT app nahi khula. App install karein, ya neeche 'Browser' chunein." : to.Name + " nahi khula. Browser ya uska address dekh lein.");
+                Tell(to.Name + " nahi khula. Browser ya uska address dekh lein.");
                 return;
             }
             clip = Native.ClipboardNumber;
             open = q; Guide = true;
-            Tell("1. " + to.Name + " me " + (paste ? "Ctrl+V, phir Enter dabayein." : app ? "Enter dabayein." : to.IsGpt ? "Enter dabayein (agar sawal apne aap na jaye)." : "Enter dabayein. Sawal na dikhe to pehle Ctrl+V.") +
-                (app ? "\n2. Jawab apne aap Word me aa jayega." : "\n2. Jawab poora hone par uske neeche Copy dabayein.\n3. Jawab apne aap Word me aa jayega."));
+            Tell("1. " + to.Name + " me " + (link == null ? "Ctrl+V, phir Enter dabayein." : to.Fills ? "Enter dabayein (agar sawal apne aap na jaye)." : "Enter dabayein. Sawal na dikhe to pehle Ctrl+V.") +
+                "\n2. Jawab poora hone par uske neeche Copy dabayein.\n3. " + (q.Read == null ? "Jawab apne aap Word me aa jayega." : "AI ke sujhaav galtiyon ki list me aa jayenge."));
         }
 
         static bool Copy(string text)
@@ -394,19 +460,15 @@ namespace PageSetter
             if (open == null) return;
             string ticket = open.Ticket;
             open = null; Guide = false;
-            Chat.Cancel(ticket);
             W doc = Holder(w, ticket);
             if (doc != null) Unmark(doc, ticket);
             Raise();
         }
 
         /// <summary>The open document with the place for this answer.</summary>
-        W Holder(Here w, string ticket)
+        static W Holder(Here w, string ticket)
         {
-            if (ticket == "") return null;
-            if (w.Doc.Obj("Bookmarks").Yes("Exists", Mark(ticket))) return w.Doc;
-            W all = w.App.Obj("Documents");
-            for (int i = 1, n = all.Int("Count"); i <= n; i++) { W d = all.Obj("Item", i); if (d.Obj("Bookmarks").Yes("Exists", Mark(ticket))) return d; }
+            foreach (W d in w.App.Obj("Documents").Each()) if (d.Obj("Bookmarks").Yes("Exists", Mark(ticket))) return d;
             return null;
         }
 
@@ -416,49 +478,43 @@ namespace PageSetter
         {
             uint n = Native.ClipboardNumber;
             if (n == clip) return;
-            string text = null, html = null;
-            if (open != null && open.Browser)
+            if (open != null)
             {
+                string text, html;
                 if (!Native.Clipboard(out text, out html)) return;              // another program holds it: next time
-                if (Chat.IsAnswer(text, html, Native.ClipboardOwner(), open)) { open.Answer = text; open.Html = html; }
+                if (open.IsAnswer(text, html, Native.ClipboardOwner())) { open.Answer = text; open.Html = html; }
             }
             clip = n;
         }
 
         bool Answers(Here w)
         {
-            string[] files = Chat.Answers();
-            if (files.Length > 0)
-            {
-                string text = File.ReadAllText(files[0], Encoding.UTF8);
-                if (Put(w, Chat.Ticket(files[0]), Answer.Markdown(text), text)) File.Delete(files[0]);
-                return true;
-            }
-            if (open != null && open.Answer != null)
-            {
-                string text = open.Answer, html = open.Html;
-                if (Put(w, open.Ticket, html == null || Answer.IsMarkdown(text) ? Answer.Markdown(text) : Answer.Html(html), text)) Native.Front(w.Window);
-                return true;
-            }
-            double minutes = open == null ? 0 : (DateTime.UtcNow - open.Since).TotalMinutes;
-            if (minutes > 20) { Forget(w); Tell("20 minute tak jawab nahi aaya. Sawal dobara poochhein."); }
-            else if (minutes > 4 && !open.Browser && Chat.Untaken(open.Ticket)) { Forget(w); Tell("ChatGPT app ab nahi sun raha. 'Sunna shuru karo' dabakar sawal dobara poochhein."); }
+            if (open == null) return false;
+            if (open.Answer != null) { if (Put(w)) Native.Front(w.Window); return true; }
+            if ((DateTime.UtcNow - open.Since).TotalMinutes > 20) { Forget(w); Tell("20 minute tak jawab nahi aaya. Sawal dobara poochhein."); }
             return false;
         }
 
-        /// <summary>Puts an answer in its place and sets the page there. False: Word is not ready, try again.</summary>
-        bool Put(Here w, string ticket, List<Block> blocks, string text)
+        /// <summary>Puts the answer in its place and sets the page there. False: Word is not ready, try again.</summary>
+        bool Put(Here w)
         {
             W.Patience = 30000;                                                 // an answer must not get lost
-            bool mine = open != null && open.Ticket == ticket;
-            W doc = Holder(w, ticket);
-            string problem = null;
-            if (doc == null && ticket != "" && !mine) return true;              // the user no longer waits for this one
-            if (doc == null && mine && !IsOpen(w, open.Document)) problem = "Sawal wala document band ho gaya";
+            string text = open.Answer, problem = null;
+            if (open.Read != null)
+            {
+                int n = Checker.Advise(open.Read, text);
+                string name = open.To.Name;
+                Forget(w);
+                Tell(n == 0 ? name + " ko koi galti nahi mili." : name + " ke " + n + " sujhaav galtiyon ki list me aa gaye.");
+                return true;
+            }
+            List<Block> blocks = open.Html == null || Answer.IsMarkdown(text) ? Answer.Markdown(text) : Answer.Html(open.Html);
+            W doc = Holder(w, open.Ticket);
+            if (doc == null && !IsOpen(w, open.Document)) problem = "Sawal wala document band ho gaya";
             else if (blocks.Count > 0)
             {
                 string file = Path.Combine(Path.GetTempPath(), "PageSetter-" + Guid.NewGuid().ToString("N") + ".docx");
-                try { Insert(w, doc, ticket, blocks, file); }
+                try { Insert(w, doc, blocks, file); }
                 catch (WordError e)
                 {
                     Log(e.ToString());
@@ -467,8 +523,7 @@ namespace PageSetter
                 }
                 finally { try { File.Delete(file); } catch (IOException) { } }
             }
-            tries = 0;
-            if (mine) { open = null; Guide = false; }
+            tries = 0; open = null; Guide = false;
             if (problem != null)
             {
                 string note = Path.Combine(Standard.Home, "jawab.txt");
@@ -481,10 +536,10 @@ namespace PageSetter
         }
 
         /// <param name="doc">The document with the place for this answer, or null for the cursor.</param>
-        void Insert(Here w, W doc, string ticket, List<Block> blocks, string file)
+        void Insert(Here w, W doc, List<Block> blocks, string file)
         {
             W r;
-            if (doc != null) r = doc.Obj("Bookmarks").Obj("Item", Mark(ticket)).Obj("Range");
+            if (doc != null) r = doc.Obj("Bookmarks").Obj("Item", Mark(open.Ticket)).Obj("Range");
             else { doc = w.Doc; r = w.Cursor >= 0 ? w.Sel.Obj("Range") : doc.Obj("Content"); }
             W p = r.Obj("Paragraphs").Obj("First").Obj("Range");
             bool asked = Question.In(Line(p), S) != null;
@@ -507,7 +562,7 @@ namespace PageSetter
             {
                 int size = doc.Obj("Content").Int("End");
                 to += size - before;
-                Unmark(doc, ticket);
+                Unmark(doc, open.Ticket);
                 string name = doc.Str("FullName");
                 foreach (Seen s in seen) if (s.Name == name) d = s;
                 if (d == null) { d = new Seen(); d.Name = name; seen.Add(d); }
@@ -529,7 +584,7 @@ namespace PageSetter
                 if (e is WordError) Log(e.ToString());
                 if (d != null && S.Auto) { d.All = !d.Ours; d.From = a; d.To = to; d.Pasted = true; d.Quiet = 0; }
             }
-            Tell((open != null && open.Ticket == ticket ? open.To.Name : Ai.Gpt) + " ka jawab Word me aa gaya" + (S.Auto ? " aur page set ho gaya." : "."));
+            Tell(open.To.Name + " ka jawab Word me aa gaya" + (S.Auto ? " aur page set ho gaya." : "."));
         }
     }
 }

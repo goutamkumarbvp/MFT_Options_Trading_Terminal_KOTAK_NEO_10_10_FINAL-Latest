@@ -2,7 +2,7 @@
 # run.sh [test[:joins]]...  Runs RUN-ALL.bat as a user does, which builds Page Setter and opens Word (the stand-in for Word 2007), then the
 # tests with that program, up to three at a time, each in its own test Windows. PS_WORK is the work folder described in README.md.
 W=$(realpath "${PS_WORK:?set PS_WORK to the work folder}"); HERE=$(dirname "$(realpath "$0")"); WORD=$(realpath "$HERE/.."); export LC_ALL=C.UTF-8
-[ $# -gt 0 ] || set -- new_page paste paste:joins old_file ask ask:joins typing documents answers ai own_ai chatgpt_app window wide_table
+[ $# -gt 0 ] || set -- new_page paste paste:joins old_file ask ask:joins typing documents answers ai own_ai grammar review window wide_table
 dos() { echo "Z:$1" | tr / '\\'; }
 win() { local n=$1 e=(); shift; while [[ $1 == *=* ]]; do e+=("$1"); shift; done
   env -i HOME="$HOME" PATH=/usr/bin:/bin WINEPREFIX="$W/wp$n" WINEDEBUG=-all DISPLAY=:$((90 + n)) PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 "${e[@]}" /usr/lib/wine/wine64 "$@"; }
@@ -44,13 +44,12 @@ one() {                                                                         
   local try; for try in 1 2 3 4; do once "$@"; grep -q "^X Error" "$W/x-${2/:/-}.txt" || break; done
 }
 once() {
-  local n=$1 name=${2%%:*} run=${2/:/-} h; h=$(home $1); rm -rf "$h"/{log.txt,chat,backup,settings.txt,jawab.txt} "$W"/{browser-$run-[0-9]*.json,own-$run.txt,out-$run.txt}; : >"$W/x-$run.txt"
-  local e=(PS_OUT="$(dos "$W")" PS_TEST=$run PS_DATA=${2#*:} PAGESETTER_TRACE="$(dos "$W/trace-$run.txt")"); rm -f "$W/trace-$run.txt"
-  [ $name = chatgpt_app ] && { printf 'App = True\r\n' >"$h/settings.txt"; (sleep 5; "$W/py/bin/python" "$HERE/client.py" "$W/wp$n" :$((90 + n)) "$(dos "$h/PageSetter.exe")" >"$W/client.txt" 2>&1) & }
+  local n=$1 name=${2%%:*} run=${2/:/-} h; h=$(home $1); rm -rf "$h"/{log.txt,backup,settings.txt,jawab.txt,chhode.txt} "$W"/{browser-$run-[0-9]*.json,own-$run.txt,out-$run.txt}; : >"$W/x-$run.txt"
+  local e=(PS_OUT="$(dos "$W")" PS_TEST=$run PS_DATA=${2#*:})
   win $n "${e[@]}" "$(dos "$h/PageSetter.exe")" quiet >/dev/null 2> >(cat >>"$W/x-$run.txt" 2>&1) </dev/null &
   win $n "${e[@]}" "$(python $n)\python.exe" "$(dos "$HERE/test_$name.py")" >/dev/null 2> >(cat >>"$W/x-$run.txt" 2>&1) </dev/null; local rc=$?
   win $n "$(dos "$h/PageSetter.exe")" quit >/dev/null 2>&1 </dev/null; win $n taskkill.exe /f /im notepad.exe >/dev/null 2>&1 </dev/null
-  wait; [ $name = chatgpt_app ] && ! grep -q "client ok" "$W/client.txt" && { echo "FAIL client"; cat "$W/client.txt"; } >>"$W/out-$run.txt"
+  wait
   { echo "== $2"; [ $rc = 0 ] || echo "FAIL the test ended with $rc"; grep -aE "^(ok|FAIL) |^[0-9]+ ok|Traceback|Error" "$W/out-$run.txt" | cut -c1-700; [ -f "$h/log.txt" ] && sed 's/^/   log: /' "$h/log.txt" | head -20; } >"$W/result-$run.txt"
 }
 printf '%s\n' "$@" >"$W/todo.txt"

@@ -295,11 +295,17 @@ class Range(Com):
     def Start(s): return s.s
     def End(s): return s.e
     def Text(s):
-        out = []
-        for p, c in s.st.cells(s.s, s.e):
-            if not c[2]: out.append('\r\a' if c is p.mark and p.cell else c[0])
+        out = []; cells = list(s.st.cells(s.s, s.e))
+        codes = app.codes and sum(c[0] == '\x13' for _, c in cells) != sum(c[0] == '\x15' for _, c in cells)          # half a field
+        for p, c in cells:
+            if codes or not c[2]: out.append('\r\a' if c is p.mark and p.cell else c[0])
         return ''.join(out)
-    def set_Text(s, v): s.st.delete(s.s, s.e); s.st.insert(s.s, v); s.st.doc.touch()
+    def set_Text(s, v):
+        """As Word: the new text looks like the first letter of the old one, and the range is around it."""
+        look = dict(s._chars()[0][1][1]); at = s.s
+        s.st.delete(s.s, s.e); s.st.insert(at, v, look); s.s = at; s.e = at + len(v); s.st.doc.touch()
+    def Select(s): s.st.doc.sel.story = s.st; s.st.doc.sel.s = s.s; s.st.doc.sel.e = s.e
+    def Find(s): return Find(s)
     def Paragraphs(s): return Coll('Paragraphs', [Paragraph(s.st, s.st.paras[i]) for i in s.st.pars(s.s, s.e)])
     def _chars(s):
         c = list(s.st.cells(s.s, s.e))
@@ -341,6 +347,19 @@ class Range(Com):
         assert s.s == s.e
         s.st.insert_paras(s.s, read_docx(path, s.st.doc), app.joins); s.st.doc.touch()
     def WordOpenXML(s): return '<?xml version="1.0" standalone="yes"?>\r\n<?mso-application progid="Word.Document"?>\r\n<t>' + re.sub('[<&\x00-\x08\x0b\x0c]', '?', s.Text()) + '</t>'
+
+
+class Find(Com):
+    """Finds visible text only, and moves its range there; the next search goes on behind it."""
+    T = 'Find'
+    def __init__(s, r): s.r = r
+    def Execute(s, text, case, word, wild, sounds, forms, forward, wrap, form):
+        assert case and forward and not (word or wild or sounds or forms or wrap or form) and len(text) < 256
+        r = s.r; text = text.replace('^^', '^'); at = r.e if getattr(r, 'hit', None) == (r.s, r.e) else r.s
+        cells = [(k, c[0]) for k, (p, c) in enumerate(r.st.cells(at, r.st.end), at) if not c[2]]
+        k = ''.join(c for _, c in cells).find(text)
+        if k < 0: return False
+        r.s = cells[k][0]; r.e = cells[k + len(text) - 1][0] + 1; r.hit = (r.s, r.e); return True
 
 
 class ListFormat(Com):
@@ -472,6 +491,7 @@ class Document(Com):
     def ProtectionType(s): return s.d.protection
     def TrackRevisions(s): return s.d.track
     def set_TrackRevisions(s, v): s.d.track = v
+    def Revisions(s): return Coll('Revisions', [0] * s.d.revisions)
     def Saved(s): return s.d.saved
     def set_Saved(s, v): s.d.saved = v
     def UndoClear(s): s.d.undo = 0
@@ -514,7 +534,7 @@ class Application(Com):
 
 class Doc:
     def __init__(s, name, path='', a4=False):
-        s.name = name; s.path = path; s.protection = -1; s.track = False; s.saved = True; s.undo = 0
+        s.name = name; s.path = path; s.protection = -1; s.track = False; s.revisions = 0; s.saved = True; s.undo = 0
         s.styles = styles2007(); s.main = None; s.sel = None
         s.main = Story(s, 1); s.sel = Selection(s); s.foot = Story(s, 9)
         s.page = dict(Orientation=0, PageWidth=612.0, PageHeight=792.0, MirrorMargins=0, Gutter=0.0, TopMargin=72.0, BottomMargin=72.0, LeftMargin=72.0, RightMargin=72.0, HeaderDistance=36.0, FooterDistance=36.0, LayoutMode=0)
@@ -545,17 +565,18 @@ def read_docx(path, doc):
     z = zipfile.ZipFile(path); body = ET.fromstring(z.read('word/document.xml'))[0]
     num = ET.fromstring(z.read('word/numbering.xml')) if 'word/numbering.xml' in z.namelist() else None
     ids = {'Normal': -1, 'Title': -63, 'Heading1': -2, 'Heading2': -3, 'Heading3': -4, 'ListParagraph': -180}
-    kinds = {}
+    kinds = {}; same = {}                                                       # lists with the same nsid go on counting, as in Word
     if num is not None:
         ab = {a.get(W + 'abstractNumId'): a for a in num.findall(W + 'abstractNum')}
         for n in num.findall(W + 'num'):
             a = ab[n.find(W + 'abstractNumId').get(W + 'val')]
+            x = a.find(W + 'nsid'); same[n.get(W + 'numId')] = 'none' if x is None else x.get(W + 'val')
             for l in a.findall(W + 'lvl'): kinds[n.get(W + 'numId'), l.get(W + 'ilvl')] = 'bullet' if l.find(W + 'numFmt').get(W + 'val') == 'bullet' else 'number'
     def par(x, cell=None):
         pr = x.find(W + 'pPr'); g = lambda t: pr.find(W + t) if pr is not None else None
         st = g('pStyle'); q = P(style=ids[st.get(W + 'val')] if st is not None else -1, mark='\a' if cell else '\r', cell=cell)
         n = g('numPr')
-        if n is not None: l, i = n.find(W + 'ilvl').get(W + 'val'), n.find(W + 'numId').get(W + 'val'); q.lst = (i, int(l), kinds[i, l]); q.d['LeftIndent'] = 36.0 * (int(l) + 1); q.d['FirstLineIndent'] = -18.0
+        if n is not None: l, i = n.find(W + 'ilvl').get(W + 'val'), n.find(W + 'numId').get(W + 'val'); q.lst = (same[i], int(l), kinds[i, l]); q.d['LeftIndent'] = 36.0 * (int(l) + 1); q.d['FirstLineIndent'] = -18.0
         j = g('jc')
         if j is not None: q.d['Alignment'] = {'left': 0, 'center': 1, 'both': 3}[j.get(W + 'val')]
         sp = g('spacing')
@@ -597,7 +618,7 @@ IDISP = (ctypes.c_byte * 16)(*bytes.fromhex('0004020000000000C000000000000046'))
 
 class App:
     def __init__(s):
-        s.docs = []; s.opened = []; s.updating = True; s.com = Application(); s.joins = False; s.refuse = 0; s.hooks = []; s.keep = {}
+        s.docs = []; s.opened = []; s.updating = True; s.com = Application(); s.joins = False; s.codes = False; s.hooks = []; s.keep = {}
     def before(s, ob, name, kind, args):
         for h in list(s.hooks): h(ob, name, kind, args)
     def windows(s):

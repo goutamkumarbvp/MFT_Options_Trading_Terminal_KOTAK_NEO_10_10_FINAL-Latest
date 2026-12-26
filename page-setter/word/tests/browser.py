@@ -25,7 +25,7 @@ def wait(t):
     while time.time() < end: win32gui.PumpWaitingMessages(); time.sleep(0.02)
 wait(0.4)
 there = clip().replace('\r\n', '\n')
-if not q and 'Write only the answer itself' in there: q = there                  # not in the link: the person pastes it
+if not q and ('Write only the answer itself' in there or 'Correct the spelling' in there): q = there                  # not in the link: the person pastes it
 json.dump({'url': url, 'q': q, 'clip': there}, open(os.path.join(os.environ['PS_OUT'], 'browser-%s-%d.json' % (os.environ.get('PS_TEST'), int(time.time() * 10))), 'w'))
 answers = json.load(open(os.path.join(here, 'answers.json'), encoding='utf-8'))
 wait(1.0)
