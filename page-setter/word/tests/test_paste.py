@@ -1,0 +1,45 @@
+from user import *
+app.windows()
+app.joins = 'joins' in os.environ.get('PS_DATA', '')
+d = Doc('Document1'); app.show(d); u = User(d)
+def pasted():
+    web = dict(Name='Arial', Size=10.5, SizeBi=10.5, Color=0xFFFFFF, Back=0x202020)
+    t = Table_(3, 0x202020); cells = []
+    for r in range(2):
+        for c in range(3): cells.append(P(f'cell {r}{c}', cell=(t, r, c), f=web, mark='\a'))
+        cells.append(P(cell=(t, r, -1), mark='\a'))
+    pic = P(' ', f=web); pic.pics.append([900.0, 600.0])
+    return [P('MERA PROJECT', f=dict(Name='Verdana', Size=18.0)), P(), P(), P('Yeh pehla paragraph hai jo web page se copy kiya gaya hai aur isme bahut kuch alag tarah ka likha hua hai.', d=dict(SpaceAfter=0.0, Line=20.0, Rule=4, Alignment=0, Back=0x202020), f=web), P(),
+            P('1. Parichay', f=web), P('Is hisse me project ka parichay diya gaya hai. Yeh kaafi lamba paragraph hai taaki upar wali line heading samjhi jaye.', d=dict(SpaceBefore=30.0, LeftIndent=50.0), f=web), P(),
+            P('pehla bullet', style=-180, lst=('9', 0, 'bullet'), f=web), P('doosra bullet', style=-180, lst=('9', 0, 'bullet'), f=web), P(), *cells, P(), P('Table ke baad ka paragraph yahan hai.', f=web), pic, P('dfhVy vkSj fgUnh', f=dict(Name='Kruti Dev 010', Size=16.0)), P(), P()]
+def story():
+    yield from ready(4)
+    yield from u.paste(pasted())
+    yield 3.2
+    show(d)
+    uniform_ps = [p for p in d.dump()]
+    x = {p['text']: p for p in uniform_ps}
+    k = x.get('dfhVy vkSj fgUnh'); check('Kruti Dev waisa hi raha', k and k['font'] == 'Kruti Dev 010' and k['size'] == 16.0, k)
+    i = [p['text'] for p in uniform_ps].index('dfhVy vkSj fgUnh'); d.main.paras[i].chars = []      # judged above
+    del d.main.paras[i]; d.sel.s = d.sel.e = d.main.end - 1
+    uniform(d, 'paste')
+    check('rang aur background hate', all(p['color'] == AUTO and p['back'] == AUTO for p in d.dump() if p['text'].strip()), [p for p in d.dump() if p['color'] != AUTO or p['back'] != AUTO])
+    check('heading mili', x['MERA PROJECT']['style'] in ('Title', 'Heading 1') and x['1. Parichay']['style'].startswith('Heading'), (x['MERA PROJECT'], x['1. Parichay']))
+    check('list bani rahi', x['pehla bullet']['list'] and x['pehla bullet']['left'] == 36.0, x['pehla bullet'])
+    pics = [q for p in d.main.paras for q in p.pics]; check('badi photo page me aayi', abs(pics[0][0] - 451.3) < 1 and abs(pics[0][1] - 300.9) < 1, pics)
+    check('table poori chaudai, kaala background hata', all(p.cell[0].pw == (2, 100) and p.cell[0].back == AUTO for p in d.main.paras if p.cell))
+    yield 1
+    # everything selected and replaced by a shorter paste
+    u.click(0, d.main.end - 1); yield 1.2
+    yield from u.paste([P('Naya chhota text jo purane ki jagah aaya hai, alag font me.', f=dict(Name='Verdana', Size=9.0, Color=0x0000FF)), P('Doosri line bhi alag hai.', f=dict(Name='Georgia', Size=20.0))])
+    yield 2.6
+    show(d); uniform(d, 'poora badal kar paste'); check('rang hata', all(p['color'] == AUTO for p in d.dump()), d.dump())
+    # typing goes on, with empty lines
+    yield from u.line('Ab aage likh raha hoon.'); yield from u.enter(); yield from u.enter(); yield 1.3
+    n = sum(1 for p in d.dump() if not p['text']); check('Enter dabate hi cursor nahi koodta', n >= 3, d.dump())
+    yield from u.line('Khali lines ke baad ka paragraph.'); yield 1.3
+    show(d); uniform(d, 'khali lines ke baad')
+    # a short paste with Ctrl+V, in colour, in the middle of the text
+    u.click(d.main.end - 1); yield from u.enter(); yield 0.7; u.key('ctrl', 'v'); yield from u.paste([P('Laal heading', f=dict(Name='Arial', Size=30.0, Color=0x0000FF))]); yield from until(lambda: any(p['text'] == 'Laal heading' and p['color'] == AUTO for p in d.dump()), 4)
+    p = [p for p in d.dump() if p['text'] == 'Laal heading'][0]; check('chhota paste bhi set', (p['font'], p['size'], p['color']) == ('Times New Roman', 12.0, AUTO), p)
+run(story(), 60); finish()

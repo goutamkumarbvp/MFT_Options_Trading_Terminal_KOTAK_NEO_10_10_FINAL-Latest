@@ -1,0 +1,410 @@
+// Puts the page standard on a Word document: all of it, or only the part that was just written or pasted.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace PageSetter
+{
+    /// <summary>The user typed while a longer change was going on. Nothing is wrong: look again and go on.</summary>
+    class Moved : Exception { }
+
+    sealed class Setter
+    {
+        const int Undefined = 9999999, Auto = -16777216;                        // Word's "mixed" and "automatic colour"
+        const double A4W = 595.3, A4H = 841.9;
+        static bool noUndoRecord;                                               // Word 2007 has none: there Ctrl+Z goes back step by step
+
+        readonly W app, doc;
+        readonly Standard s;
+        bool below;                                                             // the text to set starts right after a table
+        public int Headings, Dropped;
+        public bool Typing;                                                     // the user has just pressed Enter: leave empty lines above the cursor until there is text below them
+
+        public Setter(W app, W doc, Standard s) { this.app = app; this.doc = doc; this.s = s; }
+
+        // ---------- a new, empty document ----------
+        /// <summary>Page and styles only, so that text is in standard from its first letter.</summary>
+        public void Prepare()
+        {
+            bool saved = doc.Yes("Saved");
+            Page();
+            Styles();
+            doc.Do("UndoClear");
+            if (saved) doc.Set("Saved", true);                                  // closing it empty must not ask to save
+        }
+
+        // ---------- the whole document ----------
+        public void Whole(int cursor)
+        {
+            Together(delegate
+            {
+                Page();
+                Styles();
+                Paragraphs(0, doc.Obj("Content").Int("End"), cursor, true, false);
+            });
+        }
+
+        /// <summary>Only the paragraphs from here to there. Pasted text also loses its colours and backgrounds.</summary>
+        public void Part(int from, int to, int cursor, bool pasted)
+        {
+            if (pasted) Together(delegate { if (doc.Obj("Range", from, to).Obj("Tables").Int("Count") > 0) Page(); Paragraphs(from, to, cursor, from == 0, true); });
+            else Paragraphs(from, to, cursor, from == 0, false);
+        }
+
+        /// <summary>Only margins and page numbers, after the user changed them.</summary>
+        public void Pages() { Together(Page); }
+
+        delegate void Work();
+
+        void Together(Work work)
+        {
+            if (!noUndoRecord) try { app.Obj("UndoRecord").Do("StartCustomRecord", "Page Setter"); } catch (WordError) { noUndoRecord = true; }
+            Frozen = true;
+            try { app.Set("ScreenUpdating", false); work(); }
+            finally { Thaw(app); }
+        }
+
+        /// <summary>Word does not draw while we work. True until it does again, even when a dialog came in between.</summary>
+        public static bool Frozen;
+
+        public static void Thaw(W app)
+        {
+            app.Set("ScreenUpdating", true);
+            if (!noUndoRecord) { W undo = app.Obj("UndoRecord"); if (undo.Yes("IsRecordingCustomRecord")) undo.Do("EndCustomRecord"); }
+            Frozen = false;
+        }
+
+        // ---------- pages ----------
+        void Page()
+        {
+            W all = doc.Obj("Sections");
+            for (int i = 1, n = all.Int("Count"); i <= n; i++)
+            {
+                W sec = all.Obj("Item", i), p = sec.Obj("PageSetup");
+                bool land = p.Int("Orientation") == 1 || Wide(sec);
+                p.Want("Orientation", land ? 1 : 0);
+                p.Want("PageWidth", land ? A4H : A4W);
+                p.Want("PageHeight", land ? A4W : A4H);
+                p.Try("MirrorMargins", 0);                                      // else left and right swap on every second page
+                p.Want("Gutter", 0);
+                string[] sides = { "TopMargin", "BottomMargin", "LeftMargin", "RightMargin" };
+                double[] cm = { s.Top, s.Bottom, s.Left, s.Right };
+                for (int k = 0; k < 8; k++)                                     // smaller ones first: Word refuses two that together leave no room
+                    if (k > 3 || cm[k] * Standard.Cm < p.Num(sides[k])) p.Want(sides[k % 4], cm[k % 4] * Standard.Cm);
+                p.Want("HeaderDistance", s.Top * Standard.Cm / 2);
+                p.Want("FooterDistance", s.Bottom * Standard.Cm / 2);
+                p.Try("LayoutMode", 0);                                         // no line grid
+                Number(sec, i, s.Numbers);
+            }
+        }
+
+        /// <summary>A table of seven or more columns needs a page on its side.</summary>
+        static bool Wide(W sec)
+        {
+            W tables = sec.Obj("Range").Obj("Tables");
+            for (int i = 1, n = tables.Int("Count"); i <= n; i++) if (Columns(tables.Obj("Item", i)) > 6) return true;
+            return false;
+        }
+
+        static int Columns(W table) { try { return table.Obj("Columns").Int("Count"); } catch (WordError) { return 0; } }
+
+        /// <summary>"Page 1 of 3", only where the footer is empty. When it is not wanted, only our own is taken away.</summary>
+        static void Number(W sec, int section, bool on)
+        {
+            W foot = sec.Obj("Footers").Obj("Item", 1);
+            if (section > 1 && foot.Yes("LinkToPrevious")) return;
+            string text = foot.Obj("Range").Str("Text").Trim();
+            int fields = foot.Obj("Range").Obj("Fields").Int("Count");
+            if (!on) { if (fields == 2 && Regex.IsMatch(text, @"^Page \d+ of \d+$")) foot.Obj("Range").Do("Delete"); return; }
+            if (text != "" || fields > 0) return;
+            foot.Obj("Range").Obj("ParagraphFormat").Set("Alignment", 1);
+            foreach (object part in new object[] { "Page ", 33, " of ", 26 })   // 33 = PAGE, 26 = NUMPAGES
+            {
+                W r = foot.Obj("Range");
+                r.Do("MoveEnd", 1, -1); r.Do("Collapse", 0);                    // before the last paragraph mark
+                if (part is string) r.Do("InsertAfter", part); else r.Obj("Fields").Do("Add", r, part);
+            }
+        }
+
+        // ---------- styles, so that new typing follows the same standard ----------
+        void Styles()
+        {
+            Style(-1, "body"); Style(-63, "title"); Style(-2, "h1"); Style(-3, "h2"); Style(-4, "h3");
+            Style(-180, "list");                                                // what the bullet and number buttons use
+        }
+
+        void Style(int id, string role)
+        {
+            W st;
+            try { st = doc.Obj("Styles").Obj("Item", id); } catch (WordError) { return; }
+            W f = st.Obj("Font"), p = st.Obj("ParagraphFormat");
+            bool head = Head(role);
+            if (!Fonts.OldHindi(f.Str("Name")))
+            {
+                f.Want("Name", s.Font);
+                if (Fonts.Hindi != "") f.Try("NameBi", Fonts.Hindi);
+                f.Want("Size", Size(role)); f.Try("SizeBi", Size(role));
+            }
+            if (head) { f.Want("Bold", -1); f.Try("BoldBi", -1); f.Want("Italic", 0); Black(f); p.Want("KeepWithNext", -1); }
+            Space(p, 0, s.Gap);
+            if (role == "title") { p.Want("Alignment", 1); try { st.Obj("Borders").Want("Enable", 0); } catch (WordError) { } }     // Word 2007 draws a blue line under it
+            else if (role != "list") p.Want("Alignment", s.Justify && !head ? 3 : 0);
+            if (role == "list") Apart(st);
+        }
+
+        static bool Head(string role) { return role == "title" || role[0] == 'h'; }
+
+        double Size(string role) { return Points(s, role); }
+
+        public static double Points(Standard s, string role)
+        {
+            double k = role == "title" ? 1.667 : role == "h1" ? 1.333 : role == "h2" ? 1.167 : 1;
+            return Math.Round(s.Size * k * 2) / 2;                              // Word keeps half points
+        }
+
+        static void Black(W font) { int c = font.Int("Color"); if (c != 0 && c != Auto) font.Set("Color", Auto); }
+
+        /// <summary>Switches off "Don't add space between paragraphs of the same style".</summary>
+        static void Apart(W style) { try { if (style.Yes("NoSpaceBetweenParagraphsOfSameStyle")) style.Set("NoSpaceBetweenParagraphsOfSameStyle", false); } catch (WordError) { } }
+
+        void Space(W p, double before, double after)
+        {
+            p.Want("SpaceBeforeAuto", 0); p.Want("SpaceAfterAuto", 0);
+            p.Want("SpaceBefore", before); p.Want("SpaceAfter", after);
+            int rule = p.Int("LineSpacingRule");                                // Word calls 1.5 lines "1", though it was set as "5 = multiple"
+            if (rule > 2 && rule != 5 || Math.Abs(p.Num("LineSpacing") - 12 * s.Lines) > 0.06) { p.Set("LineSpacingRule", 5); p.Set("LineSpacing", 12 * s.Lines); }
+        }
+
+        // ---------- paragraphs ----------
+        List<Para> Read(int from, int to)
+        {
+            List<Para> ps = new List<Para>();
+            List<int> toc = new List<int>();
+            W contents = doc.Obj("TablesOfContents");
+            for (int i = 1, n = contents.Int("Count"); i <= n; i++) { W r = contents.Obj("Item", i).Obj("Range"); toc.Add(r.Int("Start")); toc.Add(r.Int("End")); }
+            for (W p = doc.Obj("Range", from, to).Obj("Paragraphs").Obj("First"); p != null; p = p.Obj("Next"))
+            {
+                W r = p.Obj("Range"), f = r.Obj("Font");
+                Para x = new Para();
+                x.Start = r.Int("Start"); x.End = r.Int("End");
+                if (ps.Count > 0 && x.Start >= to) break;
+                string raw = r.Str("Text");
+                x.P = p;
+                x.Text = raw.TrimEnd('\r', '\a').Replace('\v', '\n');
+                x.Table = r.Yes("Information", 12);
+                for (int i = 0; i < toc.Count; i += 2) x.Toc |= x.Start >= toc[i] && x.Start < toc[i + 1];
+                if (!x.Table)
+                {
+                    int level = p.Int("OutlineLevel");
+                    x.Role = level < 10 ? "h" + Math.Min(3, level) : "";
+                    x.List = r.Obj("ListFormat").Int("ListType") != 0;
+                    x.Align = p.Obj("Format").Int("Alignment");
+                    x.Bold = f.Int("Bold") == -1;
+                    x.Font = f.Str("Name");
+                    if (x.Text.Trim() == "") x.Keep = raw != "\r" || r.Obj("ShapeRange").Int("Count") + r.Obj("Fields").Int("Count") + r.Obj("Bookmarks").Int("Count") > 0;
+                }
+                ps.Add(x);
+            }
+            return ps;
+        }
+
+        void Paragraphs(int from, int to, int cursor, bool top, bool pasted)
+        {
+            int size = Watch(from, ref to);
+            List<Para> ps = Read(from, to);
+            below = from > 0 && doc.Obj("Range", from - 1, from).Yes("Information", 12);
+            string title = null;
+            for (int i = 0; top && i < ps.Count && i < 15; i++)                 // a logo or an empty line may stand above the title
+                try
+                {
+                    if (ps[i].Table || ps[i].Text.Trim() == "") continue;
+                    if (title == null) title = doc.Obj("Styles").Obj("Item", -63).Str("NameLocal");
+                    if (ps[i].P.Obj("Style").Str("NameLocal") == title) ps[i].Role = "title";
+                }
+                catch (WordError) { }
+            string[] roles = Plan.Roles(ps, s.Headings, top, top || pasted);
+            for (int i = 0; i < ps.Count; i++)
+            {
+                Para x = ps[i];
+                if (roles[i] == "drop" && (x.End >= size || Writing(ps, i, cursor))) roles[i] = "body";
+                if (roles[i] == "drop") Dropped++;
+                if (!Head(roles[i])) continue;
+                Headings++;
+                if (x.Role == "") { Same(); x.P.Set("Style", roles[i] == "title" ? -63 : -1 - (roles[i][1] - '0')); }
+            }
+
+            for (int i = 0; i < ps.Count; )                                     // neighbours that need the same are set together
+            {
+                string key = Key(ps, roles, i);
+                int j = i + 1;
+                while (j < ps.Count && Key(ps, roles, j) == key) j++;
+                if (key != "") { Same(); Group(ps, roles, i, j, pasted); }
+                i = j;
+            }
+
+            Same();
+            W tables = area.Obj("Tables");
+            for (int i = 1, n = tables.Int("Count"); i <= n; i++) { Same(); Table(tables.Obj("Item", i), pasted); }
+            Pictures(area);
+
+            for (int i = ps.Count - 1; i >= 0; i--) if (roles[i] == "drop") Drop(ps[i]);
+        }
+
+        /// <summary>Whether the user is about to write in this empty paragraph (or, while typing, in an empty one right below it).</summary>
+        bool Writing(List<Para> ps, int i, int cursor)
+        {
+            for (; i < ps.Count && ps[i].Text.Trim() == "" && !ps[i].Table; i++)
+            {
+                if (cursor >= ps[i].Start && cursor < ps[i].End || Typing && cursor == ps[i].End) return true;
+                if (!Typing) return false;
+            }
+            return false;
+        }
+
+        /// <summary>Takes away the empty paragraphs here, and leaves everything else as it is.</summary>
+        public void Tidy(int from, int to, int cursor)
+        {
+            int size = Watch(from, ref to);
+            List<Para> ps = Read(from, to);
+            for (int i = ps.Count - 1; i >= 0; i--)
+                if (!ps[i].Table && !ps[i].Keep && ps[i].Text.Trim() == "" && ps[i].End < size && !Writing(ps, i, cursor)) Drop(ps[i]);
+        }
+
+        // Positions read before are right only while the text there has not changed. Word moves this range along with every
+        // change in it or above it, so it tells. What the user goes on typing below it does no harm.
+        W area;
+        int first, last;
+
+        int Watch(int from, ref int to)
+        {
+            int size = doc.Obj("Content").Int("End");
+            to = Math.Min(to, size);
+            area = doc.Obj("Range", from, to); first = from; last = to;
+            return size;
+        }
+
+        void Same() { if (area.Int("Start") != first || area.Int("End") != last) throw new Moved(); }
+
+        /// <summary>Letters taken away by our own work: all other changes in length are the user's.</summary>
+        public int Removed;
+
+        void Drop(Para x)
+        {
+            Same();
+            x.P.Obj("Range").Do("Delete");
+            int now = area.Int("End");
+            Removed += last - now;
+            last = now;
+        }
+
+        /// <summary>Whether this comes right after a table, once the empty lines between are gone.</summary>
+        bool AfterTable(List<Para> ps, string[] roles, int i) { do i--; while (i >= 0 && roles[i] == "drop"); return i < 0 ? below : ps[i].Table; }
+
+        string Key(List<Para> ps, string[] roles, int i)
+        {
+            if (roles[i] == "drop" || roles[i] == "table") return "";
+            Para x = ps[i];
+            return roles[i] + "|" + x.Align + "|" + AfterTable(ps, roles, i) + "|" + Fonts.OldHindi(x.Font) + "|" + (x.Text.IndexOf('\n') >= 0) + "|" + (x.Text.Trim() == "") + "|" + (x.List ? i : 0);
+        }
+
+        void Group(List<Para> ps, string[] roles, int i, int j, bool pasted)
+        {
+            Para x = ps[i];
+            string role = roles[i];
+            W r = doc.Obj("Range", x.Start, ps[j - 1].End), f = r.Obj("Font"), p = r.Obj("ParagraphFormat");
+            bool head = Head(role);
+            if (!Fonts.OldHindi(x.Font)) Font(x.Start, ps[j - 1].End, Size(role));
+            if (head) { f.Want("Bold", -1); Black(f); p.Want("KeepWithNext", -1); }
+            if (pasted && !head) Black(f);
+            if (pasted)                                                         // a web page in dark mode brings white text on black
+                try
+                {
+                    r.Obj("Shading").Want("BackgroundPatternColor", Auto);
+                    f.Obj("Shading").Want("BackgroundPatternColor", Auto);
+                }
+                catch (WordError) { }
+            Space(p, AfterTable(ps, roles, i) ? s.Gap : 0, s.Gap);
+            if (role == "toc") { if (x.Align == 3) p.Want("Alignment", 0); return; }
+            if (role != "list") { p.Want("LeftIndent", 0); p.Want("RightIndent", 0); p.Want("FirstLineIndent", 0); }
+            else Apart(x.P.Obj("Style"));
+            bool lines = x.Text.IndexOf('\n') >= 0;                             // justify stretches lines that end in Shift+Enter
+            if (role == "title") { if (x.Align == 0 || x.Align == 3) p.Want("Alignment", 1); }
+            else if (!head && s.Justify && x.Align == (lines ? 3 : 0) && x.Text.Trim() != "") p.Want("Alignment", lines ? 0 : 3);
+        }
+
+        /// <summary>Gives text the standard size, and the standard font where the letters allow it. A range of several fonts is halved until each piece has one.</summary>
+        void Font(int a, int b, double size)
+        {
+            W r = doc.Obj("Range", a, b), f = r.Obj("Font");
+            string name = f.Str("Name");
+            if (name == "" && b - a > 1) { int m = (a + b) / 2; Font(a, m, size); Font(m, b, size); return; }
+            if (Fonts.OldHindi(name)) return;
+            if (name != s.Font && Fonts.Replaceable(name, r.Str("Text"))) f.Set("Name", s.Font);
+            if (Fonts.Hindi != "") f.Try("NameBi", Fonts.Hindi);
+            f.Want("Size", size); f.Try("SizeBi", size);
+        }
+
+        void Table(W t, bool pasted)
+        {
+            W r = t.Obj("Range"), p = r.Obj("ParagraphFormat");
+            Space(p, 0, 0);
+            if (p.Int("Alignment") == 3) p.Set("Alignment", 0);
+            Font(r.Int("Start"), r.Int("End"), Math.Round(s.Size * (Columns(t) > 6 ? 0.8 : 1) * 2) / 2);
+            if (pasted)
+                try
+                {
+                    W f = r.Obj("Font"), cells = t.Obj("Shading");
+                    Black(f);
+                    p.Obj("Shading").Want("BackgroundPatternColor", Auto);
+                    f.Obj("Shading").Want("BackgroundPatternColor", Auto);
+                    if (Dark(cells.Int("BackgroundPatternColor"))) cells.Set("BackgroundPatternColor", Auto);      // a light header row stays
+                }
+                catch (WordError) { }
+            if (t.Int("PreferredWidthType") != 2 || t.Int("PreferredWidth") != 100) t.Do("AutoFitBehavior", 2);        // as wide as the text
+        }
+
+        static bool Dark(int c) { return c >= 0 && c != Undefined && (c & 255) * 3 + (c >> 8 & 255) * 6 + (c >> 16 & 255) < 1280; }
+
+        /// <summary>For a table the user has just drawn, or pasted something into.</summary>
+        public void TableAt(W selection, bool pasted)
+        {
+            W t = selection.Obj("Tables").Obj("Item", 1), p = t.Obj("Range").Obj("ParagraphFormat");
+            if (pasted || p.Num("SpaceAfter") == s.Gap || p.Int("Alignment") == 3) Table(t, pasted);
+        }
+
+        void Pictures(W range)
+        {
+            W all = range.Obj("InlineShapes");
+            for (int i = 1, n = all.Int("Count"); i <= n; i++)
+            {
+                try
+                {
+                    W pic = all.Obj("Item", i), page = pic.Obj("Range").Obj("Sections").Obj("Item", 1).Obj("PageSetup");
+                    double room = page.Num("PageWidth") - (s.Left + s.Right) * Standard.Cm, wide = pic.Num("Width"), high = pic.Num("Height");
+                    if (wide <= room + 0.5) continue;
+                    pic.Set("Height", high * room / wide);
+                    pic.Set("Width", room);
+                }
+                catch (WordError) { }                                           // a line or object that has no size of its own
+            }
+        }
+
+        // ---------- the copy kept before a whole document is changed ----------
+        /// <summary>Writes the document as it is now to a file Word can open. Returns its path.</summary>
+        public string Backup()
+        {
+            string dir = Path.Combine(Standard.Home, "backup");
+            Directory.CreateDirectory(dir);
+            FileInfo[] old = new DirectoryInfo(dir).GetFiles("*.xml");
+            Array.Sort(old, delegate(FileInfo a, FileInfo b) { return b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc); });
+            for (int i = 19; i < old.Length; i++) old[i].Delete();
+            string name = Path.GetFileNameWithoutExtension(doc.Str("Name"));
+            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, ' ');
+            string path = Path.Combine(dir, name + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss") + ".xml");
+            File.WriteAllText(path, doc.Obj("Content").Str("WordOpenXML"), new UTF8Encoding(false));
+            return path;
+        }
+    }
+}

@@ -1,0 +1,125 @@
+// Quick checks of everything that needs no Word. How to run them: README.md
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+
+namespace PageSetter
+{
+    static class Tests
+    {
+        static int good, bad;
+
+        static void Is(string what, object got, object want)
+        {
+            if (Equals(got, want)) { good++; return; }
+            bad++; Console.WriteLine("FAIL " + what + "\n   got  " + got + "\n   want " + want);
+        }
+
+        /// <summary>Blocks in one line: kind(text), with *bold*, /italic/, ^raised^ and _lowered_.</summary>
+        static string Show(List<Block> all)
+        {
+            StringBuilder b = new StringBuilder();
+            foreach (Block x in all)
+            {
+                b.Append(b.Length > 0 ? " " : "").Append(x.Kind).Append(x.Kind == "li" ? x.Level + (x.Number > 0 ? "#" + x.Number : "") : "").Append("(");
+                if (x.Rows == null) b.Append(Show(x.Runs));
+                else foreach (List<List<Run>> row in x.Rows) { foreach (List<Run> cell in row) b.Append(Show(cell)).Append("|"); b.Append(";"); }
+                b.Append(")");
+            }
+            return b.ToString();
+        }
+
+        static string Show(List<Run> runs)
+        {
+            string s = "";
+            foreach (Run r in runs)
+            {
+                string m = (r.Bold ? "*" : "") + (r.Italic ? "/" : "") + (r.Code ? "`" : "") + (r.Up > 0 ? "^" : r.Up < 0 ? "_" : "");
+                s += m + r.Text + (r.Link != null ? "<" + r.Link + ">" : "") + m;
+            }
+            return s.Replace("\n", "\\n");
+        }
+
+        static string Md(string s) { return Show(Answer.Markdown(s)); }
+
+        static string Roles(params string[] lines)
+        {
+            List<Para> ps = new List<Para>();
+            foreach (string l in lines) { Para p = new Para(); p.Text = l; ps.Add(p); }
+            return string.Join(" ", Plan.Roles(ps, true, true, true));
+        }
+
+        static int Main()
+        {
+            const string text = "Yeh ek lamba paragraph hai jo kisi heading ke neeche aata hai, isliye uske upar wali line heading hai.";
+
+            // headings in plain text
+            Is("title, h1", Roles("Mera Lekh", text, "1. Parichay", text, "1.1 Itihas", text), "title body h1 body h2 body");
+            Is("empty lines go", Roles("Mera Lekh", "", "", text, "", "CHAPTER 2", text, ""), "title drop drop body drop h1 body drop");
+            Is("a letter has no headings", Roles("To,", "The Manager", "Subject: Leave", "Dear Sir,", text, "Yours faithfully"), "body body body body body body");
+            Is("a numbered list is no heading", Roles(text, "1. doodh", "2. chini", "3. chai"), "body body body body");
+
+            // the question in Word
+            Is("/gpt", Chat.Question("/gpt Diwali par likho"), "Diwali par likho");
+            Is("/Gpt:", Chat.Question(" /Gpt: Diwali\vaur Holi"), "Diwali\naur Holi");
+            Is("/search", Chat.Question("/search Delhi ka mausam"), "Delhi ka mausam");
+            Is("no question", Chat.Question("/gpt") ?? Chat.Question("likho /gpt x") ?? Chat.Question("/gptx y") ?? Chat.Question("and/or"), null);
+            Is("link", Chat.Link("A & B?").StartsWith("https://chatgpt.com/?q=A%20%26%20B%3F%0A"), true);
+            Is("Hindi stays short", Chat.Link("दिवाली पर निबंध").Contains("दिवाली%20पर"), true);
+            Is("too long for a link", Chat.Link(new string('a', 2500)), null);
+
+            // which copy is the answer
+            const string page = "Version:0.9\r\nSourceURL:https://chatgpt.com/c/1\r\n<html>", other = "Version:0.9\r\nSourceURL:https://example.com/\r\n<html>";
+            Is("answer", Chat.IsAnswer("Nayi Dilli.", page, "chrome", "rajdhani?"), true);
+            Is("answer without a page", Chat.IsAnswer("Nayi Dilli.", null, "msedge", "rajdhani?"), true);
+            Is("another page", Chat.IsAnswer("Nayi Dilli.", other, "chrome", "rajdhani?"), false);
+            Is("copied in Word", Chat.IsAnswer("Nayi Dilli.", null, "winword", "rajdhani?"), false);
+            Is("the question itself", Chat.IsAnswer("rajdhani?", page, "chrome", "rajdhani?"), false);
+            Is("a link", Chat.IsAnswer("https://chatgpt.com/share/1", null, "firefox", "rajdhani?"), false);
+
+            // Markdown
+            Is("text", Md("# A\n\nyeh **mota** aur *tircha* `x_1` hai\ndoosri line\n\n## B\n---\n> kaha"), "h1(A) p(yeh *mota* aur /tircha/ `x_1` hai\\ndoosri line) h2(B) p(kaha)");
+            Is("headings start at 1", Md("### A\n#### B"), "h1(A) h2(B)");
+            Is("lists", Md("1. ek\n   - andar\n     - aur andar\n2. do\n\nbeech me\n\n3. teen\n- [ ] kaam"), "li0#1(ek) li1(andar) li2(aur andar) li0#2(do) p(beech me) li0#3(teen) li0(☐ kaam)");
+            Is("table", Md("| A | B |\n|---|:-:|\n| 1 \\| 2 | **x** |"), "table(A|B|;1 | 2|*x*|;)");
+            Is("links", Md("[Wiki][1] ([do](https://b.in/x_y)) https://c.in/z.\n\n[1]: https://a.in/?q=1 \"Wiki\""), "p(Wiki<https://a.in/?q=1> (do<https://b.in/x_y>) https://c.in/z<https://c.in/z>.)");
+            Is("plain text stays", Md("2 * 3 * 4 = 24, snake_case_name, \\*tara\\*, 5 < 6 &amp; 7【3†source】"), "p(2 * 3 * 4 = 24, snake_case_name, *tara*, 5 < 6 & 7)");
+            Is("code", Md("```py\n# x\n  y = 1\n```"), "code(`# x\\n  y = 1`)");
+
+            // formulas
+            Is("powers", Md("\\(A = \\pi r^2\\), $E = mc^{2}$, \\(\\text{H}_2\\text{O}\\), 5$ se 10$"), "p(A = πr^2^, E = mc^2^, H_2_O, 5$ se 10$)");
+            Is("fractions", Md("\\[\nx = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n\\]\n\\(\\frac{1}{2}, \\frac43\\pi r^3, \\frac{dy}{dx}\\)"), "p(x = (-b ± √(b^2^ - 4ac))/(2a)) p(1/2, (4/3)πr^3^, dy/dx)");
+            Is("lines", Md("$$\\begin{aligned} x &= 1 \\\\ y &\\le 30^\\circ \\end{aligned}$$").Replace(" )", ")"), "p(x = 1\\ny ≤ 30°)");
+            Is("not closed", Md("pehle \\[ x + 1\n\nbaad"), "p(pehle [ x + 1) p(baad)");
+
+            // copied web page
+            Is("page", Show(Answer.Html("<!--StartFragment--><h2>A</h2><p>x <b>y</b><br>z&nbsp;1</p><ol start=3><li><p>ek</p><ul><li>do</li></ul></li></ol><table><tr><th>N</th></tr><tr><td>5 m<sup>2</sup></td></tr></table><!--EndFragment-->")),
+                "h1(A) p(x *y*\\nz 1) li0#3(ek) li1(do) table(N|;5 m^2^|;)");
+            Is("page formula", Show(Answer.Html("<p>A: <span class=\"katex\"><math><mi>x</mi><annotation encoding=\"application/x-tex\">x^2</annotation></math><span class=\"katex-html\"><span>x</span><span>2</span></span></span> hai</p>")), "p(A: x^2^ hai)");
+
+            // the settings file of the ChatGPT app: only our own part changes
+            string config = Chat.Config("model = \"x\"\r\n[mcp_servers.page-setter]\ncommand = \"old\"\n[mcp_servers.page-setter.env]\nA = \"1\"\n[other]\nb = 2\n", @"C:\Users\राम\P.exe");
+            Is("config", config.StartsWith("model = \"x\"\n[other]\nb = 2\n\n[mcp_servers.page-setter]\ncommand = \"C:\\\\Users\\\\राम\\\\P.exe\"\nargs = [\"mcp\"]\n") && !config.Contains("old") && !config.Contains("A = "), true);
+            Is("config twice", Chat.Config(config, @"C:\Users\राम\P.exe"), config);
+
+            // JSON
+            Dictionary<string, object> o = (Dictionary<string, object>)Json.Read("{\"a\": [1, -2.5, true, null, {\"b\": \"x\\n\\u0939\\\"\"}], \"id\": \"7\"}");
+            List<object> l = (List<object>)o["a"];
+            Is("json", l[0] + "|" + ((double)l[1] == -2.5) + "|" + l[2] + "|" + (l[3] == null) + "|" + Json.Get((Dictionary<string, object>)l[4], "b"), "1|True|True|True|x\nह\"");
+            Is("json text", Json.Read(Json.Write("a\"\\\n\u0001😀 ह")), "a\"\\\n\u0001😀 ह");
+            foreach (string wrong in new string[] { "", "{", "{\"a\"}", "[1,", "\"x", "{} x", "\"\\u12\"" }) { string got = "read"; try { Json.Read(wrong); } catch (FormatException) { got = "refused"; } Is("json " + wrong, got, "refused"); }
+
+            // cut-off and mixed-up text must neither fail nor get lost
+            string all = File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(Tests).Assembly.Location), "answer.md"));
+            for (int i = 0; i < all.Length; i += 7) { Answer.Markdown(all.Substring(i)); Answer.Markdown(all.Substring(0, i)); Answer.Html(all.Substring(i)); }
+            string file = Path.GetTempFileName();
+            Answer.Docx(Answer.Markdown(all), file, new Standard(), true);
+            Is("docx", Encoding.ASCII.GetString(File.ReadAllBytes(file), 0, 2), "PK");
+            File.Delete(file);
+
+            Console.WriteLine(good + " ok, " + bad + " FAIL");
+            return bad;
+        }
+    }
+}
