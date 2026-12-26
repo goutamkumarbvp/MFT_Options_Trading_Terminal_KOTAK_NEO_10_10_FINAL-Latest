@@ -504,7 +504,7 @@ namespace PageSetter
                 body.Append("<w:tr><w:trPr><w:cantSplit/>" + (y == 0 ? "<w:tblHeader/>" : "") + "</w:trPr>");
                 for (int x = 0; x < n; x++)
                 {
-                    body.Append("<w:tc><w:tcPr><w:tcW w:w=\"" + 5000 / n + "\" w:type=\"pct\"/></w:tcPr><w:p><w:pPr><w:spacing w:after=\"0\"/><w:jc w:val=\"left\"/></w:pPr>");
+                    body.Append("<w:tc><w:tcPr><w:tcW w:w=\"" + 5000 / n + "\" w:type=\"pct\"/></w:tcPr><w:p><w:pPr>" + (y == 0 && t.Rows.Count > 1 ? "<w:keepNext/>" : "") + "<w:spacing w:after=\"0\"/><w:jc w:val=\"left\"/></w:pPr>");
                     if (x < t.Rows[y].Count) Runs(t.Rows[y][x], body, links, y == 0);
                     body.Append("</w:p></w:tc>");
                 }

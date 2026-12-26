@@ -364,6 +364,7 @@ namespace PageSetter
             W r = t.Obj("Range"), p = r.Obj("ParagraphFormat");
             Space(p, 0, 0);
             if (p.Int("Alignment") == 3) p.Set("Alignment", 0);
+            Lead(t);
             Font(r.Int("Start"), r.Int("End"), Math.Round(s.Size * (Columns(t) > 6 ? 0.8 : 1) * 2) / 2);
             if (pasted)
                 try
@@ -375,6 +376,17 @@ namespace PageSetter
                 }
                 catch (WordError) { }
             if (t.Int("PreferredWidthType") != 2 || t.Int("PreferredWidth") != 100) t.Do("AutoFitBehavior", 2);        // as wide as the text
+        }
+
+        /// <summary>The heading row is never left alone at the end of a page. A long first row is text: it may begin there.</summary>
+        static void Lead(W t)
+        {
+            try
+            {
+                W rows = t.Obj("Rows"), first = rows.Obj("Item", 1).Obj("Range");
+                if (rows.Int("Count") > 1 && first.Int("End") - first.Int("Start") < 500) first.Obj("ParagraphFormat").Want("KeepWithNext", -1);
+            }
+            catch (WordError) { }                                               // cells of several rows are joined into one: Word gives no single row
         }
 
         static bool Dark(int c) { return c >= 0 && c != Undefined && (c & 255) * 3 + (c >> 8 & 255) * 6 + (c >> 16 & 255) < 1280; }
