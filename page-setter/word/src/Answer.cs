@@ -33,7 +33,7 @@ namespace PageSetter
         static readonly Regex item = new Regex(@"^([ \t]*)(?:([-*+•])|(\d{1,4})[.)])[ \t]+(.*)$"), head = new Regex(@"^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*$");
         static readonly Regex rule = new Regex(@"^ {0,3}([-*_])[ \t]*(\1[ \t]*){2,}$"), under = new Regex(@"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$"), fence = new Regex(@"^\s*(```|~~~)");
         static readonly Regex target = new Regex(@"^ {0,3}\[([^\]]+)\]:\s+<?(\S+?)>?(\s+[""'(].*)?$");
-        static readonly Regex marks = new Regex(@"^ {0,3}#{1,6} |\*\*\S|^\s*([-*+]|\d+[.)]) |^\s*\|.*\|\s*$|^\s*```|\]\(https?:|`[^`\n]+`|\\[(\[]", RegexOptions.Multiline);
+        static readonly Regex marks = new Regex(@"^ {0,3}#{1,6} |\*\*\S|^[ \t]*([-*+]|\d+[.)]) |^[ \t]*\|.*\|[ \t]*\r?$|^[ \t]*```|\]\(https?:|`[^`\n]+`|\\[(\[]", RegexOptions.Multiline);
         static readonly Regex math = new Regex(@"^\s*(\\\[|\$\$)");
 
         public static bool IsMarkdown(string text) { return marks.IsMatch(text); }
@@ -373,7 +373,7 @@ namespace PageSetter
                         if (close) { if (lists.Count > 0) lists.Pop(); }
                         else
                         {
-                            Match start = Regex.Match(m.Groups[3].Value, @"\bstart\s*=\s*[""']?(\d+)");
+                            Match start = Regex.Match(m.Groups[3].Value, @"\bstart\s*=\s*[""']?(\d{1,6})\b");
                             lists.Push(tag == "ul" ? 0 : start.Success ? int.Parse(start.Groups[1].Value) : 1);
                         }
                         now = null; break;
@@ -560,7 +560,7 @@ namespace PageSetter
             string[] ids = { "Title", "Heading1", "Heading2", "Heading3" }, names = { "Title", "heading 1", "heading 2", "heading 3" }, roles = { "title", "h1", "h2", "h3" };
             for (int i = 0; i < 4; i++)
                 b.Append("<w:style w:type=\"paragraph\" w:styleId=\"" + ids[i] + "\"><w:name w:val=\"" + names[i] + "\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:uiPriority w:val=\"" + (i == 0 ? 10 : 9) + "\"/><w:qFormat/><w:pPr><w:keepNext/>" + space + "<w:jc w:val=\"" + (i == 0 ? "center" : "left") + "\"/>" +
-                    (i > 0 ? "<w:outlineLvl w:val=\"" + (i - 1) + "\"/>" : "") + "</w:pPr><w:rPr>" + fonts + "<w:b/><w:bCs/><w:color w:val=\"auto\"/>" + Points(Setter.Points(s, roles[i])) + "</w:rPr></w:style>");
+                    (i > 0 ? "<w:outlineLvl w:val=\"" + (i - 1) + "\"/>" : "") + "</w:pPr><w:rPr>" + fonts + "<w:b/><w:bCs/><w:color w:val=\"auto\"/>" + Points(s.Points(roles[i])) + "</w:rPr></w:style>");
             return b.Append("</w:styles>").ToString();
         }
 

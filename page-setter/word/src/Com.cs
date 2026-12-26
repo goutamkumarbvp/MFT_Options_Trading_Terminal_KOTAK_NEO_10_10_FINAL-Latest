@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -30,7 +29,6 @@ namespace PageSetter
         const int Lcid = 1033, Get = 3, Put = 4;
         static readonly Dictionary<string, int> ids = new Dictionary<string, int>();    // "Range.Text" -> Word's number for it
         static readonly List<object> open = new List<object>();
-        static readonly string trace = Environment.GetEnvironmentVariable("PAGESETTER_TRACE");  // tests: every name used, one per line
         public static int Patience;                                                     // milliseconds to keep trying while Word is busy
 
         readonly object raw;
@@ -54,6 +52,10 @@ namespace PageSetter
         public double Num(string name, params object[] a) { return Num(Call(name, Get, a)); }
         static double Num(object r) { return r is bool ? ((bool)r ? -1 : 0) : r is int ? (int)r : r is double ? (double)r : 0; }
         public bool Yes(string name, params object[] a) { return Num(name, a) != 0; }
+
+        /// <summary>The members of a collection.</summary>
+        public IEnumerable<W> Each() { for (int i = 1, n = Int("Count"); i <= n; i++) yield return Obj("Item", i); }
+
         public void Do(string name, params object[] a) { Call(name, Get, a); }
         public void Set(string name, object v) { Call(name, Put, v); }
 
@@ -75,19 +77,19 @@ namespace PageSetter
         {
             switch (member)
             {
-                case "Content": case "Range": case "Duplicate": return "Range";
-                case "Document": case "ActiveDocument": return "Document";
+                case "Content": case "Range": return "Range";
+                case "Document": return "Document";
                 case "ActiveWindow": return "Window";
                 case "Format": case "ParagraphFormat": return "ParagraphFormat";
                 case "Footers": return "HeadersFooters";
-                case "Next": case "Previous": case "First": case "Last": return parent == "Paragraph" || parent == "Paragraphs" ? "Paragraph" : null;
-                case "Item": case "Add": case "Open":
+                case "Next": case "First": case "Last": return parent == "Paragraph" || parent == "Paragraphs" ? "Paragraph" : null;
+                case "Item":
                     if (parent == "HeadersFooters") return "HeaderFooter";
                     if (parent == "TablesOfContents") return "TableOfContents";
                     return parent != null && parent.EndsWith("s") && parent != "Words" ? parent.Substring(0, parent.Length - 1) : null;
                 case "Application": case "Selection": case "Documents": case "Paragraphs": case "Sections": case "Styles": case "Tables": case "Bookmarks":
-                case "InlineShapes": case "ShapeRange": case "Fields": case "TablesOfContents": case "Font": case "ListFormat": case "ListParagraphs": case "PageSetup": case "Columns":
-                case "Borders": case "Shading": case "Style": case "UndoRecord": return member;
+                case "InlineShapes": case "ShapeRange": case "Fields": case "TablesOfContents": case "Font": case "ListFormat": case "PageSetup": case "Columns":
+                case "Borders": case "Shading": case "Style": case "UndoRecord": case "Revisions": case "Find": return member;
             }
             return null;
         }
@@ -134,7 +136,6 @@ namespace PageSetter
 
         object Call(string name, int flags, params object[] a)
         {
-            if (trace != null) File.AppendAllText(trace, type + "." + name + " " + (flags == Put ? "set" : "get") + " " + a.Length + "\n");
             int id = Id(name), size = 8 + 2 * IntPtr.Size, made = 0;
             IntPtr args = Marshal.AllocCoTaskMem(size * (a.Length + 1)), result = Marshal.AllocCoTaskMem(size), info = Marshal.AllocCoTaskMem(8 * IntPtr.Size), named = Marshal.AllocCoTaskMem(4);
             Clear(args, size * (a.Length + 1)); Clear(result, size); Clear(info, 8 * IntPtr.Size);
@@ -202,7 +203,7 @@ namespace PageSetter
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
+        [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how);
         [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
         [DllImport("user32.dll")] static extern bool AttachThreadInput(int a, int b, bool on);
         [DllImport("kernel32.dll")] static extern int GetCurrentThreadId();

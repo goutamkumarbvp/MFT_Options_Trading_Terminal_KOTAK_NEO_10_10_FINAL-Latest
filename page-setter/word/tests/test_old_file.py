@@ -16,8 +16,12 @@ def story():
     u.click(d.main.end - 1); yield from u.enter(); yield from u.type('Track changes chalu hai'); yield 2.2
     check('Track Changes me kuch nahi badla', d.page['LeftMargin'] == 100.0)
     d.track = False
-    d.protection = 3; yield from u.enter(); yield from u.type('x'); yield 1.5; check('protected me kuch nahi badla', d.page['LeftMargin'] == 100.0); d.protection = -1
-    yield from u.enter(); yield from u.type('Ab ek nayi line likhi'); yield 1.3
+    d.protection = 3; yield from u.enter(); yield from u.type('x'); yield 1.5; check('protected me kuch nahi badla', d.page['LeftMargin'] == 100.0)
+    # the protection goes, and the person presses Enter, in the middle of a look
+    def unlock(ob, name, kind, args):
+        if name == 'ProtectionType': app.hooks.append(enter); app.hooks.remove(unlock)
+    def enter(ob, name, kind, args): app.hooks.remove(enter); d.protection = -1; u.put('\r')
+    app.hooks.append(unlock); yield from until(lambda: d.protection == -1); yield from u.type('Ab ek nayi line likhi'); yield 1.3
     typing = d.main.end                                                        # the change of the whole document starts now, and the person goes on typing
     yield from u.type(' aur ruke bina likhte rahe', 8); yield 6
     check('nayi line likhte hi poori file set', page(d), d.page); uniform(d, 'poori file')

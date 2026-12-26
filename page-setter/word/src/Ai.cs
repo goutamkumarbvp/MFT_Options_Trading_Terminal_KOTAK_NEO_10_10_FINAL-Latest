@@ -1,9 +1,13 @@
-// The AIs a question from Word can go to. Each opens in the user's own browser, with the user's own account;
-// the user's own AI may also be a program on this computer.
+// The AIs a question from Word can go to, and how their answer is known. Page Setter itself never goes online: the
+// question opens in the user's own browser, with the user's own account, and the answer comes back through the Copy
+// button. The user's own AI may also be a program on this computer.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace PageSetter
 {
@@ -16,7 +20,7 @@ namespace PageSetter
         static readonly Regex sites = new Regex(@"(^|\.)(chatgpt\.com|openai\.com|claude\.ai|gemini\.google\.com)$", RegexOptions.IgnoreCase);
 
         public string Name, Home;                                               // Home: its page or program, "" while the user has not given one
-        public bool IsGpt;                                                      // its link is known to fill the question in, and its Windows app can be joined
+        public bool Fills;                                                      // its link is known to fill the question in
         string link;                                                            // its page with the question in it, or null
 
         static Ai Make(string name, Standard s)
@@ -37,7 +41,7 @@ namespace PageSetter
                     if (a.Home.IndexOf('\\') < 0 && place.IsMatch(a.Home)) { a.link = a.Home; a.Home = place.Replace(a.link, ""); }
                     break;
                 default:
-                    a.Name = Gpt; a.Home = "https://chatgpt.com/"; a.link = a.Home + "?q={sawal}"; a.IsGpt = true;
+                    a.Name = Gpt; a.Home = "https://chatgpt.com/"; a.link = a.Home + "?q={sawal}"; a.Fills = true;
                     break;
             }
             return a;
@@ -84,7 +88,21 @@ namespace PageSetter
         }
 
         /// <summary>Its page with the question filled in, or null when it has none or the question is too long for a link.</summary>
-        public string Page(string question) { return link == null ? null : Chat.Fit(place.Replace(link, delegate(Match m) { return Chat.Escape(question); })); }
+        public string Page(string question)
+        {
+            string url = link == null ? null : place.Replace(link, delegate(Match m) { return Escape(question); });
+            return url == null || url.Length >= 2000 ? null : url;              // Windows passes on about 2080 letters
+        }
+
+        /// <summary>Letters of all languages stay as they are, which keeps a Hindi question nine times shorter.</summary>
+        public static string Escape(string s)
+        {
+            StringBuilder b = new StringBuilder();
+            foreach (char c in s)
+                if (c > 127 && !char.IsWhiteSpace(c) && !char.IsControl(c) || c < 128 && char.IsLetterOrDigit(c) || "-_.~".IndexOf(c) >= 0) b.Append(c);
+                else foreach (byte x in Encoding.UTF8.GetBytes(c.ToString())) b.Append('%').Append(x.ToString("X2"));
+            return b.ToString();
+        }
 
         bool Web { get { return Regex.IsMatch(Home, "^https?:", RegexOptions.IgnoreCase); } }
 
@@ -110,13 +128,22 @@ namespace PageSetter
     sealed class Question
     {
         public string Ticket, Text, Document, Answer, Html;                     // Answer, Html: what was copied in the AI, not yet in Word
+        public List<string> Read;                                               // the paragraphs to look through for mistakes, when that is the question
         public Ai To;
-        public bool Browser;                                                    // the answer comes through Copy
         public DateTime Since = DateTime.UtcNow;
 
         static readonly Regex ask = new Regex(@"^\s*/\s?([\p{L}\p{M}\p{N}]+)(?![\p{L}\p{M}\p{N}_])[\s:,-]*(\S[\s\S]*)$");
 
+        const string proof = "Correct the spelling and grammar in the numbered paragraphs below.";
+
         public Question(string text, Ai to) { Text = text; To = to; }
+
+        public Question(List<string> read, Ai to)
+        {
+            StringBuilder b = new StringBuilder(proof + " Change only what is wrong: keep the language, the script, the meaning and the style. Reply only with the paragraphs that you changed, each in one line that starts with its number, like this:\n[2] the whole corrected paragraph\nNo explanations and no bold text. If nothing is wrong, reply only: OK\n");
+            for (int i = 0; i < read.Count; i++) b.Append("\n[").Append(i + 1).Append("] ").Append(Regex.Replace(read[i], @"\s+", " ").Trim());
+            Read = read; Text = b.ToString(); To = to;
+        }
 
         /// <summary>The question in a line like "/gemini Diwali par nibandh likho", or null.</summary>
         public static Question In(string line, Standard s)
@@ -125,5 +152,43 @@ namespace PageSetter
             Ai to = m.Success ? Ai.Called(m.Groups[1].Value, s) : null;
             return to == null ? null : new Question(m.Groups[2].Value.Trim(), to);
         }
+
+        /// <summary>The question as the AI gets it. Without the last words some put a long answer in a file or a side page, where its Copy button is another one.</summary>
+        public string Full { get { return Read != null ? Text : Text + "\n\n(Reply in the language of the question. Write only the answer itself, right here in the chat, not in a file, canvas or artifact.)"; } }
+
+        static readonly Regex sources = new Regex("chatgpt|claude|gemini|chrom|firefox|iexplore|brave|opera|vivaldi|ucbrowser|duckduckgo|waterfox|palemoon|maxthon|^(msedge|arc|browser|zen|atlas|comet|whale)$", RegexOptions.IgnoreCase);
+        static string usual;
+
+        /// <summary>The program name of the default browser, in case it is one we do not know.</summary>
+        static string Browser()
+        {
+            if (usual != null) return usual;
+            usual = "";
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice"))
+                using (RegistryKey c = Registry.ClassesRoot.OpenSubKey((k == null ? "https" : k.GetValue("ProgId") as string) + @"\shell\open\command"))
+                {
+                    Match m = Regex.Match(c.GetValue("") as string, @"([^\\""]+)\.exe", RegexOptions.IgnoreCase);
+                    if (m.Success) usual = m.Groups[1].Value.ToLowerInvariant();
+                }
+            }
+            catch (Exception) { }                                               // only a help: the list above has the usual ones
+            return usual;
+        }
+
+        /// <summary>Whether text copied in this program, while the question is open, is the answer to it.</summary>
+        public bool IsAnswer(string text, string html, string owner)
+        {
+            bool own = To.Runs(owner);
+            if (text == null || !own && !sources.IsMatch(owner) && (owner == "" || owner != Browser())) return false;
+            Match from = Regex.Match(html ?? "", @"^SourceURL:\s*https?://([^/\s:]+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            if (!own && from.Success && !To.Owns(from.Groups[1].Value)) return false;       // copied from another page
+            if (Read != null) return !text.Contains(proof) && Checker.IsOpinion(text);
+            string t = Flat(text), q = Flat(Full);
+            return t != "" && !q.Contains(t) && !Regex.IsMatch(t, @"^https?://\S+$");
+        }
+
+        static string Flat(string s) { return Regex.Replace(s, @"\s+", " ").Trim(); }
     }
 }
