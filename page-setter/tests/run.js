@@ -21,7 +21,7 @@ const out=process.argv[2]||fs.mkdtempSync(path.join(os.tmpdir(),'page-setter-'))
   await t('long text: split, lossless, stable',async()=>{const p=await open();const text=Array.from({length:40},(_,i)=>words(60+i*17%190)).join('\n\n')+'\n\n'+words(1500);await paste(p,'',text);
     assert.deepEqual(await fits(p),[]);const joined=async()=>(await shape(p)).map(x=>x[1]).join('\n\n');same(await joined(),text);const n=await p.evaluate(()=>PageSetter.pages);console.log('     pages',n);assert(n>10);
     assert(await p.evaluate(()=>{const a=doc.cloneNode(true);PageSetter.reflow();PageSetter.reflow();return a.isEqualNode(doc)}),'layout moved on reflow');
-    for(const [id,v] of [['paper','Legal'],['margin','narrow'],['font','Arial'],['space','2'],['size','14']]){await p.selectOption('#'+id,v);assert.deepEqual(await fits(p),[],id);same(await joined(),text)}
+    await p.click('#setup');for(const [id,v] of [['paper','Legal'],['margin','narrow'],['font','Arial'],['space','2'],['size','14']]){await p.selectOption('#'+id,v);assert.deepEqual(await fits(p),[],id);same(await joined(),text)}
     console.log('     reflow ms',await p.evaluate(()=>{const t=performance.now();PageSetter.reflow();return Math.round(performance.now()-t)}))});
 
   await t('editing across a page break',async()=>{const p=await open();const text=words(1200);await paste(p,'',text);const get=async()=>(await shape(p)).map(x=>x[1]).join('|');
@@ -59,6 +59,21 @@ const out=process.argv[2]||fs.mkdtempSync(path.join(os.tmpdir(),'page-setter-'))
     await p.keyboard.press('Control+a');await p.keyboard.press('Delete');assert.equal((await shape(p)).map(x=>x[1]).join(''),'');await p.keyboard.type('new');assert.equal((await shape(p)).map(x=>x[1]).join(''),'new')});
 
   await t('phone width and dark',async()=>{const p=await open({width:390,height:800});await p.click('#sample');assert.deepEqual(await fits(p),[]);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await p.emulateMedia({colorScheme:'dark'});await p.screenshot({path:out+'/phone.png'});await p.click('#setup');await p.waitForTimeout(100);await p.screenshot({path:out+'/phone-setup.png'});await p.click('#close')});
+  const set=p=>p.evaluate(()=>PageSetter.settings);
+  await t('auto layout: letter, wide sheet, report',async()=>{const p=await open();await paste(p,'','To,\nThe Manager\n\nSubject: Leave\n\nDear Sir,\n\nPlease grant me leave for two days.\n\nYours faithfully,\nA');assert.equal((await set(p)).font,'Calibri');assert.equal((await set(p)).land,'');
+    await p.click('#new');const cell=(r,c)=>r?(c?r*c*100:'Item '+r):'Col '+c;await paste(p,'<table>'+Array.from({length:60},(_,r)=>'<tr>'+Array.from({length:10},(_,c)=>`<td>${cell(r,c)}</td>`).join('')+'</tr>').join('')+'</table>','x');
+    assert.equal((await set(p)).land,'1');assert.equal(await p.evaluate(()=>doc.querySelector('table').rows[0].cells[0].tagName),'TH');assert.deepEqual(await fits(p),[]);await p.screenshot({path:out+'/wide.png'});
+    const [d]=await Promise.all([p.waitForEvent('download'),p.click('#word')]);await d.saveAs(out+'/wide.docx');await p.pdf({path:out+'/wide.pdf',preferCSSPageSize:true});
+    await p.click('#new');await p.click('#sample');assert.equal((await set(p)).font,'Times New Roman');assert.equal((await set(p)).land,'')});
+  await t('open .docx: own files come back the same',async()=>{for(const f of ['sample','table','word','wide']){const p=await open();await p.setInputFiles('#docfile',out+'/'+f+'.docx');await p.waitForFunction(()=>!PageSetter.clean().startsWith('<p><br></p>'));const s=await shape(p);assert.deepEqual(await fits(p),[]);
+      if(f==='sample'){const q=await open();await q.click('#sample');assert.deepEqual(s,await shape(q))}
+      if(f==='table'){assert.deepEqual(await p.evaluate(()=>[...doc.querySelectorAll('.li')].map(b=>b.dataset.n)),['3.','◦','4.'])}
+      if(f==='word')assert.equal(await p.evaluate(()=>doc.querySelector('table').rows[0].cells[0].rowSpan),2)}});
+  await t('open .docx from python-docx, replaces and undoes',async()=>{const f=path.join(__dirname,'fixture.docx');const p=await open();await p.click('#sample');const before=await shape(p);await p.setInputFiles('#docfile',f);await p.waitForFunction(()=>/Fixture/.test(doc.textContent));const s=await shape(p);console.log('    ',s.map(x=>x[0]).join(' '));
+    assert.deepEqual(s.map(x=>x[0]),['p.title','h1','p','p.li:ul0','p.li:ul0','p.li:ol0','p.li:ol0','table','p.fig','div.pb','h1','p']);assert.equal((await set(p)).head,'Fixture header');assert(await p.evaluate(()=>doc.querySelector('img').naturalWidth>0));
+    await p.click('#c-undo');assert.deepEqual(await shape(p),before)});
+  await t('paste with focus elsewhere, paste button',async()=>{const p=await open();await p.context().grantPermissions(['clipboard-read','clipboard-write']);await p.focus('#open');await p.evaluate(()=>{const d=new DataTransfer;d.setData('text/plain','Hello there');document.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))});assert.equal((await shape(p))[0][1],'Hello there');
+    await p.click('#new');await p.evaluate(()=>navigator.clipboard.writeText('- a\n- b'));await p.click('#paste-btn');await p.waitForFunction(()=>doc.querySelectorAll('.li').length===2)});
   await t('no script errors',async()=>assert.deepEqual(errs,[]));
   await br.close();console.log('files in '+out);process.exit(fails?1:0);
 })();
