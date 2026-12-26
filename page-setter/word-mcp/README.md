@@ -21,7 +21,7 @@ MCP jodne ke baad Claude se kahein:
 ## Kya badalta hai, kya nahi
 
 - Badalta hai: paper (A4), margins, font, size, line spacing, paragraph gap, indent, alignment, table aur image ki chaudai. Khali paragraphs hat jate hain. "1. Introduction" jaisi lines heading ban jati hain. Footer khali ho to page number lagta hai.
-- Text, rang, comments aur footnotes ko nahi chheda jata.
+- Heading ka rang kaala ho jata hai. Baaki text ka rang, shabd, comments aur footnotes ko nahi chheda jata.
 - Khule document me **Ctrl+Z ek baar** dabane se sab wapas. File apne aap save nahi hoti.
 - Band file ka original nahi badalta: nayi file `... - Page Set.docx` banti hai.
 - Auto mode poore document ko set karta hai, sirf paste kiye hisse ko nahi. Sirf kholne ya type karne se kuch nahi badalta.
