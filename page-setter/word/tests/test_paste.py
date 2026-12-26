@@ -31,9 +31,11 @@ def story():
     yield 1
     # everything selected and replaced by a shorter paste
     u.click(0, d.main.end - 1); yield 1.2
-    yield from u.paste([P('Naya chhota text jo purane ki jagah aaya hai, alag font me.', f=dict(Name='Verdana', Size=9.0, Color=0x0000FF)), P('Doosri line bhi alag hai.', f=dict(Name='Georgia', Size=20.0)), P('Yeh line ek anjaan font me hai, aur iske ant me ek bindu hai jo akela kuch nahi batata.', f=dict(Name='Baloo 2', Size=15.0)), P('1,200 / 2,500', f=dict(Name='Baloo 2', Size=15.0))])
+    j = Table_(2, joined=True); cells = [P(f'{r}{c}', cell=(j, r, c), f=dict(Name='Arial', Size=9.0), mark='\a') for r in range(2) for c in (0, 1, -1)]          # Word gives no single row of this one
+    k = Table_(1); cells += [P('Do table ke beech ki line.'), P('Yeh table ka pehla khana hai, par isme heading nahi, poora text likha hua hai. ' * 8, cell=(k, 0, 0), mark='\a'), P(cell=(k, 0, -1), mark='\a'), P('doosri line', cell=(k, 1, 0), mark='\a'), P(cell=(k, 1, -1), mark='\a')]
+    yield from u.paste([P('Naya chhota text jo purane ki jagah aaya hai, alag font me.', f=dict(Name='Verdana', Size=9.0, Color=0x0000FF)), *cells, P('Doosri line bhi alag hai.', f=dict(Name='Georgia', Size=20.0)), P('Yeh line ek anjaan font me hai, aur iske ant me ek bindu hai jo akela kuch nahi batata.', f=dict(Name='Baloo 2', Size=15.0)), P('1,200 / 2,500', f=dict(Name='Baloo 2', Size=15.0))])
     yield from settled(4)
-    show(d); uniform(d, 'poora badal kar paste'); check('rang hata', all(p['color'] == AUTO for p in d.dump()), d.dump())
+    show(d); uniform(d, 'poora badal kar paste'); check('judi hui cells wali table bhi set', j.pw == (2, 100), j.pw); check('rang hata', all(p['color'] == AUTO for p in d.dump()), d.dump())
     # typing goes on, with empty lines
     yield from u.line('Ab aage likh raha hoon.'); yield from u.enter(); yield from u.enter(); yield 1.3
     n = sum(1 for p in d.dump() if not p['text']); check('Enter dabate hi cursor nahi koodta', n >= 3, d.dump())

@@ -46,7 +46,8 @@ def check(what, ok, more=''):
     (good if ok else bad).append(what); print(('ok   ' if ok else 'FAIL ') + what + ('' if ok else '   ' + str(more)), flush=True)
 
 def uniform(doc, what):
-    """Every paragraph has the standard: one gap, one line spacing, one font; no empty lines except the last and the one with the cursor."""
+    """Every paragraph has the standard: one gap, one line spacing, one font; no empty lines except the last and the one with the cursor.
+    The first row of a table stays on the page of the second, unless it is long."""
     ps = doc.dump(); wrong = []
     pos = 0
     for i, p in enumerate(ps):
@@ -54,6 +55,8 @@ def uniform(doc, what):
         fonts = {doc.look(q, c, 'Name') for c in q.chars + [q.mark] if not c[2]}          # of every letter, and of the paragraph mark: what is typed there next takes it over
         if p['cell']:
             if p['text'] and ((p['after'], p['line'], p['size']) != (0.0, 18.0, 12.0 if doc.main.paras[i].cell[0].cols < 7 else 9.5) or not fonts <= {'Times New Roman', 'Consolas'}): wrong.append((p, fonts))
+            t, row, col = q.cell
+            if col >= 0 and not t.joined and p['keep'] != (-1 if row == 0 and any(x.cell and x.cell[:2] == (t, 1) for x in doc.main.paras) and sum(len(x) for x in doc.main.paras if x.cell and x.cell[:2] == (t, 0)) < 500 else 0): wrong.append(('row', row, p))
             continue
         if p['style'].startswith('TOC'): size = 12.0
         size = {'Title': 20.0, 'Heading 1': 16.0, 'Heading 2': 14.0}.get(p['style'], 12.0)

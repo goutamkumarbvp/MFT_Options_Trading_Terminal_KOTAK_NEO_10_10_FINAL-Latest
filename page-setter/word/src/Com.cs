@@ -89,7 +89,7 @@ namespace PageSetter
                     return parent != null && parent.EndsWith("s") && parent != "Words" ? parent.Substring(0, parent.Length - 1) : null;
                 case "Application": case "Selection": case "Documents": case "Paragraphs": case "Sections": case "Styles": case "Tables": case "Bookmarks":
                 case "InlineShapes": case "ShapeRange": case "Fields": case "TablesOfContents": case "Font": case "ListFormat": case "PageSetup": case "Columns":
-                case "Borders": case "Shading": case "Style": case "UndoRecord": case "Revisions": case "Find": return member;
+                case "Borders": case "Shading": case "Style": case "UndoRecord": case "Revisions": case "Find": case "Rows": return member;
             }
             return null;
         }

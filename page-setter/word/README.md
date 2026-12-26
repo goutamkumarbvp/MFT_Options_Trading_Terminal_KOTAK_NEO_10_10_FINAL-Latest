@@ -28,7 +28,7 @@ Bas Word me kaam karein.
 | Paragraph ke beech | 8 pt, har jagah |
 | Lines ke beech | 1.5 |
 | Text | Times New Roman 12, dono taraf barabar |
-| Heading, list, table, photo | Heading apne aap pehchani jati hai, table aur badi photo page ki chaudai me aati hai |
+| Heading, list, table, photo | Heading apne aap pehchani jati hai, table aur badi photo page ki chaudai me aati hai, table ki heading page ke neeche akeli nahi rehti |
 | Neeche | Page number, "Page 1 of 3" (agar footer khali ho) |
 
 - **Naya document** pehle akshar se set rehta hai.

@@ -74,7 +74,7 @@ class P:
 
 
 class Table_:
-    def __init__(s, cols, back=AUTO): s.cols = cols; s.pw = (1, 0); s.back = back
+    def __init__(s, cols, back=AUTO, joined=False): s.cols = cols; s.pw = (1, 0); s.back = back; s.joined = joined       # joined: cells of several rows are one
 
 
 class Story:
@@ -396,10 +396,29 @@ class Table(Com):
         idx = [i for i, p in enumerate(s.st.paras) if p.cell and p.cell[0] is s.t]
         return Range(s.st, s.st.start(idx[0]), s.st.start(idx[-1]) + len(s.st.paras[idx[-1]]))
     def Columns(s): return Coll('Columns', [0] * s.t.cols)
+    def Rows(s): return Rows(s.st, s.t)
     def Shading(s): return Shading((lambda: s.t.back, lambda v: setattr(s.t, 'back', v)))
     def PreferredWidthType(s): return s.t.pw[0]
     def PreferredWidth(s): return float(s.t.pw[1])
     def AutoFitBehavior(s, n): assert n == 2; s.t.pw = (2, 100)
+
+
+class Rows(Com):
+    T = 'Rows'
+    def __init__(s, st, t): s.st = st; s.t = t
+    def Count(s): return 1 + max(p.cell[1] for p in s.st.paras if p.cell and p.cell[0] is s.t)
+    def Item(s, i):
+        if s.t.joined: fail('Cannot access individual rows in this collection because the table has vertically merged cells.')
+        if not 1 <= i <= s.Count(): fail('The requested member of the collection does not exist.')
+        return Row(s.st, s.t, i - 1)
+
+
+class Row(Com):
+    T = 'Row'
+    def __init__(s, st, t, i): s.st = st; s.t = t; s.i = i
+    def Range(s):
+        idx = [i for i, p in enumerate(s.st.paras) if p.cell and p.cell[0] is s.t and p.cell[1] == s.i]
+        return Range(s.st, s.st.start(idx[0]), s.st.start(idx[-1]) + len(s.st.paras[idx[-1]]))
 
 
 class PageSetup(Com):
@@ -577,6 +596,7 @@ def read_docx(path, doc):
         st = g('pStyle'); q = P(style=ids[st.get(W + 'val')] if st is not None else -1, mark='\a' if cell else '\r', cell=cell)
         n = g('numPr')
         if n is not None: l, i = n.find(W + 'ilvl').get(W + 'val'), n.find(W + 'numId').get(W + 'val'); q.lst = (same[i], int(l), kinds[i, l]); q.d['LeftIndent'] = 36.0 * (int(l) + 1); q.d['FirstLineIndent'] = -18.0
+        if g('keepNext') is not None: q.d['KeepWithNext'] = -1
         j = g('jc')
         if j is not None: q.d['Alignment'] = {'left': 0, 'center': 1, 'both': 3}[j.get(W + 'val')]
         sp = g('spacing')
