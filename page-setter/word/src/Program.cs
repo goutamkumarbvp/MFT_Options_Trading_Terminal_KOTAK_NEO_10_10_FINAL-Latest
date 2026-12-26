@@ -154,7 +154,7 @@ namespace PageSetter
             Put(more, Line(ai, Push("AI kholo", delegate { if (!Program.OpenAi()) engine.Tell("AI nahi khula. Browser ya uska address dekh lein."); })));
             ownName.MaxLength = 24;
             Put(own, Line(Field("Naam", ownName, 100), Field("Website link ya .exe ka path", ownLink, 226)));
-            Label hint = new Label(); hint.Text = "Website link se hi sawal leti ho to link aise likhein:\nexample.com/?q={sawal}"; hint.ForeColor = Gray; hint.UseMnemonic = false; hint.MaximumSize = new Size(Px(350), 0);
+            Label hint = new Label(); hint.Text = "Website link se hi sawal leti ho to link aise likhein:\nexample.com/?q={sawal}"; hint.ForeColor = Gray; hint.UseMnemonic = false; hint.MaximumSize = new Size(Px(350), 0); hint.Margin = Pad(3, 0, 3, 7);
             Put(own, hint);
             Put(more, own);
             how.UseMnemonic = false; how.MaximumSize = new Size(Px(350), 0);
