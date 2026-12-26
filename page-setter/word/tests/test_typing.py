@@ -14,7 +14,7 @@ def story():
     # a paste, then Ctrl+Z several times: it stays taken back
     n = d.main.end; at = d.sel.s
     yield from u.paste([P('Pehla paste kiya hua paragraph, web page ke font me.', f=dict(Name='Verdana', Size=9.0)), P(), P(), P('Doosra paste kiya hua paragraph.', f=dict(Name='Verdana', Size=9.0))])
-    yield 2.4; uniform(d, 'paste'); check('khali lines hati', d.main.end == n + 53 + 33, (n, d.main.end))
+    yield from settled(4); uniform(d, 'paste'); check('khali lines hati', d.main.end == n + 53 + 33, (n, d.main.end))
     i = texts().index('Doosra paste kiya hua paragraph.')
     for k in range(2):
         u.key('ctrl', 'z'); pos = d.main.start(i); d.main.insert_paras(pos, [P(f=dict(Name='Verdana', Size=9.0))], False); u.click(pos); yield 0.7

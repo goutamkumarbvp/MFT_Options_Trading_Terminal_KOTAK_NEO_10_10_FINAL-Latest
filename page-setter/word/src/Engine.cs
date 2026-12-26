@@ -1,9 +1,10 @@
 // Stays joined to Word: looks at the open document twice a second, sets what was just written or pasted,
-// passes questions to ChatGPT and puts the answers in. Everything that touches Word happens on this one thread.
+// passes questions to the AI and puts the answers in. Everything that touches Word happens on this one thread.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
@@ -26,14 +27,6 @@ namespace PageSetter
         public bool Ours, Pasted, All, Drawn;                                   // Ours: this document is already in standard; Drawn: something changed in the table the cursor is in
     }
 
-    /// <summary>A question that waits for its answer.</summary>
-    sealed class Question
-    {
-        public string Ticket, Text, Document, Answer, Html;                     // Answer, Html: what was copied in ChatGPT, not yet in Word
-        public bool Browser;
-        public DateTime Since = DateTime.UtcNow;
-    }
-
     sealed class Engine
     {
         public delegate void Order(Here w);
@@ -54,7 +47,7 @@ namespace PageSetter
 
         public bool Asking { get { return open != null; } }
 
-        /// <summary>The user has something to press in ChatGPT, so our window should stay in sight.</summary>
+        /// <summary>The user has something to press in the AI, so our window should stay in sight.</summary>
         public volatile bool Guide;
 
         public void Start() { Thread t = new Thread(Run); t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Start(); }
@@ -263,7 +256,7 @@ namespace PageSetter
                 {
                     W line = Asked(w, d.From, done);
                     int size = d.End;
-                    if (line != null) Ask(w, line, Chat.Question(Line(line)));
+                    if (line != null) Ask(w, line, Question.In(Line(line), S));
                     else if (d.Ours && S.Auto && Tracking(w)) size -= Part(w, d.From, done, false).Removed;
                     else if (!d.Ours && w.Doc.Obj("Paragraphs").Int("Count") > d.Count) d.All = true;        // a new line, not just a corrected word
                     d.From = -1;
@@ -330,8 +323,8 @@ namespace PageSetter
         // ---------- questions ----------
         static string Line(W paragraph) { return paragraph.Str("Text").Trim('\r', '\a', '\f', ' '); }
 
-        /// <summary>A finished line that starts with /gpt.</summary>
-        static W Asked(Here w, int from, int to)
+        /// <summary>A finished line that starts with /ai, /gpt, /claude...</summary>
+        W Asked(Here w, int from, int to)
         {
             W part = w.Doc.Obj("Range", from, to);
             if (part.Str("Text").IndexOf('/') < 0) return null;
@@ -339,7 +332,7 @@ namespace PageSetter
             {
                 W r = p.Obj("Range");
                 if (r.Int("Start") >= to) break;
-                if (Chat.Question(Line(r)) != null) return r;
+                if (Question.In(Line(r), S) != null) return r;
             }
             return null;
         }
@@ -351,37 +344,44 @@ namespace PageSetter
             W r = w.Sel.Int("End") > w.Sel.Int("Start") ? w.Sel.Obj("Range") : w.Sel.Obj("Paragraphs").Obj("First").Obj("Range");
             string text = r.Str("Text").Replace('\r', '\n').Replace('\v', '\n').Replace("\a", "").Trim();
             if (text == "") { Tell("Pehle Word me sawal likhein, phir usi line par rehkar poochhein."); return; }
-            Ask(w, r, Chat.Question(text) ?? text);
+            Ask(w, r, Question.In(text, S) ?? new Question(text, Ai.Chosen(S)));
             w.Seen.From = -1; Remember(w, w.Seen, w.Seen.End);
         }
 
-        void Ask(Here w, W place, string text)
+        void Ask(Here w, W place, Question q)
         {
-            if (Fonts.OldHindi(place.Obj("Font").Str("Name"))) { Tell("Yeh line Kruti Dev jaise purane font me hai, ChatGPT ise nahi padh sakta. Sawal Mangal (Unicode) Hindi ya English letters me likhein."); return; }
+            Ai to = q.To;
+            string text = q.Text;
+            if (to.Home == "") { Tell("Pehle is window me apne AI app ka address likhein. Phir Word me usi line par Ctrl+Alt+G dabayein."); Program.Signal("Show"); return; }
+            if (Fonts.OldHindi(place.Obj("Font").Str("Name"))) { Tell("Yeh line Kruti Dev jaise purane font me hai, " + to.Name + " ise nahi padh sakta. Sawal Mangal (Unicode) Hindi ya English letters me likhein."); return; }
             if (open != null && open.Browser) Forget(w);
-            Question q = new Question();
-            q.Ticket = DateTime.Now.ToString("HHmmssff"); q.Text = text; q.Document = w.Doc.Str("FullName");
+            q.Ticket = DateTime.Now.ToString("HHmmssff"); q.Document = w.Doc.Str("FullName");
             w.Doc.Obj("Bookmarks").Do("Add", Mark(q.Ticket), place);
-            if (S.App && Chat.Listening) { Chat.Send(q.Ticket, text); open = q; Guide = false; Tell("Sawal ChatGPT ko gaya. Jawab apne aap Word me aayega."); return; }
-            q.Browser = !S.App;
-            string link = S.App ? Chat.AppLink(Chat.AppQuestion(q.Ticket, text)) : Chat.Link(text);
+            bool app = S.App && to.IsGpt;
+            if (app && Chat.Listening) { Chat.Send(q.Ticket, text); open = q; Guide = false; Tell("Sawal ChatGPT ko gaya. Jawab apne aap Word me aayega."); return; }
+            q.Browser = !app;
+            string full = app ? Chat.AppQuestion(q.Ticket, text) : Chat.Full(text), link = app ? Chat.AppLink(full) : to.Page(full);
             bool paste = link == null;
-            if (paste)
-            {
-                System.Windows.Forms.Clipboard.SetDataObject(S.App ? Chat.AppQuestion(q.Ticket, text) : Chat.Full(text), true, 10, 100);
-                link = S.App ? "codex://threads/new" : "https://chatgpt.com/";
-            }
-            try { Process.Start(link); }
+            if ((paste || !app && !to.IsGpt) && !Copy(full)) { Unmark(w.Doc, q.Ticket); Tell("Sawal copy nahi hua, clipboard kisi aur program ke paas hai. Usi line par Ctrl+Alt+G dabayein."); return; }
+            if (paste) link = app ? "codex://threads/new" : to.Home;
+            try { Ai.Open(link); }
             catch (Exception e)
             {
                 Log(e.ToString());
                 Unmark(w.Doc, q.Ticket);
-                Tell(S.App ? "ChatGPT app nahi khula. App install karein, ya neeche 'Browser' chunein." : "Browser nahi khula.");
+                Tell(app ? "ChatGPT app nahi khula. App install karein, ya neeche 'Browser' chunein." : to.Name + " nahi khula. Browser ya uska address dekh lein.");
                 return;
             }
             clip = Native.ClipboardNumber;
             open = q; Guide = true;
-            Tell("1. ChatGPT me " + (paste ? "Ctrl+V, phir " : "") + "Enter dabayein" + (paste || S.App ? "." : " (agar sawal apne aap na jaye).") + (S.App ? "\n2. Jawab apne aap Word me aa jayega." : "\n2. Jawab poora hone par uske neeche Copy dabayein.\n3. Jawab apne aap Word me aa jayega."));
+            Tell("1. " + to.Name + " me " + (paste ? "Ctrl+V, phir Enter dabayein." : app ? "Enter dabayein." : to.IsGpt ? "Enter dabayein (agar sawal apne aap na jaye)." : "Enter dabayein. Sawal na dikhe to pehle Ctrl+V.") +
+                (app ? "\n2. Jawab apne aap Word me aa jayega." : "\n2. Jawab poora hone par uske neeche Copy dabayein.\n3. Jawab apne aap Word me aa jayega."));
+        }
+
+        static bool Copy(string text)
+        {
+            try { System.Windows.Forms.Clipboard.SetDataObject(text, true, 10, 100); return true; }
+            catch (ExternalException e) { Log(e.ToString()); return false; }
         }
 
         static string Mark(string ticket) { return "PageSetter" + ticket; }
@@ -411,7 +411,7 @@ namespace PageSetter
         }
 
         // ---------- answers ----------
-        /// <summary>Takes the answer when the user presses Copy in ChatGPT, also while Word is busy.</summary>
+        /// <summary>Takes the answer when the user presses Copy in the AI, also while Word is busy.</summary>
         void Copied()
         {
             uint n = Native.ClipboardNumber;
@@ -420,7 +420,7 @@ namespace PageSetter
             if (open != null && open.Browser)
             {
                 if (!Native.Clipboard(out text, out html)) return;              // another program holds it: next time
-                if (Chat.IsAnswer(text, html, Native.ClipboardOwner(), open.Text)) { open.Answer = text; open.Html = html; }
+                if (Chat.IsAnswer(text, html, Native.ClipboardOwner(), open)) { open.Answer = text; open.Html = html; }
             }
             clip = n;
         }
@@ -487,13 +487,13 @@ namespace PageSetter
             if (doc != null) r = doc.Obj("Bookmarks").Obj("Item", Mark(ticket)).Obj("Range");
             else { doc = w.Doc; r = w.Cursor >= 0 ? w.Sel.Obj("Range") : doc.Obj("Content"); }
             W p = r.Obj("Paragraphs").Obj("First").Obj("Range");
-            bool asked = Chat.Question(Line(p)) != null;
+            bool asked = Question.In(Line(p), S) != null;
             if (!asked) p = r.Obj("Paragraphs").Obj("Last").Obj("Range");
             int a = p.Int("Start"), z = p.Int("End");
             string line = Line(p), all = doc.Obj("Content").Str("Text").Trim();
             Answer.Docx(blocks, file, S, all == "" || asked && all == line);
 
-            if (asked || line == "") { if (z - 1 > a) doc.Obj("Range", a, z - 1).Do("Delete"); }       // the /gpt line makes room for the answer
+            if (asked || line == "") { if (z - 1 > a) doc.Obj("Range", a, z - 1).Do("Delete"); }       // the line with the question makes room for the answer
             else { doc.Obj("Range", z - 1, z - 1).Do("InsertAfter", "\r"); a = z; }                    // any other text stays, with the answer below it
             int before = doc.Obj("Content").Int("End");
             doc.Obj("Range", a, a).Do("InsertFile", file);
@@ -529,7 +529,7 @@ namespace PageSetter
                 if (e is WordError) Log(e.ToString());
                 if (d != null && S.Auto) { d.All = !d.Ours; d.From = a; d.To = to; d.Pasted = true; d.Quiet = 0; }
             }
-            Tell("ChatGPT ka jawab Word me aa gaya" + (S.Auto ? " aur page set ho gaya." : "."));
+            Tell((open != null && open.Ticket == ticket ? open.To.Name : Ai.Gpt) + " ka jawab Word me aa gaya" + (S.Auto ? " aur page set ho gaya." : "."));
         }
     }
 }

@@ -1,5 +1,5 @@
-// The way to ChatGPT and back. Page Setter itself never goes online: the question is opened in the user's own browser
-// or ChatGPT app, and the answer comes back through the Copy button, or through MCP when the ChatGPT app is connected.
+// The way to an AI and back. Page Setter itself never goes online: the question is opened in the user's own browser
+// or app, and the answer comes back through the Copy button, or through MCP when the ChatGPT app is connected.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -13,22 +13,14 @@ namespace PageSetter
 {
     static class Chat
     {
-        const string only = "\n\n(Reply in the language of the question. Write only the answer itself: it goes straight into a Word document.)";
-        static readonly Regex ask = new Regex(@"^\s*/\s?(?:gpt|chatgpt|ask|search)\b[\s:,-]*(\S[\s\S]*)$", RegexOptions.IgnoreCase);
-
-        /// <summary>The question in a line like "/gpt Diwali par nibandh likho", or null.</summary>
-        public static string Question(string line) { Match m = ask.Match(line.Replace('\v', '\n')); return m.Success ? m.Groups[1].Value.Trim() : null; }
-
         // ---------- browser ----------
-        /// <summary>A link that opens ChatGPT with the question filled in, or null when it is too long for a link.</summary>
-        public static string Link(string question) { return Fit("https://chatgpt.com/?q=" + Escape(question + only)); }
+        /// <summary>The question as the AI gets it. Without the last words some put a long answer in a file or a side page, where its Copy button is another one.</summary>
+        public static string Full(string question) { return question + "\n\n(Reply in the language of the question. Write only the answer itself, right here in the chat, not in a file, canvas or artifact.)"; }
 
-        public static string Full(string question) { return question + only; }
-
-        static string Fit(string url) { return url.Length < 2000 ? url : null; }         // Windows passes on about 2080 letters
+        public static string Fit(string url) { return url.Length < 2000 ? url : null; }         // Windows passes on about 2080 letters
 
         /// <summary>Letters of all languages stay as they are, which keeps a Hindi question nine times shorter.</summary>
-        static string Escape(string s)
+        public static string Escape(string s)
         {
             StringBuilder b = new StringBuilder();
             foreach (char c in s)
@@ -37,7 +29,7 @@ namespace PageSetter
             return b.ToString();
         }
 
-        static readonly Regex sources = new Regex("chatgpt|codex|chrom|firefox|iexplore|brave|opera|vivaldi|ucbrowser|duckduckgo|waterfox|palemoon|maxthon|^(msedge|arc|browser|zen|atlas|comet|whale)$", RegexOptions.IgnoreCase);
+        static readonly Regex sources = new Regex("chatgpt|codex|claude|gemini|chrom|firefox|iexplore|brave|opera|vivaldi|ucbrowser|duckduckgo|waterfox|palemoon|maxthon|^(msedge|arc|browser|zen|atlas|comet|whale)$", RegexOptions.IgnoreCase);
         static string usual;
 
         /// <summary>The program name of the default browser, in case it is one we do not know.</summary>
@@ -58,13 +50,14 @@ namespace PageSetter
             return usual;
         }
 
-        /// <summary>Whether text copied while a question is open is ChatGPT's answer to it.</summary>
-        public static bool IsAnswer(string text, string html, string owner, string question)
+        /// <summary>Whether text copied while a question is open is the answer to it.</summary>
+        public static bool IsAnswer(string text, string html, string owner, Question question)
         {
-            if (text == null || !sources.IsMatch(owner) && (owner == "" || owner != Browser())) return false;
+            bool own = question.To.Runs(owner);
+            if (text == null || !own && !sources.IsMatch(owner) && (owner == "" || owner != Browser())) return false;
             Match from = Regex.Match(html ?? "", @"^SourceURL:\s*https?://([^/\s:]+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
-            if (from.Success && !Regex.IsMatch(from.Groups[1].Value, @"(^|\.)(chatgpt|openai)\.com$", RegexOptions.IgnoreCase)) return false;      // copied from another page
-            string t = Flat(text), q = Flat(Full(question));
+            if (!own && from.Success && !question.To.Owns(from.Groups[1].Value)) return false;      // copied from another page
+            string t = Flat(text), q = Flat(Full(question.Text));
             return t != "" && !q.Contains(t) && !Regex.IsMatch(t, @"^https?://\S+$");
         }
 

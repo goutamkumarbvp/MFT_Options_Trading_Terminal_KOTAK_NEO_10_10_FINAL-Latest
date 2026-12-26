@@ -3,6 +3,7 @@ import glob, os, random, site, sys, time
 site.addsitedir(r'C:\ps\env\Lib\site-packages')
 sys.stdout = sys.stderr = open(os.path.join(os.environ['PS_OUT'], 'out-' + os.environ['PS_TEST'] + '.txt'), 'w', encoding='utf-8', buffering=1)
 from fakeword import *
+import win32clipboard
 
 class User:
     def __init__(s, doc): s.d = doc; s.m = doc.main
@@ -49,9 +50,10 @@ def uniform(doc, what):
     ps = doc.dump(); wrong = []
     pos = 0
     for i, p in enumerate(ps):
-        n = len(doc.main.paras[i]); cur = pos <= doc.sel.s < pos + n; pos += n
+        q = doc.main.paras[i]; n = len(q); cur = pos <= doc.sel.s < pos + n; pos += n
+        fonts = {doc.look(q, c, 'Name') for c in q.chars + [q.mark] if not c[2]}          # of every letter, and of the paragraph mark: what is typed there next takes it over
         if p['cell']:
-            if p['text'] and (p['after'], p['line'], p['size']) != (0.0, 18.0, 12.0 if doc.main.paras[i].cell[0].cols < 7 else 9.5): wrong.append(p)
+            if p['text'] and ((p['after'], p['line'], p['size']) != (0.0, 18.0, 12.0 if doc.main.paras[i].cell[0].cols < 7 else 9.5) or not fonts <= {'Times New Roman', 'Consolas'}): wrong.append((p, fonts))
             continue
         if p['style'].startswith('TOC'): size = 12.0
         size = {'Title': 20.0, 'Heading 1': 16.0, 'Heading 2': 14.0}.get(p['style'], 12.0)
@@ -61,7 +63,7 @@ def uniform(doc, what):
         if cur: continue
         gap = 8.0 if i and ps[i - 1]['cell'] else 0.0
         if (p['before'], p['after'], p['line'], p['size']) != (gap, 8.0, 18.0, size): wrong.append(p)
-        if p['font'] not in ('Times New Roman', 'Consolas', ''): wrong.append(p)
+        if not fonts <= {'Times New Roman', 'Consolas'}: wrong.append((p, fonts))
     check(what + ': sab uniform', not wrong, wrong[:3])
 
 def page(doc, t=72.0, b=72.0, l=72.0, r=72.0):
@@ -73,14 +75,56 @@ def finish():
 
 def asked():
     """The questions that reached the browser."""
-    return [json.load(open(f)) for f in sorted(glob.glob(os.path.join(OUT, 'browser-%s-*.json' % os.environ['PS_TEST'])))]
+    return [json.load(open(f)) for f in sorted(glob.glob(os.path.join(OUT, 'browser-%s-[0-9]*.json' % os.environ['PS_TEST'])))]
 
 def ready(n=12):
     """Waits until Page Setter has looked at the document a few times."""
     t = time.time()
     while calls.get('Window.Selection get 0', 0) < n and time.time() - t < 25: yield 0.1
 
+def settled(looks=2):
+    """Waits until Page Setter has finished what it is doing and looked again: an answer comes in first, the page is set after that."""
+    n = calls.get('Window.Application get 0', 0) + looks; t = time.time()
+    while calls.get('Window.Application get 0', 0) < n and time.time() - t < 9: yield 0.05
+
+def front():
+    """The class of the window in front, "" at the moment when one closes and the next comes."""
+    try: return win32gui.GetClassName(win32gui.GetForegroundWindow())
+    except win32gui.error: return ''
+
 def until(cond, most=9):
     """Waits for something, as long as a slow computer needs."""
     t = time.time()
     while not cond() and time.time() - t < most: yield 0.1
+
+# ---------- Page Setter's window ----------
+def window():
+    """Opens it, as a double-click on its icon does."""
+    import subprocess; subprocess.Popen([os.path.expandvars(r'%LOCALAPPDATA%\PageSetter\PageSetter.exe')], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    yield from until(lambda: seen('Word se juda hai')); yield 0.5
+def panel(): return win32gui.FindWindow(None, 'Page Setter')
+def controls():
+    out = []; win32gui.EnumChildWindows(panel(), lambda h, l: out.append((win32gui.GetWindowText(h), h, win32gui.GetWindowRect(h), win32gui.IsWindowVisible(h))) or True, None); return out
+def seen(text): return any(v and text in t for t, h, r, v in controls())
+def at(x, y):
+    win32api.SetCursorPos((x, y)); win32api.mouse_event(2, 0, 0, 0, 0); win32api.mouse_event(4, 0, 0, 0, 0)
+def click(text, dx=None):
+    t, h, r, v = next(c for c in controls() if c[0] == text and c[3]); at(r[0] + (dx or (r[2] - r[0]) // 2), (r[1] + r[3]) // 2)
+def keys(s):
+    for c in s: k = 0xBE if c == '.' else 9 if c == '\t' else ord(c); win32api.keybd_event(k, 0, 0, 0); win32api.keybd_event(k, 0, 2, 0)
+def news(): return max((t for t, h, r, v in controls() if v), key=len, default='')
+
+def choose(name):
+    """Chooses an AI in the list."""
+    box = next(h for t, h, r, v in controls() if v and 'COMBOBOX' in win32gui.GetClassName(h).upper()); r = win32gui.GetWindowRect(box)
+    at(r[2] - 10, (r[1] + r[3]) // 2); yield 0.4
+    n = ['ChatGPT', 'Claude', 'Google Gemini', 'Apna AI app'].index(name) - win32gui.SendMessage(box, 0x147, 0, 0); k = 0x28 if n > 0 else 0x26        # CB_GETCURSEL: from where the list stands now
+    for i in range(abs(n)): win32api.keybd_event(k, 0, 1, 0); win32api.keybd_event(k, 0, 3, 0); yield 0.2
+    keys('\r'); yield 0.4
+
+def fill(label, text):
+    """Pastes a text into the field under its label, in place of what is there."""
+    r = next(c for c in controls() if c[0] == label and c[3])[2]; at(r[0] + 20, r[3] + 12); yield 0.2
+    win32clipboard.OpenClipboard(); win32clipboard.EmptyClipboard(); win32clipboard.SetClipboardText(text, win32con.CF_UNICODETEXT); win32clipboard.CloseClipboard()
+    for k, up in ((0x24, 0), (0x24, 2), (0x10, 0), (0x23, 0), (0x23, 2), (0x10, 2), (0x2E, 0), (0x2E, 2)) + (((0x11, 0), (0x56, 0), (0x56, 2), (0x11, 2)) if text else ()): win32api.keybd_event(k, 0, up | (1 if k in (0x24, 0x23, 0x2E) else 0), 0)
+    yield 0.4

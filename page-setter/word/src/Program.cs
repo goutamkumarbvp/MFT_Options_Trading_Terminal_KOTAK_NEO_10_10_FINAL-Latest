@@ -1,5 +1,6 @@
 // The small window, and the ways to start the program:
 //   PageSetter.exe         the window; it stays joined to Word ("quiet": only the small icon next to the clock, "new": also puts a shortcut on the desktop)
+//   PageSetter.exe ai      opens the page of the AI chosen in the window, for RUN-ALL.bat
 //   PageSetter.exe mcp     what the ChatGPT app starts, to get questions from Word and send answers there
 //   PageSetter.exe quit    closes the running one, so that RUN-ALL.bat can replace it
 using System;
@@ -24,13 +25,21 @@ namespace PageSetter
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
-        static bool Signal(string name) { try { EventWaitHandle.OpenExisting("PageSetter." + name).Set(); return true; } catch (WaitHandleCannotBeOpenedException) { return false; } }
+        public static bool Signal(string name) { try { EventWaitHandle.OpenExisting("PageSetter." + name).Set(); return true; } catch (WaitHandleCannotBeOpenedException) { return false; } }
 
         /// <summary>Opens the window if it is not open.</summary>
         public static void Window()
         {
             try { EventWaitHandle.OpenExisting("PageSetter.Show").Close(); }
             catch (WaitHandleCannotBeOpenedException) { Process.Start(Exe, "quiet"); }
+        }
+
+        /// <summary>Opens the page of the chosen AI, as it is, to log in or look around. False when there is none or it does not open.</summary>
+        public static bool OpenAi()
+        {
+            string home = Ai.Chosen(Standard.Load()).Home;
+            try { if (home != "") Ai.Open(home); return home != ""; }
+            catch (Exception e) { Engine.Log(e.ToString()); return false; }
         }
 
         static void Shortcut()
@@ -52,6 +61,7 @@ namespace PageSetter
         {
             string how = args.Length > 0 ? args[0] : "";
             if (how == "new") Shortcut();
+            if (how == "ai") { OpenAi(); return; }
             if (how == "mcp") { Mcp.Serve(Console.OpenStandardInput(), Console.OpenStandardOutput()); return; }
             if (how == "quit")
             {
@@ -83,38 +93,43 @@ namespace PageSetter
         static readonly Color Green = Color.FromArgb(22, 128, 61), Amber = Color.FromArgb(180, 95, 6), Gray = Color.FromArgb(100, 100, 100), Blue = Color.FromArgb(28, 78, 156);
 
         readonly Engine engine = new Engine();
-        readonly Label state = new Label(), name = new Label(), news = new Label(), app = new Label();
+        readonly Label state = new Label(), name = new Label(), news = new Label(), how = new Label(), app = new Label();
         readonly CheckBox auto = new CheckBox(), numbers = new CheckBox(), always = new CheckBox();
         readonly NumericUpDown[] sides = new NumericUpDown[4];
+        readonly ComboBox ai = new ComboBox();
+        readonly TextBox ownName = new TextBox(), ownLink = new TextBox();
         readonly RadioButton browser = new RadioButton(), inApp = new RadioButton();
-        readonly TableLayoutPanel more = Rows();
-        readonly FlowLayoutPanel appLine;
+        readonly TableLayoutPanel more = Rows(), own = Rows();
+        readonly FlowLayoutPanel where, appLine;
         readonly Button cancel;
         readonly NotifyIcon tray = new NotifyIcon();
         readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
         readonly EventWaitHandle show, quit;
+        static float scale = 1;                                                 // 1.5 when the display is set to 150%: letters grow by themselves, what is given in pixels does not
         bool ready, leaving, told, quiet, key, guiding, wasHidden;
         int later;
 
         public Panel(EventWaitHandle show, EventWaitHandle quit, bool quiet)
         {
             this.show = show; this.quit = quit; this.quiet = quiet;
+            using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96;
             Text = "Page Setter";
             Font = new Font("Segoe UI", 9.75f);
-            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
             BackColor = Color.White;
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
             StartPosition = FormStartPosition.Manual;
-            Icon = Icon.ExtractAssociatedIcon(Program.Exe);
+            using (Stream s = typeof(Panel).Assembly.GetManifestResourceStream("icon")) Icon = new Icon(s);     // the file has a drawing for each size
 
             // always in sight: is Word joined, what happened last, what to do next
             TableLayoutPanel all = Rows();
-            all.Padding = new Padding(14, 10, 14, 12);
+            all.Padding = Pad(14, 10, 14, 12);
             state.Font = new Font(Font.FontFamily, 13f, FontStyle.Bold);
             name.AutoEllipsis = true; name.ForeColor = Gray; name.UseMnemonic = false;
-            news.BackColor = Color.FromArgb(238, 243, 250); news.Padding = new Padding(8, 6, 8, 6); news.UseMnemonic = false;
-            Put(all, state); Put(all, name, 350, 38); Put(all, news, 350, 84);
+            news.BackColor = Color.FromArgb(238, 243, 250); news.Padding = Pad(8, 6, 8, 6); news.UseMnemonic = false;
+            name.MaximumSize = new Size(Px(350), 0);                            // one line, or as many as the advice needs
+            Put(all, state); Put(all, name); Put(all, news, 350, 84);
             cancel = Push("Intezaar band karo", delegate { engine.Do(engine.Forget); });
             all.Controls.Add(cancel);
 
@@ -127,33 +142,39 @@ namespace PageSetter
             string[] names = { "Upar", "Neeche", "Baayein", "Daayein" };
             for (int i = 0; i < 4; i++)
             {
-                FlowLayoutPanel one = new FlowLayoutPanel(); one.FlowDirection = FlowDirection.TopDown; one.AutoSize = true; one.Margin = new Padding(0, 0, 12, 0);
-                Label l = new Label(); l.Text = names[i]; l.AutoSize = true; l.Margin = new Padding(0);
-                NumericUpDown n = sides[i] = new NumericUpDown(); n.Minimum = 0.5m; n.Maximum = 10; n.DecimalPlaces = 2; n.Increment = 0.25m; n.Width = 70; n.Margin = new Padding(0); n.AccessibleName = names[i] + " margin, cm";
-                one.Controls.Add(l); one.Controls.Add(n); margins.Controls.Add(one);
+                NumericUpDown n = sides[i] = new NumericUpDown(); n.Minimum = 0.5m; n.Maximum = 10; n.DecimalPlaces = 2; n.Increment = 0.25m;
+                margins.Controls.Add(Field(names[i], n, 70)); n.AccessibleName = names[i] + " margin, cm";
             }
             Put(more, margins);
             numbers.Text = "Neeche page number lagao";
             Put(more, numbers);
 
-            Put(more, Title("ChatGPT"));
-            Label how = new Label(); how.Text = "Word me likhein:  /gpt aapka sawal   aur Enter dabayein.\nKisi bhi line par Ctrl+Alt+G bhi chalta hai."; how.UseMnemonic = false;
+            Put(more, Title("AI: jawab kaun de"));
+            ai.DropDownStyle = ComboBoxStyle.DropDownList; ai.Items.AddRange(Ai.Names); ai.Width = Px(170); ai.Margin = Pad(0, 2, 8, 0); ai.AccessibleName = "AI";
+            Put(more, Line(ai, Push("AI kholo", delegate { if (!Program.OpenAi()) engine.Tell("AI nahi khula. Browser ya uska address dekh lein."); })));
+            ownName.MaxLength = 24;
+            Put(own, Line(Field("Naam", ownName, 100), Field("Website link ya .exe ka path", ownLink, 226)));
+            Label hint = new Label(); hint.Text = "Website link se hi sawal leti ho to link aise likhein:\nexample.com/?q={sawal}"; hint.ForeColor = Gray; hint.UseMnemonic = false; hint.MaximumSize = new Size(Px(350), 0); hint.Margin = Pad(3, 0, 3, 7);
+            Put(own, hint);
+            Put(more, own);
+            how.UseMnemonic = false; how.MaximumSize = new Size(Px(350), 0);
             Put(more, how);
-            Put(more, Line(Push("Cursor wali line ChatGPT se poochho", delegate { engine.Do(engine.AskHere); })));
+            Put(more, Line(Push("Cursor wali line AI se poochho", delegate { engine.Do(engine.AskHere); })));
             browser.Text = "Browser me"; inApp.Text = "ChatGPT ke Windows app me";
             browser.AutoSize = inApp.AutoSize = true;
-            Put(more, Line(browser, inApp));
+            Put(more, where = Line(browser, inApp));
             Put(more, appLine = Line(Push("App se jodo", Connect), Push("Sunna shuru karo", Listen)));
             app.UseMnemonic = false;
             Put(more, app, 350, 38);
 
-            always.Text = "Computer ke saath chalu ho"; always.Margin = new Padding(3, 10, 3, 0);
+            always.Text = "Computer ke saath chalu ho"; always.Margin = Pad(3, 10, 3, 0);
             Put(more, always);
             Put(all, more);
             Controls.Add(all);
 
             Fill();
             auto.CheckedChanged += Changed; numbers.CheckedChanged += Changed; inApp.CheckedChanged += Changed;
+            ai.SelectedIndexChanged += Changed; ownName.TextChanged += Changed; ownLink.TextChanged += Changed;
             foreach (NumericUpDown n in sides)
             {
                 NumericUpDown side = n;
@@ -163,7 +184,7 @@ namespace PageSetter
             Deactivate += delegate { foreach (NumericUpDown n in sides) n.Value = Math.Round(n.Value, 2); };       // typed, and then straight back to Word
             always.CheckedChanged += delegate { using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Run)) if (always.Checked) k.SetValue("PageSetter", "\"" + Program.Exe + "\" quiet"); else k.DeleteValue("PageSetter", false); };
 
-            tray.Icon = Icon; tray.Text = "Page Setter"; tray.Visible = true;
+            tray.Icon = new Icon(Icon, SystemInformation.SmallIconSize); tray.Text = "Page Setter"; tray.Visible = true;
             tray.ContextMenu = new ContextMenu(new MenuItem[] { new MenuItem("Kholo", delegate { Open(); }), new MenuItem("Band karo", delegate { Exit(); }) });
             tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Open(); };
 
@@ -172,18 +193,29 @@ namespace PageSetter
         }
 
         // ---------- building blocks ----------
+        static int Px(int n) { return (int)Math.Round(n * scale); }
+        static Padding Pad(int left, int top, int right, int bottom) { return new Padding(Px(left), Px(top), Px(right), Px(bottom)); }
         static TableLayoutPanel Rows() { TableLayoutPanel t = new TableLayoutPanel(); t.ColumnCount = 1; t.AutoSize = true; t.AutoSizeMode = AutoSizeMode.GrowAndShrink; t.Margin = new Padding(0); return t; }
         static void Put(TableLayoutPanel to, Control c) { c.AutoSize = true; to.Controls.Add(c); }
-        static void Put(TableLayoutPanel to, Control c, int width, int height) { c.Size = new Size(width, height); to.Controls.Add(c); }
-        static FlowLayoutPanel Line(params Control[] cs) { FlowLayoutPanel f = new FlowLayoutPanel(); f.AutoSize = true; f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.WrapContents = false; f.Margin = new Padding(3, 2, 0, 2); foreach (Control c in cs) f.Controls.Add(c); return f; }
-        static Button Push(string text, EventHandler what) { Button b = new Button(); b.Text = text; b.AutoSize = true; b.Padding = new Padding(6, 2, 6, 2); b.Margin = new Padding(0, 0, 8, 0); b.FlatStyle = FlatStyle.System; b.Click += what; return b; }
-        Label Title(string text) { Label l = new Label(); l.Text = text; l.Font = new Font(Font, FontStyle.Bold); l.ForeColor = Blue; l.Margin = new Padding(3, 12, 3, 2); return l; }
+        static void Put(TableLayoutPanel to, Control c, int width, int height) { c.Size = new Size(Px(width), Px(height)); to.Controls.Add(c); }
+        static FlowLayoutPanel Line(params Control[] cs) { FlowLayoutPanel f = new FlowLayoutPanel(); f.AutoSize = true; f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.WrapContents = false; f.Margin = Pad(3, 2, 0, 2); foreach (Control c in cs) f.Controls.Add(c); return f; }
+        static Button Push(string text, EventHandler what) { Button b = new Button(); b.Text = text; b.AutoSize = true; b.Padding = Pad(6, 2, 6, 2); b.Margin = Pad(0, 0, 8, 0); b.FlatStyle = FlatStyle.System; b.Click += what; return b; }
+        static Control Field(string text, Control c, int width)
+        {
+            FlowLayoutPanel f = new FlowLayoutPanel(); f.FlowDirection = FlowDirection.TopDown; f.AutoSize = true; f.Margin = Pad(0, 0, 12, 0);
+            Label l = new Label(); l.Text = text; l.AutoSize = true; l.Margin = new Padding(0);
+            c.Width = Px(width); c.Margin = new Padding(0); c.AccessibleName = text;
+            f.Controls.Add(l); f.Controls.Add(c);
+            return f;
+        }
+        Label Title(string text) { Label l = new Label(); l.Text = text; l.Font = new Font(Font, FontStyle.Bold); l.ForeColor = Blue; l.Margin = Pad(3, 12, 3, 2); return l; }
 
         // ---------- settings ----------
         void Fill()
         {
             Standard s = engine.S;
             auto.Checked = s.Auto; numbers.Checked = s.Numbers; inApp.Checked = s.App; browser.Checked = !s.App;
+            ai.SelectedIndex = Math.Max(0, Array.IndexOf(Ai.Names, s.Ai)); ownName.Text = s.AiName; ownLink.Text = s.AiLink;
             double[] v = { s.Top, s.Bottom, s.Left, s.Right };
             for (int i = 0; i < 4; i++) sides[i].Value = (decimal)v[i];
             using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Run)) always.Checked = k != null && k.GetValue("PageSetter") != null;
@@ -195,6 +227,7 @@ namespace PageSetter
             if (!ready) return;
             Standard s = Standard.Load();
             s.Auto = auto.Checked; s.Numbers = numbers.Checked; s.App = inApp.Checked;
+            s.Ai = Ai.Names[ai.SelectedIndex]; s.AiName = ownName.Text.Trim(); s.AiLink = ownLink.Text.Trim();
             s.Top = (double)sides[0].Value; s.Bottom = (double)sides[1].Value; s.Left = (double)sides[2].Value; s.Right = (double)sides[3].Value;
             s.Save();
             engine.S = s;
@@ -231,14 +264,19 @@ namespace PageSetter
             name.Text = engine.Name;
             news.Text = engine.News == "" ? "Word kholkar likhna shuru karein." : engine.News;
             cancel.Visible = engine.Asking;
-            appLine.Visible = app.Visible = inApp.Checked;
+            string word = Ai.OwnWord(engine.S);
+            how.Text = "Word me likhein:  /ai aapka sawal   aur Enter dabayein.\nSeedha bhi:  /gpt   /claude   /gemini" + (word == "" ? "" : "   /" + word) + "\nKisi bhi line par Ctrl+Alt+G bhi chalta hai.";
+            own.Visible = ai.SelectedIndex == 3;
+            bool gpt = ai.SelectedIndex == 0;
+            where.Visible = gpt;
+            appLine.Visible = app.Visible = gpt && inApp.Checked;
             bool on = Chat.Listening;
             app.ForeColor = on ? Green : Gray;
             app.Text = on ? "● ChatGPT Word ko sun raha hai." : "'App se jodo' sirf ek baar dabana hai. 'Sunna shuru karo' har baar, app khulne ke baad.";
             if (engine.Guide != guiding) Guide(!guiding);
         }
 
-        /// <summary>While the user has to press something in ChatGPT, a small window with the steps stays above the browser.</summary>
+        /// <summary>While the user has to press something in the AI, a small window with the steps stays above the browser.</summary>
         void Guide(bool on)
         {
             guiding = on;
@@ -278,11 +316,20 @@ namespace PageSetter
                 CreateHandle();
                 Fresh();
                 Rectangle r = Screen.PrimaryScreen.WorkingArea;
-                Location = new Point(r.Right - PreferredSize.Width - 24, r.Top + 60);
+                Location = new Point(r.Right - PreferredSize.Width - Px(24), r.Top + Px(60));
                 clock.Start(); engine.Start();
             }
             if (quiet) { quiet = false; on = false; }
             base.SetVisibleCore(on);
+        }
+
+        /// <summary>The window is higher or lower, depending on what it shows; all of it stays on the screen.</summary>
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            if (!IsHandleCreated || WindowState != FormWindowState.Normal) return;
+            Rectangle r = Screen.FromControl(this).WorkingArea;
+            Location = new Point(Math.Max(r.Left, Math.Min(Left, r.Right - Width)), Math.Max(r.Top, Math.Min(Top, r.Bottom - Height)));
         }
 
         void Open() { Show(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); wasHidden = false; }
