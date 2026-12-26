@@ -93,15 +93,17 @@ namespace PageSetter
         readonly NotifyIcon tray = new NotifyIcon();
         readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
         readonly EventWaitHandle show, quit;
+        static float scale = 1;                                                 // 1.5 when the display is set to 150%: letters grow by themselves, what is given in pixels does not
         bool ready, leaving, told, quiet, key, guiding, wasHidden;
         int later;
 
         public Panel(EventWaitHandle show, EventWaitHandle quit, bool quiet)
         {
             this.show = show; this.quit = quit; this.quiet = quiet;
+            using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96;
             Text = "Page Setter";
             Font = new Font("Segoe UI", 9.75f);
-            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
             BackColor = Color.White;
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -110,10 +112,10 @@ namespace PageSetter
 
             // always in sight: is Word joined, what happened last, what to do next
             TableLayoutPanel all = Rows();
-            all.Padding = new Padding(14, 10, 14, 12);
+            all.Padding = Pad(14, 10, 14, 12);
             state.Font = new Font(Font.FontFamily, 13f, FontStyle.Bold);
             name.AutoEllipsis = true; name.ForeColor = Gray; name.UseMnemonic = false;
-            news.BackColor = Color.FromArgb(238, 243, 250); news.Padding = new Padding(8, 6, 8, 6); news.UseMnemonic = false;
+            news.BackColor = Color.FromArgb(238, 243, 250); news.Padding = Pad(8, 6, 8, 6); news.UseMnemonic = false;
             Put(all, state); Put(all, name, 350, 38); Put(all, news, 350, 84);
             cancel = Push("Intezaar band karo", delegate { engine.Do(engine.Forget); });
             all.Controls.Add(cancel);
@@ -127,9 +129,9 @@ namespace PageSetter
             string[] names = { "Upar", "Neeche", "Baayein", "Daayein" };
             for (int i = 0; i < 4; i++)
             {
-                FlowLayoutPanel one = new FlowLayoutPanel(); one.FlowDirection = FlowDirection.TopDown; one.AutoSize = true; one.Margin = new Padding(0, 0, 12, 0);
+                FlowLayoutPanel one = new FlowLayoutPanel(); one.FlowDirection = FlowDirection.TopDown; one.AutoSize = true; one.Margin = Pad(0, 0, 12, 0);
                 Label l = new Label(); l.Text = names[i]; l.AutoSize = true; l.Margin = new Padding(0);
-                NumericUpDown n = sides[i] = new NumericUpDown(); n.Minimum = 0.5m; n.Maximum = 10; n.DecimalPlaces = 2; n.Increment = 0.25m; n.Width = 70; n.Margin = new Padding(0); n.AccessibleName = names[i] + " margin, cm";
+                NumericUpDown n = sides[i] = new NumericUpDown(); n.Minimum = 0.5m; n.Maximum = 10; n.DecimalPlaces = 2; n.Increment = 0.25m; n.Width = Px(70); n.Margin = new Padding(0); n.AccessibleName = names[i] + " margin, cm";
                 one.Controls.Add(l); one.Controls.Add(n); margins.Controls.Add(one);
             }
             Put(more, margins);
@@ -147,7 +149,7 @@ namespace PageSetter
             app.UseMnemonic = false;
             Put(more, app, 350, 38);
 
-            always.Text = "Computer ke saath chalu ho"; always.Margin = new Padding(3, 10, 3, 0);
+            always.Text = "Computer ke saath chalu ho"; always.Margin = Pad(3, 10, 3, 0);
             Put(more, always);
             Put(all, more);
             Controls.Add(all);
@@ -172,12 +174,14 @@ namespace PageSetter
         }
 
         // ---------- building blocks ----------
+        static int Px(int n) { return (int)Math.Round(n * scale); }
+        static Padding Pad(int left, int top, int right, int bottom) { return new Padding(Px(left), Px(top), Px(right), Px(bottom)); }
         static TableLayoutPanel Rows() { TableLayoutPanel t = new TableLayoutPanel(); t.ColumnCount = 1; t.AutoSize = true; t.AutoSizeMode = AutoSizeMode.GrowAndShrink; t.Margin = new Padding(0); return t; }
         static void Put(TableLayoutPanel to, Control c) { c.AutoSize = true; to.Controls.Add(c); }
-        static void Put(TableLayoutPanel to, Control c, int width, int height) { c.Size = new Size(width, height); to.Controls.Add(c); }
-        static FlowLayoutPanel Line(params Control[] cs) { FlowLayoutPanel f = new FlowLayoutPanel(); f.AutoSize = true; f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.WrapContents = false; f.Margin = new Padding(3, 2, 0, 2); foreach (Control c in cs) f.Controls.Add(c); return f; }
-        static Button Push(string text, EventHandler what) { Button b = new Button(); b.Text = text; b.AutoSize = true; b.Padding = new Padding(6, 2, 6, 2); b.Margin = new Padding(0, 0, 8, 0); b.FlatStyle = FlatStyle.System; b.Click += what; return b; }
-        Label Title(string text) { Label l = new Label(); l.Text = text; l.Font = new Font(Font, FontStyle.Bold); l.ForeColor = Blue; l.Margin = new Padding(3, 12, 3, 2); return l; }
+        static void Put(TableLayoutPanel to, Control c, int width, int height) { c.Size = new Size(Px(width), Px(height)); to.Controls.Add(c); }
+        static FlowLayoutPanel Line(params Control[] cs) { FlowLayoutPanel f = new FlowLayoutPanel(); f.AutoSize = true; f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.WrapContents = false; f.Margin = Pad(3, 2, 0, 2); foreach (Control c in cs) f.Controls.Add(c); return f; }
+        static Button Push(string text, EventHandler what) { Button b = new Button(); b.Text = text; b.AutoSize = true; b.Padding = Pad(6, 2, 6, 2); b.Margin = Pad(0, 0, 8, 0); b.FlatStyle = FlatStyle.System; b.Click += what; return b; }
+        Label Title(string text) { Label l = new Label(); l.Text = text; l.Font = new Font(Font, FontStyle.Bold); l.ForeColor = Blue; l.Margin = Pad(3, 12, 3, 2); return l; }
 
         // ---------- settings ----------
         void Fill()
@@ -278,7 +282,7 @@ namespace PageSetter
                 CreateHandle();
                 Fresh();
                 Rectangle r = Screen.PrimaryScreen.WorkingArea;
-                Location = new Point(r.Right - PreferredSize.Width - 24, r.Top + 60);
+                Location = new Point(r.Right - PreferredSize.Width - Px(24), r.Top + Px(60));
                 clock.Start(); engine.Start();
             }
             if (quiet) { quiet = false; on = false; }

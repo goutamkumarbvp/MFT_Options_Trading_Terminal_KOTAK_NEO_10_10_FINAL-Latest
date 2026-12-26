@@ -43,7 +43,7 @@ one() {                                                                         
   local try; for try in 1 2 3 4; do once "$@"; grep -q "^X Error" "$W/x-${2/:/-}.txt" || break; done
 }
 once() {
-  local n=$1 name=${2%%:*} run=${2/:/-} h; h=$(home $1); rm -rf "$h"/{log.txt,chat,backup,settings.txt,jawab.txt} "$W"/browser-$run-*.json "$W/out-$run.txt"; : >"$W/x-$run.txt"
+  local n=$1 name=${2%%:*} run=${2/:/-} h; h=$(home $1); rm -rf "$h"/{log.txt,chat,backup,settings.txt,jawab.txt} "$W"/browser-$run-[0-9]*.json "$W/out-$run.txt"; : >"$W/x-$run.txt"
   local e=(PS_OUT="$(dos "$W")" PS_TEST=$run PS_DATA=${2#*:} PAGESETTER_TRACE="$(dos "$W/trace-$run.txt")"); rm -f "$W/trace-$run.txt"
   [ $name = chatgpt_app ] && { printf 'App = True\r\n' >"$h/settings.txt"; (sleep 5; "$W/py/bin/python" "$HERE/client.py" "$W/wp$n" :$((90 + n)) "$(dos "$h/PageSetter.exe")" >"$W/client.txt" 2>&1) & }
   win $n "${e[@]}" "$(dos "$h/PageSetter.exe")" quiet >/dev/null 2> >(cat >>"$W/x-$run.txt" 2>&1) </dev/null &

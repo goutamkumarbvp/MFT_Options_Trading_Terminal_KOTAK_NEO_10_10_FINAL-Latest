@@ -50,9 +50,20 @@ namespace PageSetter
             return string.Join(" ", Plan.Roles(ps, true, true, true));
         }
 
+        static bool Readable(string font, string text) { int[] n = new int[2]; Fonts.Count(text, n); return Fonts.Replaceable(font, n); }
+
         static int Main()
         {
             const string text = "Yeh ek lamba paragraph hai jo kisi heading ke neeche aata hai, isliye uske upar wali line heading hai.";
+
+            // which fonts may be replaced
+            Is("a common font, only a number", Readable("Comic Sans MS", "1,200"), true);
+            Is("an unknown font, words", Readable("Baloo 2", "Diwali ka tyohar aa gaya hai"), true);
+            Is("an unknown font, Hindi", Readable("Baloo 2", "\u0926\u0940\u092a\u093e\u0935\u0932\u0940"), true);
+            Is("an unknown font, only a number", Readable("Baloo 2", "1,200"), false);
+            Is("an unknown old Hindi font", Readable("Mera Font", "dfhVy vkSj fgUnh Hkk\"kk ds fy, ;g iqjkuk QkWUV gS ftlesa v{kj vaxzsth ds gksrs gSa ij fn[krs fgUnh ds gSa in vkSj bls cnyus ls lc fcxM+ tkrk gS blfy, ugha cnyuk"), false);
+            Is("Kruti Dev", Readable("Kruti Dev 010", "the and of to in is"), false);
+            Is("a symbol font", Readable("Wingdings", "the and of to in is"), false);
 
             // headings in plain text
             Is("title, h1", Roles("Mera Lekh", text, "1. Parichay", text, "1.1 Itihas", text), "title body h1 body h2 body");

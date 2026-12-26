@@ -203,6 +203,7 @@ namespace PageSetter
                     x.Align = p.Obj("Format").Int("Alignment");
                     x.Bold = f.Int("Bold") == -1;
                     x.Font = f.Str("Name");
+                    Fonts.Count(x.Text, Written(x.Font));
                     if (x.Text.Trim() == "") x.Keep = raw != "\r" || r.Obj("ShapeRange").Int("Count") + r.Obj("Fields").Int("Count") + r.Obj("Bookmarks").Int("Count") > 0;
                 }
                 ps.Add(x);
@@ -334,16 +335,39 @@ namespace PageSetter
             else if (!head && s.Justify && x.Align == (lines ? 3 : 0) && x.Text.Trim() != "") p.Want("Alignment", lines ? 0 : 3);
         }
 
-        /// <summary>Gives text the standard size, and the standard font where the letters allow it. A range of several fonts is halved until each piece has one.</summary>
+        // What is written here in each font. A dot or a number alone does not tell whether its font is an old Hindi one.
+        readonly Dictionary<string, int[]> written = new Dictionary<string, int[]>();
+
+        int[] Written(string font)
+        {
+            int[] n;
+            if (!written.TryGetValue(font, out n)) written[font] = n = new int[2];
+            return n;
+        }
+
+        /// <summary>Gives text the standard size, and the standard font where the letters allow it.</summary>
         void Font(int a, int b, double size)
         {
-            W r = doc.Obj("Range", a, b), f = r.Obj("Font");
-            string name = f.Str("Name");
-            if (name == "" && b - a > 1) { int m = (a + b) / 2; Font(a, m, size); Font(m, b, size); return; }
-            if (Fonts.OldHindi(name)) return;
-            if (name != s.Font && Fonts.Replaceable(name, r.Str("Text"))) f.Set("Name", s.Font);
-            if (Fonts.Hindi != "") f.Try("NameBi", Fonts.Hindi);
-            f.Want("Size", size); f.Try("SizeBi", size);
+            List<KeyValuePair<string, W>> pieces = new List<KeyValuePair<string, W>>();
+            Pieces(a, b, pieces);
+            foreach (KeyValuePair<string, W> x in pieces)
+            {
+                if (Fonts.OldHindi(x.Key)) continue;
+                W f = x.Value.Obj("Font");
+                if (x.Key != s.Font && Fonts.Replaceable(x.Key, Written(x.Key))) f.Set("Name", s.Font);
+                if (Fonts.Hindi != "") f.Try("NameBi", Fonts.Hindi);
+                f.Want("Size", size); f.Try("SizeBi", size);
+            }
+        }
+
+        /// <summary>A range of several fonts is halved until each piece has one.</summary>
+        void Pieces(int a, int b, List<KeyValuePair<string, W>> all)
+        {
+            W r = doc.Obj("Range", a, b);
+            string name = r.Obj("Font").Str("Name");
+            if (name == "" && b - a > 1) { int m = (a + b) / 2; Pieces(a, m, all); Pieces(m, b, all); return; }
+            if (name != s.Font) Fonts.Count(r.Str("Text"), Written(name));
+            all.Add(new KeyValuePair<string, W>(name, r));
         }
 
         void Table(W t, bool pasted)

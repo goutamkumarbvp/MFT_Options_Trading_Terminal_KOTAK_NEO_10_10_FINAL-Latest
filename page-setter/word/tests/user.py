@@ -49,9 +49,10 @@ def uniform(doc, what):
     ps = doc.dump(); wrong = []
     pos = 0
     for i, p in enumerate(ps):
-        n = len(doc.main.paras[i]); cur = pos <= doc.sel.s < pos + n; pos += n
+        q = doc.main.paras[i]; n = len(q); cur = pos <= doc.sel.s < pos + n; pos += n
+        fonts = {doc.look(q, c, 'Name') for c in q.chars + [q.mark] if not c[2]}          # of every letter, and of the paragraph mark: what is typed there next takes it over
         if p['cell']:
-            if p['text'] and (p['after'], p['line'], p['size']) != (0.0, 18.0, 12.0 if doc.main.paras[i].cell[0].cols < 7 else 9.5): wrong.append(p)
+            if p['text'] and ((p['after'], p['line'], p['size']) != (0.0, 18.0, 12.0 if doc.main.paras[i].cell[0].cols < 7 else 9.5) or not fonts <= {'Times New Roman', 'Consolas'}): wrong.append((p, fonts))
             continue
         if p['style'].startswith('TOC'): size = 12.0
         size = {'Title': 20.0, 'Heading 1': 16.0, 'Heading 2': 14.0}.get(p['style'], 12.0)
@@ -61,7 +62,7 @@ def uniform(doc, what):
         if cur: continue
         gap = 8.0 if i and ps[i - 1]['cell'] else 0.0
         if (p['before'], p['after'], p['line'], p['size']) != (gap, 8.0, 18.0, size): wrong.append(p)
-        if p['font'] not in ('Times New Roman', 'Consolas', ''): wrong.append(p)
+        if not fonts <= {'Times New Roman', 'Consolas'}: wrong.append((p, fonts))
     check(what + ': sab uniform', not wrong, wrong[:3])
 
 def page(doc, t=72.0, b=72.0, l=72.0, r=72.0):
@@ -73,12 +74,22 @@ def finish():
 
 def asked():
     """The questions that reached the browser."""
-    return [json.load(open(f)) for f in sorted(glob.glob(os.path.join(OUT, 'browser-%s-*.json' % os.environ['PS_TEST'])))]
+    return [json.load(open(f)) for f in sorted(glob.glob(os.path.join(OUT, 'browser-%s-[0-9]*.json' % os.environ['PS_TEST'])))]
 
 def ready(n=12):
     """Waits until Page Setter has looked at the document a few times."""
     t = time.time()
     while calls.get('Window.Selection get 0', 0) < n and time.time() - t < 25: yield 0.1
+
+def settled(looks=2):
+    """Waits until Page Setter has finished what it is doing and looked again: an answer comes in first, the page is set after that."""
+    n = calls.get('Window.Application get 0', 0) + looks; t = time.time()
+    while calls.get('Window.Application get 0', 0) < n and time.time() - t < 9: yield 0.05
+
+def front():
+    """The class of the window in front, "" at the moment when one closes and the next comes."""
+    try: return win32gui.GetClassName(win32gui.GetForegroundWindow())
+    except win32gui.error: return ''
 
 def until(cond, most=9):
     """Waits for something, as long as a slow computer needs."""

@@ -64,7 +64,8 @@ namespace PageSetter
         // in place of English ones, so in another font the same text would be nonsense. Symbol fonts are alike.
         const string common = "|times new roman|times|calibri|calibri light|cambria|arial|arial narrow|arial unicode ms|helvetica|helvetica neue|verdana|tahoma|georgia|garamond|trebuchet ms|" +
             "segoe ui|segoe ui semibold|aptos|aptos display|candara|constantia|corbel|book antiqua|bookman old style|century|century gothic|century schoolbook|palatino linotype|" +
-            "franklin gothic book|lucida sans|lucida sans unicode|microsoft sans serif|ms sans serif|roboto|open sans|lato|noto sans|noto serif|inter|liberation serif|liberation sans|mangal|nirmala ui|";
+            "franklin gothic book|lucida sans|lucida sans unicode|microsoft sans serif|ms sans serif|roboto|open sans|lato|noto sans|noto serif|inter|liberation serif|liberation sans|mangal|nirmala ui|" +
+            "comic sans ms|arial black|impact|rockwell|gill sans mt|tw cen mt|segoe ui light|poppins|montserrat|nunito|raleway|google sans|kokila|utsaah|aparajita|noto sans devanagari|";
         static string hindi;
 
         static bool Common(string name) { return name != "" && common.Contains("|" + name.ToLowerInvariant() + "|"); }
@@ -75,10 +76,17 @@ namespace PageSetter
 
         static readonly Regex special = new Regex("symbol|dings|emoji|math|mt extra|consolas|courier|console|mono|menlo|barcode", RegexOptions.IgnoreCase);
 
-        /// <summary>Whether text in this font reads the same in the standard font: the letters themselves are words.</summary>
-        public static bool Replaceable(string name, string text)
+        /// <summary>Counts, in n, the letters that read as words in text, and the words there are.</summary>
+        public static void Count(string text, int[] n)
         {
-            return Common(name) || name != "" && !OldHindi(name) && !special.IsMatch(name) && words.IsMatch(text);
+            n[0] += words.Matches(text).Count;
+            n[1] += text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length;
+        }
+
+        /// <summary>Whether text in this font reads the same in the standard font: the letters themselves are words. In an old Hindi font only a few are, by chance.</summary>
+        public static bool Replaceable(string name, int[] n)
+        {
+            return Common(name) || name != "" && !OldHindi(name) && !special.IsMatch(name) && n[0] > 0 && n[0] * 25 >= n[1];
         }
 
         /// <summary>The font on this computer for Unicode Hindi, or "" when Word should choose.</summary>

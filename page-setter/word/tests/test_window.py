@@ -31,12 +31,12 @@ def story():
     click('Neeche page number lagao', 8); yield from until(lambda: 'Page 1' in ''.join(p.text for p in d.foot.paras), 5); check('page number wapas', 'Page 1 of 1' in ''.join(p.text for p in d.foot.paras), d.foot.paras[0].text)
     # a question: small window with the steps, above the browser, that does not take the keyboard
     app.front(d); u.click(d.main.end - 1); yield 0.8
-    yield from u.line('/gpt kuch aisa jiska jawab koi copy na kare'); yield from until(lambda: win32gui.GetClassName(win32gui.GetForegroundWindow()) == 'Chrome_WidgetWin_1', 8); yield 0.5
-    check('steps dikhe', seen('Copy dabayein') and not seen('Margin (cm)'), [c[0] for c in controls() if c[3]]); check('browser saamne raha', win32gui.GetClassName(win32gui.GetForegroundWindow()) == 'Chrome_WidgetWin_1')
+    yield from u.line('/gpt kuch aisa jiska jawab koi copy na kare'); yield from until(lambda: front() == 'Chrome_WidgetWin_1', 8); yield 0.5
+    check('steps dikhe', seen('Copy dabayein') and not seen('Margin (cm)'), [c[0] for c in controls() if c[3]]); check('browser saamne raha', front() == 'Chrome_WidgetWin_1')
     click('Intezaar band karo'); yield from until(lambda: not d.main.marks, 4); yield 0.4; check('intezaar band', not d.main.marks and seen('Margin (cm)') and not seen('Intezaar band karo'), d.main.marks)
     # automatic setting off: nothing is touched, but a question still works
     click('Likhte aur paste karte hi apne aap set karo', 8); yield 0.5; app.front(d); yield 0.6
     yield from u.paste([P('Auto band hai.', f=dict(Name='Verdana', Size=9.0)), P('Do.', f=dict(Name='Verdana', Size=9.0))]); yield 1.8
     p = [p for p in d.dump() if p['text'] == 'Auto band hai.'][0]; check('auto band: kuch nahi badla', p['font'] == 'Verdana', p)
-    yield from u.line('/gpt chhota'); yield from until(lambda: any('Nayi Dilli' in t for t in texts())); yield 0.6; check('auto band: jawab phir bhi aaya', any('Nayi Dilli' in t for t in texts()) and [p for p in d.dump() if p['text'] == 'Auto band hai.'][0]['font'] == 'Verdana', texts())
+    yield from u.line('/gpt chhota'); yield from until(lambda: any('Nayi Dilli' in t for t in texts())); yield from settled(); check('auto band: jawab phir bhi aaya', any('Nayi Dilli' in t for t in texts()) and [p for p in d.dump() if p['text'] == 'Auto band hai.'][0]['font'] == 'Verdana', texts())
 run(story(), 85); finish()
