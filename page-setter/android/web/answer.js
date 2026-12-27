@@ -285,3 +285,10 @@ export function html(source) {
 
 /** The blocks of an answer: of its Markdown, or, when it has none, of the web page text. */
 export const blocks = (text, page) => !page || isMarkdown(text) ? markdown(text) : html(page);
+
+/** In an empty document the first heading of an answer is its title. That takes level 1, so the rest moves up. */
+export function titled(all) {
+  if (all.length < 2 || all[0].kind !== 'h1') return all;
+  const more = all.slice(1).some((b) => b.kind === 'h1');
+  return all.map((b, i) => i === 0 ? { ...b, kind: 'title' } : !more && /^h[23]$/.test(b.kind) ? { ...b, kind: 'h' + (b.kind[1] - 1) } : b);
+}

@@ -8,8 +8,8 @@ import { zip } from './zip.js';
 export class Writer {
   added = [];                                                                   // new relationships of this part
 
-  /** lists: the numbers of the lists in it are added to these. */
-  constructor(file, rels, lists) { this.file = file; this.rels = rels; this.lists = lists; this.looks = new Map(); }
+  /** used: { lists, photos }, to which the lists and the new pictures in it are added. */
+  constructor(file, rels, used) { Object.assign(this, { file, rels, used, looks: new Map() }); }
 
   /** The number of the relationship to something, a new one when there is none yet. */
   link(type, target, outside = false) {
@@ -48,7 +48,7 @@ export class Writer {
     const { file } = this, d = e.dataset, parts = { ...file.p.get(+d.p || 0).parts }, style = d.s ?? (/^h[123]$/.test(e.localName) ? file.styles.for(e.localName) : undefined), base = file.styles.p(style).num;
     if (style) parts.pStyle = `<w:pStyle w:val="${encode(style)}"/>`;
     if (d.num !== undefined ? +d.num !== base?.id || +(d.lv ?? 0) !== base?.level : base) parts.numPr = `<w:numPr><w:ilvl w:val="${d.lv ?? 0}"/><w:numId w:val="${d.num ?? 0}"/></w:numPr>`;
-    if (+d.num) this.lists.add(+d.num);
+    if (+d.num) this.used.lists.add(+d.num);
     if (d.sect) parts.sectPr = section(file.sections[d.sect]);
     this.out = ''; this.open = '';
     const inside = [...e.childNodes], empty = e.textContent === '' && !e.querySelector('img,.x,.m,br:not(:last-child)') && e.querySelector('span[data-r]');
@@ -117,6 +117,7 @@ export class Writer {
   picture(img) {
     const name = img.dataset.m;
     if (!name) return '';
+    this.used.photos.add(name);
     const cx = Math.round((parseFloat(img.style.width) || 100) * EMU), cy = Math.round((parseFloat(img.style.height) || 100) * EMU), n = ++this.file.keys, a = 'http://schemas.openxmlformats.org/drawingml/2006/';
     return `<w:r><w:drawing><wp:inline xmlns:wp="${a}wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Picture ${n}"/><a:graphic xmlns:a="${a}main"><a:graphicData uri="${a}picture"><pic:pic xmlns:pic="${a}picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="Picture ${n}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="${REL}" r:embed="${this.link('image', name)}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
@@ -174,8 +175,9 @@ export function section(s) {
 
 /** The files of the package with their changes, as one new file. blocks: the elements on the page. */
 export async function write(file, root) {
-  const changed = new Map(), lists = new Set(), body = new Writer(file, { ...file.links }, lists), types = [];
-  for (const id in file.edges) if (!file.links[id]) { const { name } = file.edges[id]; body.rels[id] = { type: REL + (name.includes('header') ? '/header' : '/footer'), target: name, outside: false }; body.added.push(id); }
+  const changed = new Map(), used = { lists: new Set(), photos: new Set() }, body = new Writer(file, { ...file.links }, used), types = [];
+  const seen = new Set([...file.sections, file.last].flatMap((s) => Object.values(s.edges)));                 // a step back leaves headers that nobody needs
+  for (const id of seen) if (!file.links[id]) { const { name } = file.edges[id]; body.rels[id] = { type: REL + (name.includes('header') ? '/header' : '/footer'), target: name, outside: false }; body.added.push(id); }
   body.pairs(root);
   const { source, open, shut } = file.body, text = body.blocks(root.children);
   changed.set(file.main, source.slice(0, open) + text + section(file.last) + source.slice(shut));
@@ -184,18 +186,19 @@ export async function write(file, root) {
   other('word/styles.xml', TYPE + 'styles+xml', 'styles', file.styles.xml);
   other('word/settings.xml', TYPE + 'settings+xml', 'settings', settings(file));
 
-  for (const id in file.edges) {                                                // headers and footers that were changed or made here
+  for (const id of seen) {                                                      // headers and footers that were changed or made here
     const e = file.edges[id];
-    if (!e.changed) continue;
-    const w = new Writer(file, { ...e.rels }, lists), box = document.createElement('div'), kind = e.name.includes('header') ? 'hdr' : 'ftr';
+    if (!e?.changed) continue;
+    const w = new Writer(file, { ...e.rels }, used), box = document.createElement('div'), kind = e.name.includes('header') ? 'hdr' : 'ftr';
     box.innerHTML = e.html; w.pairs(box);
     changed.set(e.name, `${TOP}${e.top ?? `<w:${kind} xmlns:w="${W}" xmlns:r="${REL}">`}${w.blocks(box.children) || '<w:p/>'}</w:${kind}>`);
     if (!file.files.has(e.name)) types.push([e.name, TYPE + (kind === 'hdr' ? 'header+xml' : 'footer+xml')]);
+    if (!file.files.has(e.name)) for (const id in e.rels) { w.added.push(id); used.photos.add(e.rels[id].target); }                 // a letterhead that came from a template
     relations(e.name, w, changed);
   }
-  other('word/numbering.xml', TYPE + 'numbering+xml', 'numbering', file.lists.xml(lists));
+  other('word/numbering.xml', TYPE + 'numbering+xml', 'numbering', file.lists.xml(used.lists));
   relations(file.main, body, changed);
-  for (const [name, bytes] of file.added) changed.set(name, bytes);
+  for (const name of used.photos) if (file.added.has(name)) changed.set(name, file.added.get(name));
 
   const list = '[Content_Types].xml';
   let kinds = await file.files.get(list).text();

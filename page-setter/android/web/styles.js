@@ -2,6 +2,9 @@
 import { join, letters, paragraph, partsOf } from './format.js';
 import { encode } from './xml.js';
 
+/** What Word takes where a file says nothing. */
+const USUAL = { p: { before: 0, after: 0, lines: 12, rule: 5, left: 0, right: 0, first: 0, align: 0 }, r: { font: 'Times New Roman', size: 10, sizeBi: 10 } };
+
 export class Styles {
   list = new Map(); normal = 'Normal'; changed = new Set(); known = new Map();
 
@@ -23,7 +26,7 @@ export class Styles {
   p(id = this.normal, table) {
     const key = 'p' + id;
     if (!table && this.known.has(key)) return this.known.get(key);
-    const all = Object.assign({ before: 0, after: 0, lines: 12, rule: 5, left: 0, right: 0, first: 0, align: 0 }, paragraph(this.first.p), table && paragraph(table), ...this.chain(this.list.has(id) ? id : this.normal).map((s) => paragraph(s.p)));
+    const all = Object.assign({ ...USUAL.p }, paragraph(this.first.p), table && paragraph(table), ...this.chain(this.list.has(id) ? id : this.normal).map((s) => paragraph(s.p)));
     if (!table) this.known.set(key, all);
     return all;
   }
@@ -31,8 +34,14 @@ export class Styles {
   /** The same for its letters. What no style says is undefined. */
   r(id = this.normal) {
     const key = 'r' + id;
-    if (!this.known.has(key)) this.known.set(key, Object.assign({ font: 'Times New Roman', size: 10, sizeBi: 10 }, letters(this.first.r, this.theme), ...this.chain(this.list.has(id) ? id : this.normal).map((s) => letters(s.r, this.theme))));
+    if (!this.known.has(key)) this.known.set(key, Object.assign({ ...USUAL.r }, letters(this.first.r, this.theme), ...this.chain(this.list.has(id) ? id : this.normal).map((s) => letters(s.r, this.theme))));
     return this.known.get(key);
+  }
+
+  /** What a style is built on: another one, or what holds in the whole file. */
+  under(id) {
+    const { based } = this.list.get(id);
+    return this.list.has(based) && based !== id ? { p: this.p(based), r: this.r(based) } : { p: { ...USUAL.p, ...paragraph(this.first.p) }, r: { ...USUAL.r, ...letters(this.first.r, this.theme) } };
   }
 
   /** What a style for letters adds. */
@@ -69,6 +78,7 @@ export class Styles {
   get xml() {
     if (!this.changed.size) return;
     const one = (s) => {
+      if (s.xml) return s.xml;                                                  // it came from another file
       const p = join('p', s.p), r = join('r', s.r), look = (p && `<w:pPr>${p}</w:pPr>`) + (r && `<w:rPr>${r}</w:rPr>`);
       if (!s.e) return `<w:style w:type="paragraph"${s.id === this.normal ? ' w:default="1"' : ''} w:styleId="${encode(s.id)}"><w:name w:val="${encode(s.name)}"/>${s.based ? `<w:basedOn w:val="${encode(s.based)}"/>` : ''}<w:qFormat/>${look}</w:style>`;
       const kids = s.e.kids.filter((k) => k.name !== 'w:pPr' && k.name !== 'w:rPr'), late = kids.findIndex((k) => /^w:(tblPr|trPr|tcPr|tblStylePr)$/.test(k.name)), at = late < 0 ? kids.length : late;

@@ -89,3 +89,32 @@ export const files = [
 
 /** The file itself. changes: { name: content } in the place of its own parts. */
 export const rich = (changes = {}) => zip([], files.map(([n, d]) => [n, changes[n] ?? d]));
+
+// ---------- letters of a user, from which templates are made ----------
+/** A line of a letter: its text, and { align: left, center, right or both; left, first, size, bold, under, color, font }. */
+const line = ([text, { align = 'left', left = 0, first = 0, size = 11, bold, under, color, font, photo } = {}]) => {
+  const look = `${font ? `<w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/>` : ''}${bold ? '<w:b/>' : ''}${color ? `<w:color w:val="${color}"/>` : ''}${size === 11 ? '' : `<w:sz w:val="${size * 2}"/><w:szCs w:val="${size * 2}"/>`}${under ? '<w:u w:val="single"/>' : ''}`;
+  return p((text ? r(text, look) : '') + (photo ? inline(762000, 381000) : ''), `${left || first ? `<w:ind${left ? ` w:left="${left * 20}"` : ''}${first ? ` w:firstLine="${first * 20}"` : ''}/>` : ''}${align === 'left' ? '' : `<w:jc w:val="${align}"/>`}`);
+};
+export const long = 'Yeh letter ka paragraph hai jisme poori baat likhi jati hai, isliye yeh ek line se lamba hai aur agli line tak jata hai.';
+const right = { left: 297 }, text = { align: 'both', first: 36 };
+export const school = (photo) => [['ABC PUBLIC SCHOOL', { align: 'center', size: 20, bold: true, color: '000080', photo }], ['Gandhi Nagar, Patna - 800001', { align: 'center' }]];
+export const sample = [['Ref No: ABC/12'], ['Date: 5 March 2026', { align: 'right' }], [''], ['To,'], ['The Manager,'], ['State Bank, Patna'], [''], ['Subject: Leave', { align: 'center', bold: true, under: true }], [''], ['Dear Sir,'], [''],
+  [long, text], [''], [long, text], [''], ['Yours faithfully,', right], [''], [''], ['Ram Kumar', { ...right, bold: true }], ['Principal', right]];
+
+/** A letter as a file. head: where its letterhead is: "header", "first" (in the header of the first page, with another one on the next pages), "text" or ""; photo: with a logo; paper: [top, bottom, left, right] in twips. */
+export function letter({ head = 'header', photo = false, lines = sample, paper = [2268, 1418, 1701, 1134], wide = false, foot = 'Phone: 0612-1234567' } = {}) {
+  const parts = { header: school(photo), first: [['ABC PUBLIC SCHOOL (contd.)', { align: 'center' }]] }[head], edges = parts ? [['header1', 'header', 'default', parts]] : [], [w, h] = wide ? [16838, 11906] : [11906, 16838];
+  if (head === 'first') edges.push(['header2', 'header', 'first', school(photo)]);
+  if (foot && head !== 'text') edges.push(['footer1', 'footer', 'default', [[foot, { align: 'center', size: 9 }]]]);
+  const refs = edges.map(([n, kind, type]) => `<w:${kind}Reference w:type="${type}" r:id="${n}"/>`).join(''), pic = [['rIdPic', 'image', 'media/image1.png']];
+  return zip([], [
+    ['[Content_Types].xml', `${TOP}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>${[['document', 'document.main'], ['styles', 'styles'], ...edges].map(([n, t]) => `<Override PartName="/word/${n}.xml" ContentType="${TYPE}${t}+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels', relations([['rId1', 'officeDocument', 'word/document.xml']])],
+    ['word/document.xml', `${TOP}<w:document ${NS}><w:body>${[...(head === 'text' ? [...school(photo), ['']] : []), ...lines].map(line).join('')}<w:sectPr>${refs}<w:pgSz w:w="${w}" w:h="${h}"${wide ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="${paper[0]}" w:right="${paper[3]}" w:bottom="${paper[1]}" w:left="${paper[2]}" w:header="567" w:footer="567" w:gutter="0"/>${head === 'first' ? '<w:titlePg/>' : ''}</w:sectPr></w:body></w:document>`],
+    ['word/_rels/document.xml.rels', relations([['rId1', 'styles', 'styles.xml'], ...edges.map(([n, kind]) => [n, kind, n + '.xml']), ...pic])],
+    ['word/styles.xml', `${TOP}<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Cambria" w:hAnsi="Cambria" w:cs="Mangal"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>`],
+    ...edges.flatMap(([n, kind, , lines]) => [[`word/${n}.xml`, `${TOP}<w:${kind === 'header' ? 'hdr' : 'ftr'} ${NS}>${lines.map(line).join('')}</w:${kind === 'header' ? 'hdr' : 'ftr'}>`], ...(photo && kind === 'header' ? [[`word/_rels/${n}.xml.rels`, relations(pic)]] : [])]),
+    ...(photo ? [['word/media/image1.png', png]] : []),
+  ]);
+}

@@ -3,15 +3,13 @@
 import { blockOf, isParagraph, offset, paragraphOf, spot, textOf } from './dom.js';
 import { ready } from './fonts.js';
 import { bullets, numbers } from './lists.js';
+import { dress, empty, inside, shape, twin } from './paras.js';
 import { LINK, PLAIN, altered, cut, edit, fill, hex, lookAt, pieces, read, seen } from './runs.js';
 import { addColumn, addRow, grid, newTable, removeColumn, removeRow } from './table.js';
 
 const PAUSE = 400, SOON = 280, STEPS = 200, HEAVY = 2e7;                        // ms without a letter that end a step, and until the pages are worked out; steps that are kept, and their letters
 const make = (tag) => document.createElement(tag), ALL = 'p,h1,h2,h3';
 const STRAY = 'font,div,span:not([class]):not([data-r]),:is(b,i,u,s,sup,sub,a,span,ins)[style]';          // what a browser leaves behind, but no Word file has
-
-/** All paragraphs in a block. */
-export const inside = (block) => isParagraph(block) ? [block] : [...block.querySelectorAll(ALL)];
 
 /** Blocks from their HTML. */
 export function elements(html) {
@@ -21,13 +19,10 @@ export function elements(html) {
   return html.map((h) => { t.innerHTML = h; return t.content.firstElementChild ?? empty(); });
 }
 
-/** An empty paragraph. */
-export function empty() { const p = make('p'); p.append(make('br')); return p; }
-
 export class Editor {
   touched = new Set(); near = new Set(); dirty = new Set(); was = new WeakMap(); list = []; steps = []; at = 0;
 
-  /** on: { write(kind), state(), copy(what), paste(data) }: what the app does when something was written, when the cursor has moved, and with the clipboard. */
+  /** on: { write(kind), state(), copy(taken, data, gone), paste(data) }: what the app does when something was written, when the cursor has moved, and with the clipboard. */
   constructor(pages, look, on) {
     Object.assign(this, { pages, look, on, doc: pages.doc });
     const { doc } = this, listen = (name, work, on = doc) => on.addEventListener(name, work.bind(this));
@@ -39,8 +34,8 @@ export class Editor {
     listen('compositionstart', () => { this.composing = true; const { place } = this; if (place && !place.one) this.quiet(() => this.select(this.remove(place.a, place.z))); });
     listen('compositionend', () => { this.composing = false; this.soon(); });
     listen('keydown', this.key);
-    listen('copy', (e) => { e.preventDefault(); if (!this.place?.one) this.on.copy(this.taken(), e.clipboardData); });
-    listen('cut', (e) => { e.preventDefault(); if (this.place?.one || this.locked) return; this.on.copy(this.taken(), e.clipboardData); this.erase(); });
+    listen('copy', (e) => { e.preventDefault(); if (!this.place?.one) this.on.copy(this.taken(), e.clipboardData, false); });
+    listen('cut', (e) => { e.preventDefault(); if (this.place?.one || this.locked) return; this.on.copy(this.taken(), e.clipboardData, true); this.erase(); });
     listen('paste', (e) => { e.preventDefault(); if (!this.locked) this.on.paste(e.clipboardData); });
     listen('dragstart', (e) => e.preventDefault());
     document.fonts.addEventListener('loadingdone', () => { if (this.file) this.measure(); });                  // letters have another width now
@@ -100,6 +95,12 @@ export class Editor {
     const one = a.p === z.p && a.at === z.at;
     getSelection().setBaseAndExtent(...spot(a.p, a.at, one && a.at > 0), ...spot(z.p, z.at, z.at > 0));
     this.kept = { a, z, one };
+  }
+
+  /** The cursor after a change of the text around it. The keyboard of the phone does not come for that. */
+  stay({ a, z }) {
+    const s = getSelection();
+    if (s.rangeCount && this.doc.contains(s.anchorNode)) this.select(a, z); else this.kept = { a, z, one: a.p === z.p && a.at === z.at };
   }
 
   /** A place as numbers, which stay right when the elements are made anew. */
@@ -191,8 +192,8 @@ export class Editor {
   }
 
   // ---------- steps back and forth ----------
-  /** Ends a step: what has changed since the last one can be taken back at once. */
-  commit() {
+  /** Ends a step: what has changed since the last one can be taken back at once. kind: what the step is. */
+  commit(kind = 'letter') {
     clearTimeout(this.pause);
     if (!this.file) return;
     if (this.blank) { const { place } = this; if (place?.one && this.blank.p === place.a.p && this.blank.at === place.a.at) return; this.clean(); }        // a look is waiting for its first letter
@@ -206,7 +207,7 @@ export class Editor {
       const before = old.slice(a, old.length - z).map((e) => was.get(e)), after = now.slice(a, now.length - z).map((e) => { if (dirty.has(e) || !was.has(e)) was.set(e, e.outerHTML); return was.get(e); });
       if (other || before.length !== after.length || before.some((h, i) => h !== after[i])) {
         this.steps.length = this.at;
-        this.steps.push({ at: a, before, after, from: this.start, to: this.mark(), more: other && [this.more, more], size: [...before, ...after].reduce((n, h) => n + h.length, 0) });
+        this.steps.push({ kind, at: a, before, after, from: this.start, to: this.mark(), more: other && [this.more, more], size: [...before, ...after].reduce((n, h) => n + h.length, 0) });
         for (let size = this.steps.reduce((n, s) => n + s.size, 0); this.steps.length > 1 && (this.steps.length > STEPS || size > HEAVY);) size -= this.steps.shift().size;
         this.at = this.steps.length;
         this.saved = false;
@@ -237,13 +238,20 @@ export class Editor {
   /** Works out all pages anew, for everything may have another size. */
   measure() {
     const { doc, pages } = this;
+    this.note(this.watch.takeRecords());
     pages.paper([...doc.children].filter((e) => e.dataset.sect !== undefined));
     for (const e of doc.children) if (e.querySelector('.t')) pages.finish(e);
     pages.update(); this.watch.takeRecords();
   }
 
-  /** After styles, margins, headers or footers have changed. */
-  dressed() { this.look.restyle(); this.note(this.watch.takeRecords()); this.measure(); this.moved = true; }
+  /** After styles, margins, headers or footers have changed: the pages are worked out anew at the end of the step. */
+  dressed() {
+    const { doc, pages } = this;
+    this.look.restyle();
+    pages.paper([...doc.children].filter((e) => e.dataset.sect !== undefined));
+    for (const e of doc.children) if (e.querySelector('.t')) pages.finish(e);
+    this.moved = true;
+  }
 
   /** Does something as one step. */
   act(work, kind = 'command') {
@@ -252,9 +260,20 @@ export class Editor {
     this.start = this.mark(); this.acting = true;
     try { return work(); } finally {
       this.acting = false;
-      this.commit(); this.reveal(); this.seen();
-      this.on.write(kind);
+      this.commit(kind); this.reveal();
+      this.on.write(kind); this.seen();
     }
+  }
+
+  /** Does something before the user has: the document begins with it, so it is no step that he could take back. */
+  begin(work) {
+    const { doc, was, dirty } = this, at = this.mark();
+    this.acting = true;
+    try { work(); } finally { this.acting = false; }
+    this.settle();
+    for (const e of dirty) was.set(e, e.outerHTML);
+    this.list = [...doc.children]; this.more = this.file.state; dirty.clear(); this.shifted = false; this.start = null;
+    if (at) this.stay({ a: this.find(at.a), z: this.find(at.z) });
   }
 
   /** Does something that belongs to what is being written. */
@@ -345,21 +364,8 @@ export class Editor {
     this.select({ p: at.p, at: at.at + text.length });
   }
 
-  /** Changes a tag, for a heading is another element than text. */
-  rename(p, tag) {
-    if (p.localName === tag) return p;
-    const n = make(tag);
-    for (const { name, value } of p.attributes) n.setAttribute(name, value);
-    n.append(...p.childNodes); p.replaceWith(n);
-    return n;
-  }
-
   /** Gives a paragraph a style: title, h1, h2, h3, list or body. */
-  dress(p, role) {
-    const { styles } = this.file, id = styles.for(role), q = this.rename(p, role[0] === 'h' ? role : 'p');
-    if (id === styles.normal) delete q.dataset.s; else q.dataset.s = id;
-    return q;
-  }
+  dress(p, role) { return dress(p, role, this.file); }
 
   enter() {
     this.act(() => {
@@ -368,7 +374,7 @@ export class Editor {
       let { p, at } = this.place.a;
       const [left, right] = cut(read(p, file), at), role = file.styles.role(p.dataset.s);
       if (!left.length && !right.length && +p.dataset.num) { this.select({ p: this.plain(p), at: 0 }); return; }              // Enter in an empty item ends the list
-      const next = this.twin(p), like = { ...(left.at(-1)?.look ?? right[0]?.look ?? read(p, file).look), a: '' };
+      const next = twin(p), like = { ...(left.at(-1)?.look ?? right[0]?.look ?? read(p, file).look), a: '' };
       if (p.dataset.sect !== undefined) { next.dataset.sect = p.dataset.sect; delete p.dataset.sect; }                        // a section ends with its last paragraph
       p.after(next);
       fill(p, left, like); fill(next, right, like);
@@ -429,7 +435,7 @@ export class Editor {
       if (join) { first.remove(); first = p; }
     }
     if (right.length)
-      if (isPlain(last)) { fill(last, [...read(last, file), ...right]); tail = last; } else { tail = this.twin(p); fill(tail, right); last.after(tail); }
+      if (isPlain(last)) { fill(last, [...read(last, file), ...right]); tail = last; } else { tail = twin(p); fill(tail, right); last.after(tail); }
     let next = tail ?? last.nextElementSibling;
     if (!caret && !(next && isParagraph(next))) { next = left.length ? empty() : p; last.after(next); if (next === p) fill(p, []); }                  // below a table stands a paragraph
     if (!left.length && next !== p) p.remove();
@@ -438,9 +444,6 @@ export class Editor {
     this.select(caret);
     return { first: blockOf(doc, first), last: blockOf(doc, last) };
   }
-
-  /** An empty copy of a paragraph, with nothing that belongs to only one. */
-  twin(p) { const n = p.cloneNode(false); for (const k of ['k', 'n', 'z', 'e', 'tall', 'sect']) delete n.dataset[k]; return n; }
 
   /** The end of the text, as a place. */
   end() { const p = this.doc.lastElementChild, at = textOf(p).length; return { a: { p, at }, z: { p, at }, one: true }; }
@@ -519,7 +522,7 @@ export class Editor {
 
   // ---------- paragraphs ----------
   /** Changes how a paragraph stands. what: as lines() in change.js takes it. */
-  shape(p, what) { const { p: formats, styles } = this.file, n = formats.change(+p.dataset.p || 0, what, styles.p(p.dataset.s)); if (n) { if (+p.dataset.p !== n) p.dataset.p = n; } else delete p.dataset.p; }
+  shape(p, what) { shape(p, what, this.file); }
 
   /** Does something with each selected paragraph. */
   each(work) { this.act(() => { const { place } = this; if (!place) return; const at = this.mark(place); for (const p of this.between(place.a.p, place.z.p)) work(p); this.restore(at); }); }
@@ -565,7 +568,7 @@ export class Editor {
     this.act(() => {
       const { place, file } = this;
       if (!place || place.a.p.closest('td')) return;
-      const { p, at } = place.one ? place.a : this.remove(place.a, place.z), [left, right] = cut(read(p, file), at), next = this.twin(p), br = make('br');
+      const { p, at } = place.one ? place.a : this.remove(place.a, place.z), [left, right] = cut(read(p, file), at), next = twin(p), br = make('br');
       br.className = 'page';
       if (p.dataset.sect !== undefined) { next.dataset.sect = p.dataset.sect; delete p.dataset.sect; }
       p.after(next);
@@ -587,6 +590,7 @@ export class Editor {
     this.act(() => {
       const t = newTable(Array(rows).fill([]), Array(columns).fill(Math.round(9000 / columns)), this.file);
       if (this.cell) this.cell.table.after(t); else this.insert([t]);
+      this.on.drawn(t);
       this.select({ p: t.querySelector('p'), at: 0 });
     });
   }
@@ -601,6 +605,7 @@ export class Editor {
       const at = { above: c.row, below: c.row + c.high, left: c.column, right: c.column + c.wide }[what];
       if (what === 'above' || what === 'below') addRow(t, at); else if (what === 'left' || what === 'right') addColumn(t, at, file); else if (what === 'row') removeRow(t, c.row); else removeColumn(t, c.column, file);
       const all = grid(t), td = c.td.isConnected && what !== 'row' && what !== 'column' ? all[what === 'below' ? at : what === 'above' ? at : c.row][what === 'left' || what === 'right' ? at : c.column] : all[Math.min(c.row, all.length - 1)][Math.min(c.column, all[0].length - 1)];
+      this.on.drawn(t);
       this.select({ p: td.querySelector(ALL), at: 0 });
     });
   }
@@ -626,9 +631,8 @@ export class Editor {
     for (const [p, a, z] of this.parts(place)) {
       const b = blockOf(this.doc, p), text = textOf(p).slice(a, z);
       if (isParagraph(b) || b.contains(place.a.p) && b.contains(place.z.p) && p.closest('td') === place.a.p.closest('td') && place.a.p.closest('td') === place.z.p.closest('td')) {
-        const q = p.cloneNode(false);
+        const q = twin(p);
         fill(q, cut(cut(read(p.cloneNode(true), file), z)[0], a)[1]);
-        for (const k of ['k', 'n', 'z', 'e', 'tall', 'sect', 'sdt']) delete q.dataset[k];
         blocks.push(q); lines.push(text); continue;
       }
       if (!tables.has(b)) { const t = b.cloneNode(true); delete t.dataset.k; tables.set(b, { t, all: inside(b), copy: inside(t), rows: new Map() }); blocks.push(t); }
@@ -674,6 +678,19 @@ export class Editor {
     if (box) return box;
     const n = s.focusNode, e = n.nodeType === 1 ? n.childNodes[s.focusOffset] ?? n : n.parentElement, q = (e.nodeType === 1 ? e : e.parentElement).getBoundingClientRect();
     return new DOMRect(q.left, q.top, 0, Math.min(q.height, 40) || 16);
+  }
+
+  /** Scrolls to a block or cell. */
+  show(e) {
+    const { main } = this.pages, m = main.getBoundingClientRect(), b = e?.getBoundingClientRect();
+    if (b && (b.top < m.top + 8 || b.bottom > m.bottom - 8)) main.scrollTop += b.top - m.top - Math.max(16, Math.min(m.height / 4, m.height - b.height - 16));
+  }
+
+  /** Shows for a moment what is new. */
+  flash(all) {
+    const h = new Highlight(...all.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r; }));
+    CSS.highlights.set('new', h);
+    setTimeout(() => { if (CSS.highlights.get('new') === h) CSS.highlights.delete('new'); }, 6000);
   }
 
   /** Scrolls so that the cursor can be seen. */

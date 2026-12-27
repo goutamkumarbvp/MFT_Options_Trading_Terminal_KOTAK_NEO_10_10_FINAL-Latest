@@ -62,3 +62,14 @@ export function ink(parts, what, style = {}) {
   if (what.bare) { put('highlight'); put('shd', style.shade && style.shade !== 'auto' && '<w:shd w:val="clear" w:color="auto" w:fill="auto"/>'); }
   return all;
 }
+
+/** A section with another page. what: { wide, high } in pt, { top, bottom, left, right, head, foot } in cm, first: the first page has a header of its own. The same one when nothing is different. */
+export function paper(section, what) {
+  if (Object.entries(what).every(([k, v]) => typeof v === 'boolean' ? section[k] === v : Math.abs(section[k] - v) < 0.002)) return section;
+  const { xml, ...s } = { ...section, ...what }, cm = (n) => Math.round(n / 2.54 * 1440), parts = { ...s.parts };
+  parts.pgSz = `<w:pgSz w:w="${twips(s.wide)}" w:h="${twips(s.high)}"${s.wide > s.high ? ' w:orient="landscape"' : ''}/>`;
+  parts.pgMar = `<w:pgMar w:top="${cm(s.top)}" w:right="${cm(s.right)}" w:bottom="${cm(s.bottom)}" w:left="${cm(s.left)}" w:header="${cm(s.head)}" w:footer="${cm(s.foot)}" w:gutter="0"/>`;
+  delete parts.docGrid; delete parts.titlePg;                                   // no line grid
+  if (s.first) parts.titlePg = '<w:titlePg/>';
+  return { ...s, parts, edges: { ...s.edges } };
+}

@@ -115,6 +115,7 @@ export class WordFile {
 
   /** Takes a new picture into the file, and tells its name there. */
   add(bytes, kind) {
+    for (const [name, old] of this.added) if (old === bytes) return name;
     let n = 1;
     while (this.files.has(`word/media/photo${n}.${kind}`) || this.added.has(`word/media/photo${n}.${kind}`)) n++;
     this.added.set(`word/media/photo${n}.${kind}`, bytes);

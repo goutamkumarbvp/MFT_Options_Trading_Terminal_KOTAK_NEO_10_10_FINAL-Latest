@@ -1,7 +1,6 @@
 // What comes into a page from outside: text and web pages as blocks, like the answers of an AI (see answer.js), and blocks as elements of the page.
 // More than an answer has: the align of a block, 1 centre or 2 right; the under and the picture of a run; a cell { inside: blocks, wide, high } that goes over several places.
 import { html, isMarkdown, markdown } from './answer.js';
-import { textOf } from './dom.js';
 import { bullets, numbers } from './lists.js';
 import { photo } from './picture.js';
 import { LINK, PLAIN, altered, fill, pieces } from './runs.js';
@@ -11,7 +10,7 @@ const make = (kind, more) => ({ kind, runs: [], level: 0, number: 0, hindi: fals
 
 // ---------- plain text ----------
 const bullet = /^\s*[•●○◦▪■►➢✓✔·*–—-]\s+(?=\S)/, starts = /^\s*(?:[•●○◦▪■►➢✓✔·*–—-]\s|\(?(?:\d{1,3}|[A-Za-z०-९]{1,2})[.)]\s|\d{1,2}(?:\.\d{1,2})+\.?\s)/;
-const sure = /^ {0,3}#{1,6} \S|\*\*\S|^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*\||^[ \t]*```|\]\(https?:|\\[(\[]/m;        // marks that only Markdown has
+export const sure = /^ {0,3}#{1,6} \S|\*\*\S|^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*\||^[ \t]*```|\]\(https?:|\\[(\[]/m;        // marks that only Markdown has
 
 /** The blocks of plain text: a paragraph for each line, as in Word. Lines that were cut at a fixed width, as in a PDF, are put together again. */
 export function fromText(text) {
@@ -182,22 +181,4 @@ export function elements(all, file, room = 451) {
     out.push(letters(p, b.runs));
   });
   return out;
-}
-
-/** Copies of elements for another document: their formats, styles, lists and pictures come along. What belongs to the old file alone stays there. */
-export async function carry(all, from, to) {
-  const lists = new Map(), copies = all.map((e) => e.cloneNode(true));
-  for (const top of copies) for (const e of [top, ...top.querySelectorAll('*')]) {
-    const d = e.dataset;
-    if (d.r) d.r = to.r.of(from.r.get(+d.r).parts);
-    if (d.p) d.p = to.p.of(from.p.get(+d.p).parts);
-    if (d.s) { const { list } = from.styles, name = list.get(d.s)?.name.toLowerCase() ?? '', s = to.styles.named(name); if (s && s.id !== to.styles.normal) d.s = s.id; else if (from.styles.role(d.s)) d.s = to.styles.for(from.styles.role(d.s)); else delete d.s; }
-    if (+d.num) { const old = from.lists.nums.get(+d.num); if (!old) delete d.num; else { if (!lists.has(d.num)) lists.set(d.num, to.lists.add(Array.from({ length: 9 }, (_, l) => { const v = from.lists.of(+d.num, l); return { format: v?.format ?? 'decimal', text: v?.text ?? `%${l + 1}.`, start: v?.start || 1 }; }))); d.num = lists.get(d.num); to.lists.use(+d.num, +(d.lv ?? 0)); } }
-    if (d.t) { const { parts, columns } = from.raw[d.t]; d.t = to.raw.push({ parts: { ...parts, tblStyle: undefined }, columns }) - 1; }
-    if (d.m) { const name = d.m; d.m = to.add(from.added.get(name) ?? await from.files.get(name).bytes(), /\w+$/.exec(name)[0].toLowerCase()); e.removeAttribute('src'); }
-    if (e.matches('.m,.x,del')) e.remove(); else for (const k of ['x', 'k', 'sdt', 'sect', 'ts', 'n', 'z', 'e', 'tall']) delete d[k];
-    if (e.localName === 'ins') e.replaceWith(...e.childNodes);
-  }
-  for (const p of copies.flatMap((e) => e.localName === 'table' ? [...e.querySelectorAll('p,h1,h2,h3')] : [e])) if (textOf(p) === '' && !p.querySelector('br')) p.append(document.createElement('br'));
-  return copies;
 }
