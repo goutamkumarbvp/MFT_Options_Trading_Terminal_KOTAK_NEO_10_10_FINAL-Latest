@@ -798,7 +798,10 @@ namespace PageSetter
             s.Typing = d.Typing && d.Stop - d.Start == 1;
             if (size > 60000) Tell("Lamba document hai, set ho raha hai...");
             bool track = w.Doc.Yes("TrackRevisions");
-            if (d.Copy == null) try { d.Copy = s.Backup(); } catch (WordError e) { Disk.Log(e); d.Copy = ""; }
+            if (d.Copy == null)
+                try { d.Copy = s.Backup(); }
+                catch (WordError e) { Disk.Log(e); d.Copy = ""; }
+                catch (OutOfMemoryException e) { Disk.Log(e); d.Copy = ""; }    // a great many photos, on an old computer
             if (track) w.Doc.Set("TrackRevisions", false);
             try { s.Whole(w.Cursor, asked); }
             finally { if (track) w.Doc.Set("TrackRevisions", true); }

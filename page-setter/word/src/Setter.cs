@@ -699,7 +699,7 @@ namespace PageSetter
                 delegate(Place place, int i) { Look k = looks[i]; place.Lines.Want("LeftIndent", k.Left); place.Lines.Want("RightIndent", k.Right); place.Lines.Want("FirstLineIndent", k.First); });
             all.Add(
                 delegate(int i) { return roles[i] == "list" ? "list" : null; },
-                delegate(Place place, int i) { foreach (W p in place.Text.Obj("Paragraphs").Each()) Apart(p.Obj("Style")); });
+                delegate(Place place, int i) { W lines = place.Text.Obj("Paragraphs"), p = lines.Obj("First"); for (int n = lines.Int("Count"); n > 0 && p != null; n--, p = p.Obj("Next")) Apart(p.Obj("Style")); });        // from one to the next: to find number 500, Word would count from the first
             all.Add(
                 delegate(int i) { int side = Side(ps[i], roles[i], looks[i]); return side == Look.Any ? null : (side == ps[i].Align && !ps[i].Styled ? "=" : "") + side; },
                 delegate(Place place, int i) { place.Lines.Want("Alignment", Side(ps[i], roles[i], looks[i])); });

@@ -49,7 +49,7 @@ namespace PageSetter
             return Try(delegate
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(file));
-                using (FileStream f = new FileStream(half, FileMode.Create, FileAccess.Write, FileShare.None, 65536, FileOptions.WriteThrough))
+                using (FileStream f = new FileStream(half, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.WriteThrough))         // large pieces: the disk is waited for after each
                 using (StreamWriter w = new StreamWriter(f, new UTF8Encoding(!file.EndsWith(".xml")))) w.Write(text);         // the mark in front is for Notepad
                 if (File.Exists(file)) File.Replace(half, file, null); else File.Move(half, file);
             });
