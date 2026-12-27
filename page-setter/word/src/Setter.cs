@@ -252,7 +252,7 @@ namespace PageSetter
             return false;
         }
 
-        static int Columns(W table) { try { return table.Obj("Columns").Int("Count"); } catch (WordError) { return 0; } }
+        public static int Columns(W table) { try { return table.Obj("Columns").Int("Count"); } catch (WordError) { return 0; } }
 
         /// <summary>"Page 1 of 3", only where the footer is empty. When it is not wanted, only our own is taken away.</summary>
         void Numbers()
@@ -733,7 +733,7 @@ namespace PageSetter
             {
                 W stops = line.Lines.Obj("TabStops");
                 stops.Do("ClearAll");
-                foreach (string stop in k.Tabs.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) { string[] v = stop.Split(':'); stops.Do("Add", double.Parse(v[0], CultureInfo.InvariantCulture), int.Parse(v[1]), int.Parse(v[2])); }
+                foreach (Match m in Regex.Matches(k.Tabs, @"(-?[0-9]+(?:\.[0-9]+)?):([0-9]):([0-9])")) stops.Do("Add", double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value));
             });
         }
 

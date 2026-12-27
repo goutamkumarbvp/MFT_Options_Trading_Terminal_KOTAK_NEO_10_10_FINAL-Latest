@@ -12,13 +12,17 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: ['new_page typing paste old_file documents', 'grammar wide_table closed window template:typed template:more', 'own_ai:program speed trouble long']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with: {python-version: '3.12'}
       - run: pip install --quiet pywin32 lxml dnfile pillow
-      - run: python page-setter/word/tests/windows.py "${{ runner.temp }}\work"
+      - run: python page-setter/word/tests/windows.py "${{ runner.temp }}\work" ${{ matrix.tests }}
       - uses: actions/upload-artifact@v7
         if: always()
-        with: {name: page-setter, path: '${{ runner.temp }}\work'}
+        with: {name: 'page-setter-${{ strategy.job-index }}', path: '${{ runner.temp }}\work'}

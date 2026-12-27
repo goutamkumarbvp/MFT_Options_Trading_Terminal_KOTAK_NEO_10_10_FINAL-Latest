@@ -69,6 +69,11 @@ def story():
     n = len(asked()); User(g).click(g.main.end - 1); yield 0.5; click(BUTTON); yield from until(lambda: seen('andar click')); check('kaunsi table: poochha', seen('us table ke andar click karein') and len(asked()) == n, news())
     User(g).click(cell(g, '50001')); yield 0.4; click(BUTTON); yield from waiting(n); yield from until(lambda: seen('khane bhar gaye')); yield from settled(3); print(news())
     check('do alag naam: khali chhoda; Excel ki tarah likha ID mila', grid(g)[1:] == [['50001', '', 'Patna'], ['0050002', 'Neha Rani', 'Gaya']] and seen('do alag data mile, isliye khali chhode: 50001.'), (grid(g), news())); check('doosri table waisi hi', grid(g, 1) == [['Nadi', 'Lambai'], ['Ganga', '']], grid(g, 1))
+    # a table with one cell over the whole width at its top: Word has to be asked where each one is
+    h = Doc('Document5'); rows = table([['HRMS ID', 'Name', 'PF No.'], ['20240021', '', '']]); t = rows[0].cell[0]
+    for p in rows: p.cell = (t, p.cell[1] + 1, p.cell[2])
+    h.main.paras = [P('Nayi soochi'), P('Naye karmchari', cell=(t, 0, 0), mark='\a'), P(cell=(t, 0, -1), mark='\a'), *rows, P()]; app.show(h); yield from settled(6); app.front(h); User(h).click(cell(h, '20240021')); yield 0.4; n = len(asked()); click(BUTTON); yield from waiting(n); yield from until(lambda: grid(h)[2][1] != ''); yield from settled(3)
+    check('upar judi hui row: sahi khane bhare', grid(h) == [['Naye karmchari'], ['HRMS ID', 'Name', 'PF No.'], ['20240021', 'Anil Singh', '0098765']], (grid(h), news()))
     # a table of words: Ctrl+Alt+G asks what stands there, as always
     n = len(asked()); app.front(g); yield 0.4; User(g).click(cell(g, 'Ganga')); yield 0.4; User(g).key('ctrl', 'alt', 'g'); yield from waiting(n); check('bina ID wali table: Ctrl+Alt+G pehle jaisa', 'Fill in the table' not in asked()[-1]['q'] and 'Ganga' in asked()[-1]['q'], asked()[-1]['q'])
 

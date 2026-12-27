@@ -1149,9 +1149,8 @@ namespace PageSetter
             {
                 foreach (KeyValuePair<Cell, string> x in all)
                 {
-                    W cell = x.Key.At.Obj("Range");
-                    size += x.Value.Length - cell.Str("Text").TrimEnd('\r', '\a').Length;       // blanks may have stood there
-                    cell.Set("Text", x.Value);
+                    size += x.Value.Length - x.Key.Size;                        // blanks may have stood there
+                    (x.Key.At ?? table.Obj("Cell", x.Key.Row, x.Key.Column)).Obj("Range").Set("Text", x.Value);
                 }
                 if (all.Count > 0 && S.Auto && d.Ours && Barred(w.Doc, d) == null) s.TableAt(table, false);
             });

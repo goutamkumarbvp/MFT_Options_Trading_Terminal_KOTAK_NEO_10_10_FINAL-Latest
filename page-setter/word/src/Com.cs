@@ -31,7 +31,6 @@ namespace PageSetter
     {
         const int Lcid = 1033, Get = 3, Put = 4;
         static readonly Dictionary<string, int> ids = new Dictionary<string, int>();    // "Range.Text" -> Word's number for it
-        static readonly Dictionary<string, bool> has = new Dictionary<string, bool>();  // whether this Word has it at all
         static readonly List<object> open = new List<object>();
         public static int Patience;                                                     // milliseconds to keep trying while Word is busy
         public static ThreadStart First;                                                // called once, right before the next change
@@ -49,7 +48,7 @@ namespace PageSetter
         }
 
         /// <summary>Word was closed. The next one can be another version, so its numbers are asked anew.</summary>
-        public static void Closed() { ids.Clear(); has.Clear(); }
+        public static void Closed() { ids.Clear(); }
 
         public W Obj(string name, params object[] a) { object r = Call(name, Get, a); return r == null ? null : new W(r, TypeOf(type, name)); }
         public string Str(string name, params object[] a) { object r = Call(name, Get, a); return r == null ? "" : r.ToString(); }
@@ -58,15 +57,8 @@ namespace PageSetter
         static double Num(object r) { return r is bool ? ((bool)r ? -1 : 0) : r is int ? (int)r : r is double ? (double)r : 0; }
         public bool Yes(string name, params object[] a) { return Num(name, a) != 0; }
 
-        /// <summary>Whether this Word has it at all: Word 2007 and 2010 lack some of what later ones have.</summary>
-        public bool Has(string name)
-        {
-            string key = type + "." + name;
-            bool yes;
-            int id;
-            if (!has.TryGetValue(key, out yes)) has[key] = yes = Ask(name, out id) >= 0;
-            return yes;
-        }
+        /// <summary>Whether this Word has it at all: Word 2007 and 2010 lack some of what later ones have. Asked each time, as an old and a new Word can run side by side.</summary>
+        public bool Has(string name) { int id; return Ask(name, out id) >= 0; }
 
         /// <summary>What all cells of a range in Excel have, one column after the other.</summary>
         public object[] All(string name) { object r = Call(name, Get); return r as object[] ?? new object[] { r }; }

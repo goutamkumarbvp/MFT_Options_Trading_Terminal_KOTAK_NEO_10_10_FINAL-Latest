@@ -282,7 +282,7 @@ namespace PageSetter
             foreach (string p in read) advice[p] = new List<Slip>();
             foreach (Match m in line.Matches(answer))
             {
-                int i = int.Parse(m.Groups[1].Value) - 1;
+                int i = Answer.Number(m.Groups[1].Value) - 1;
                 if (i < 0 || i >= read.Count) continue;
                 List<Slip> slips = advice[read[i]] = Compare(read[i], m.Groups[2].Value);
                 n += slips.Count;

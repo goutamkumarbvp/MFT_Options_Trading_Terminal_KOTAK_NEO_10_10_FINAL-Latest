@@ -286,13 +286,16 @@ namespace PageSetter
             auto.CheckedChanged += Changed; proof.CheckedChanged += Changed; numbers.CheckedChanged += Changed;
             ai.SelectedIndexChanged += Changed; ownName.TextChanged += Changed; ownLink.TextChanged += Changed;
             forms.SelectedIndexChanged += Changed; file.TextChanged += Changed;
+            NumericUpDown into = null;                                          // the one the user has clicked into
             foreach (NumericUpDown n in sides)
             {
                 NumericUpDown side = n;
+                MethodInvoker select = delegate { side.Select(0, side.Text.Length); };        // so that typing replaces the old number
                 side.ValueChanged += Changed;
-                side.Enter += delegate { BeginInvoke(new MethodInvoker(delegate { side.Select(0, side.Text.Length); })); };         // so that typing replaces the old number
+                side.Enter += delegate { into = null; BeginInvoke(select); };
+                side.MouseUp += delegate { if (into != side) select(); into = side; };       // the first click puts the cursor between the digits, so once more when it has ended
             }
-            Deactivate += delegate { foreach (NumericUpDown n in sides) n.Value = Math.Round(n.Value, 2); };       // typed, and then straight back to Word
+            Deactivate += delegate { into = null; foreach (NumericUpDown n in sides) n.Value = Math.Round(n.Value, 2); };       // typed, and then straight back to Word
             always.CheckedChanged += delegate
             {
                 if (!ready || Program.Always(always.Checked) == always.Checked) return;

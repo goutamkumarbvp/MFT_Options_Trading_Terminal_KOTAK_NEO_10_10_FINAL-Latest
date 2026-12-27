@@ -480,7 +480,9 @@ class Table(Com):
         idx = [i for i, p in enumerate(s.st.paras) if p.cell and p.cell[0] is s.t]
         return Range(s.st, s.st.start(idx[0]), s.st.start(idx[-1]) + len(s.st.paras[idx[-1]]))
     def Columns(s): return Coll('Columns', [0] * s.t.cols)
+    def Uniform(s): n = collections.Counter(c.i for c in s.Range().Cells().items); return not s.t.joined and len(set(n.values())) == 1
     def Rows(s): return Rows(s.st, s.t)
+    def Cell(s, r, c): return next((x for x in s.Range().Cells().items if (x.i, x.j) == (r - 1, c - 1)), None) or fail('The requested member of the collection does not exist.')
     def Shading(s): return Shading((lambda: s.t.back, lambda v: (s.st.doc.touch(), setattr(s.t, 'back', v))))
     def PreferredWidthType(s): return s.t.pw[0]
     def PreferredWidth(s): return float(s.t.pw[1])

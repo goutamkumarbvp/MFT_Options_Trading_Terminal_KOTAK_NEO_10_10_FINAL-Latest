@@ -247,6 +247,8 @@ namespace PageSetter
             Is("headings start at 1", Md("### A\n#### B"), "h1(A) h2(B)");
             Is("lists", Md("1. ek\n   - andar\n     - aur andar\n2. do\n\nbeech me\n\n3. teen\n- [ ] kaam"), "li0#1(ek) li1(andar) li2(aur andar) li0#2(do) p(beech me) li0#3(teen) li0(☐ kaam)");
             Is("table", Md("| A | B |\n|---|:-:|\n| 1 \\| 2 | **x** |"), "table(A|B|;1 | 2|*x*|;)");
+            List<Block> hindi = Answer.Markdown("योजना:\n\n९. पहला\n१०. दूसरा\n11. teen");
+            Is("list with Hindi digits", Show(hindi) + hindi[1].Count + hindi[2].Count + hindi[3].Count, "p(योजना:) li0#9(पहला) li0#10(दूसरा) li0#11(teen)९. १०. 11. ");
             Is("links", Md("[Wiki][1] ([do](https://b.in/x_y)) https://c.in/z.\n\n[1]: https://a.in/?q=1 \"Wiki\""), "p(Wiki<https://a.in/?q=1> (do<https://b.in/x_y>) https://c.in/z<https://c.in/z>.)");
             Is("plain text stays", Md("2 * 3 * 4 = 24, snake_case_name, \\*tara\\*, 5 < 6 &amp; 7【3†source】"), "p(2 * 3 * 4 = 24, snake_case_name, *tara*, 5 < 6 & 7)");
             Is("Gemini's lists and marks for sources", Md("[cite_start]*   **Ek:** pehla [cite: 1, 2]\n*   do [cite: 3]. [cite_start]Teen[span_0](start_span)[span_0](end_span)\n    *   andar"), "li0(*Ek:* pehla) li0(do. Teen) li1(andar)");

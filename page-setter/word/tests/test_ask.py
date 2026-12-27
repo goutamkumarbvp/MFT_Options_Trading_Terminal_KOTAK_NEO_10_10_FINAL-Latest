@@ -34,6 +34,9 @@ def story():
     u.put('/gpt ' + big); yield 2; yield from u.enter(); yield from until(lambda: 'Lambe sawal ka jawab yeh hai.' in texts()); yield from settled()
     a = asked()[-1]; check('lamba sawal clipboard se gaya', a['url'] == 'https://chatgpt.com/' and a['q'].startswith('lamba bahut'), (a['url'], a['q'][:60]))
     check('lambe sawal ka jawab aaya', 'Lambe sawal ka jawab yeh hai.' in texts(), texts()[-3:]); uniform(d, 'ant')
+    # a list that is numbered in Hindi
+    yield from u.line('/gpt yatra ke kadam'); yield from until(lambda: 'घर बंद करें' in texts()); yield from settled(); x = {p['text']: p for p in d.dump()}
+    check('Hindi ginti wali list', [x.get(t, {}).get('list') for t in ('टिकट बुक करें', 'सामान बाँधें', 'घर बंद करें')] == [(0, 'number')] * 3, x); uniform(d, 'Hindi ginti')
     # the answer stands below a line that was written before: now it is a title
     x = Doc('Document2'); app.show(x); v = User(x); yield from until(lambda: page(x)); yield 0.6
     yield from v.line('Mera Shehar'); yield from v.enter(); yield from v.enter(); yield 1; yield from v.line('/gpt shehar ke baare me ek paragraph'); yield from until(lambda: len(x.dump()[-2]['text']) > 80); yield from settled()

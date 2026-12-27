@@ -1,8 +1,8 @@
 """Page Setter on a real Windows, without Word: RUN-ALL.bat as a user starts it, the quick checks, then tests with the stand-in for Word.
-windows.py work [test[:data]]...     work: a folder for what comes out"""
+windows.py work test[:data]...     work: a folder for what comes out"""
 import ctypes, glob, io, os, re, shutil, subprocess, sys, time, urllib.request, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); WORD = os.path.dirname(HERE)
-OUT = os.path.abspath(sys.argv[1]); TESTS = sys.argv[2:] or 'new_page typing paste old_file documents grammar wide_table closed window template own_ai:program speed trouble long'.split()
+OUT = os.path.abspath(sys.argv[1]); TESTS = sys.argv[2:]
 HOME = os.path.expandvars(r'%LOCALAPPDATA%\PageSetter'); EXE = os.path.join(HOME, 'PageSetter.exe'); NET = os.path.expandvars(r'%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe')
 bad = []
 
@@ -16,7 +16,11 @@ def check(what, ok, more=''):
     return ('ok   ' if ok else 'FAIL ') + what + ('' if ok else '   ' + str(more))
 
 def run(args, **more): return subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **more)
-def windows(title): return ctypes.windll.user32.FindWindowW(None, title)
+def opened(title):
+    """Waits for a window."""
+    end = time.time() + 10
+    while not ctypes.windll.user32.FindWindowW(None, title) and time.time() < end: time.sleep(0.1)
+    return time.time() < end
 def picture(name):
     from PIL import ImageGrab
     try: ImageGrab.grab().save(os.path.join(OUT, name + '.png'))
@@ -39,7 +43,7 @@ for again in (False, True):
     t = time.time(); f = os.path.join(OUT, f'run-all-{int(again)}.txt')            # not a pipe: the program that stays running would keep it open
     with open(f, 'wb') as to: code = subprocess.run(['cmd', '/c', os.path.join(d, 'RUN-ALL.bat')], cwd=d, stdin=subprocess.DEVNULL, stdout=to, stderr=to, timeout=120).returncode
     text = open(f, 'rb').read().decode('utf-8', 'replace'); took = time.time() - t
-    said += [f'--- {took:.1f} s, exit code {code}', text.strip(), check('taiyar ho raha hai: sirf pehli baar', ('taiyar ho raha hai' in text) != again), check('Word nahi mila: bataya', 'Word nahi mila' in text and code == 1, text), check('window khuli', windows('Page Setter'))]
+    said += [f'--- {took:.1f} s, exit code {code}', text.strip(), check('taiyar ho raha hai: sirf pehli baar', ('taiyar ho raha hai' in text) != again), check('Word nahi mila: bataya', 'Word nahi mila' in text and code == 1, text), check('window khuli', opened('Page Setter'))]
     if not again: picture('run-all')
 tell('notice', 'RUN-ALL.bat', '\n'.join(said))
 subprocess.run([EXE, 'quit'], timeout=30)

@@ -1,3 +1,4 @@
+"""The window of Page Setter: its buttons, closed and opened again, margins by hand; and next to an AI ("ask")."""
 from user import *
 app.windows()
 home = os.path.expandvars(r'%LOCALAPPDATA%\PageSetter')
@@ -26,8 +27,11 @@ def story():
     s = open(home + r'\settings.txt', encoding='utf-8-sig').read(); check('yaad rahega', 'Left = 4' in s, s)
     click('Neeche page number lagao', 8); yield from until(lambda: ''.join(p.text for p in d.foot.paras) == '', 5); check('page number hata', ''.join(p.text for p in d.foot.paras) == '', d.foot.paras[0].text)
     click('Neeche page number lagao', 8); yield from until(lambda: 'Page 1 of 1' in ''.join(p.text for p in d.foot.paras), 5); check('page number wapas', 'Page 1 of 1' in ''.join(p.text for p in d.foot.paras), d.foot.paras[0].text)
-    # a question: small window with the steps, above the browser, that does not take the keyboard
-    app.front(d); u.click(d.main.end - 1); yield 0.8
+
+def ask():
+    """With questions to an AI: what the window shows then, and the automatic setting switched off."""
+    yield from ready(4); yield from window(); app.front(d); yield 0.5; u.click(d.main.end - 1); yield 0.8
+    # small window with the steps, above the browser, that does not take the keyboard
     yield from u.line('/gpt kuch aisa jiska jawab koi copy na kare'); yield from until(lambda: front() == 'Chrome_WidgetWin_1', 8); yield 0.5
     check('steps dikhe', seen('Copy dabayein') and not seen('Margin (cm)'), [c[0] for c in controls() if c[3]]); check('browser saamne raha', front() == 'Chrome_WidgetWin_1')
     click('Intezaar band karo'); yield from until(lambda: not d.main.marks, 4); yield 0.4; check('intezaar band', not d.main.marks and seen('Margin (cm)') and not seen('Intezaar band karo'), d.main.marks)
@@ -37,4 +41,4 @@ def story():
     p = [p for p in d.dump() if p['text'] == 'Auto band hai.'][0]; check('auto band: kuch nahi badla', p['font'] == 'Verdana', p)
     yield from u.line('/gpt chhota'); yield from until(lambda: any('Nayi Dilli' in t for t in texts())); yield from settled(); check('auto band: jawab phir bhi aaya', any('Nayi Dilli' in t for t in texts()) and [p for p in d.dump() if p['text'] == 'Auto band hai.'][0]['font'] == 'Verdana', texts())
     yield from u.line('/gpt taalika'); yield from until(lambda: 'Ganga' in texts()); yield from settled(); check('auto band: do table alag, beech me ek khali line', tables(d) == 2 and texts()[-9:] == ['', '', 'Nadi', 'Lambai', '', 'Ganga', '2525 km', '', ''], texts())
-run(story(), 85); finish()
+run(ask() if os.environ.get('PS_DATA') else story(), 85); finish()

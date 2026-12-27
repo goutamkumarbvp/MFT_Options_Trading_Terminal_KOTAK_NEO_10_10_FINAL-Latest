@@ -18,8 +18,8 @@ def story():
     app.front(d); u.click(d.main.end - 1); yield from u.type('Please send the accomodat', 30); yield 2.6; check('adhoora shabd galti nahi', wrong() == [], rows())
     yield from until(lambda: wrong() == ['accomodat']); check('ruk jaane par galti', wrong() == ['accomodat'], rows())
     # no check while changes are tracked, in a protected document, or when it is switched off
-    d.track = True; yield from until(lambda: seen('Track Changes chalu hai, isliye')); check('Track Changes: ruki', seen('Track Changes chalu hai, isliye') and wrong() == [], [c[0] for c in controls()]); d.track = False
-    d.protection = 2; yield from until(lambda: seen('Protected document ki')); check('protected: nahi', seen('Protected document ki'), [c[0] for c in controls()]); d.protection = -1
+    d.track = True; tap(); yield from until(lambda: seen('Track Changes chalu hai, isliye')); check('Track Changes: ruki', seen('Track Changes chalu hai, isliye') and wrong() == [], [c[0] for c in controls()]); d.track = False
+    d.protection = 2; tap(); yield from until(lambda: seen('Protected document ki')); check('protected: nahi', seen('Protected document ki'), [c[0] for c in controls()]); d.protection = -1; tap()
     yield from until(lambda: seen('1 galti mili.')); check('wapas chalu', seen('1 galti mili.'), [c[0] for c in controls()])
     click('Likhte hi galtiyan jaancho', 8); yield from until(lambda: seen('Jaanch band hai.')); check('band kiya', seen('Jaanch band hai.') and wrong() == [], [c[0] for c in controls()])
     click('Likhte hi galtiyan jaancho', 8); yield from until(lambda: seen('1 galti mili.')); check('phir chalu kiya', seen('1 galti mili.'), [c[0] for c in controls()])

@@ -9,10 +9,10 @@ namespace PageSetter
 {
     sealed class Cell
     {
-        public int Row, Column;
-        public string Text;
-        public W At;                                                            // the one in Word; null in Excel, where Row and Column tell
-        public Cell(int row, int column, string text, W at) { Row = row; Column = column; Text = Regex.Replace(text, @"[\s\a]+", " ").Trim(); At = at; }
+        public readonly int Row, Column, Size;                                  // the number of letters in it, also of blanks
+        public readonly string Text;
+        public readonly W At;                                                   // null where Row and Column tell which one it is
+        public Cell(int row, int column, string text, W at) { Row = row; Column = column; Size = text.TrimEnd('\r', '\a').Length; Text = Regex.Replace(text, @"[\s\a]+", " ").Trim(); At = at; }
     }
 
     sealed class Grid
@@ -49,7 +49,13 @@ namespace PageSetter
         public static List<Cell> Read(W table)
         {
             List<Cell> all = new List<Cell>();
-            for (W c = table.Obj("Range").Obj("Cells").Obj("Item", 1); c != null; c = c.Obj("Next")) all.Add(new Cell(c.Int("RowIndex"), c.Int("ColumnIndex"), c.Obj("Range").Str("Text"), c));
+            W range = table.Obj("Range"), cells = range.Obj("Cells");
+            string[] t = range.Str("Text").Split('\a');                         // one after each cell, and one more after each row
+            int wide = Setter.Columns(table), high = (t.Length - 1) / (wide + 1);
+            if (table.Yes("Uniform") && t.Length == high * (wide + 1) + 1 && cells.Int("Count") == high * wide)
+                for (int r = 0; r < high; r++) for (int c = 0; c < wide; c++) all.Add(new Cell(r + 1, c + 1, t[r * (wide + 1) + c], null));
+            else                                                                // some are joined or divided, or have a table in them: Word tells where each one is, which is slow
+                for (W c = cells.Obj("Item", 1); c != null; c = c.Obj("Next")) all.Add(new Cell(c.Int("RowIndex"), c.Int("ColumnIndex"), c.Obj("Range").Str("Text"), c));
             return all;
         }
 

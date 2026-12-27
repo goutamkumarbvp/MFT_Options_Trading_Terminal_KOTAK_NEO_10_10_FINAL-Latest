@@ -9,7 +9,7 @@ namespace PageSetter
     /// <summary>One cell, and what is around it.</summary>
     sealed class Excel
     {
-        static readonly Regex number = new Regex(@"^-?(?:0|[1-9]\d{0,10}|[1-9]\d{0,2}(?:,\d{2,3})+)(?:\.\d+)?$");       // a longer one, or one with zeros in front, is an ID: Excel would change it
+        static readonly Regex number = new Regex(@"^-?(?:0|[1-9][0-9]{0,10}|[1-9][0-9]{0,2}(?:,[0-9]{2,3})+)(?:\.[0-9]+)?$");       // a longer one, or one with zeros in front, is an ID: Excel would change it
         static readonly Regex words = new Regex(@"^(?!(?:true|false)$)[\p{L}\p{M}][\p{L}\p{M} .,()&/-]*$", RegexOptions.IgnoreCase);
 
         readonly W sheet, cell;
@@ -190,7 +190,7 @@ namespace PageSetter
                 if (table) foreach (List<List<Run>> r in b.Rows) { rows.Add(r.ConvertAll<string>(Grid.Plain).ToArray()); across = Math.Max(across, r.Count); }
                 else
                 {
-                    string mark = b.Kind != "li" ? "" : new string(' ', 4 * b.Level) + (b.Number > 0 ? b.Number + ". " : "• ");
+                    string mark = b.Kind != "li" ? "" : new string(' ', 4 * b.Level) + (b.Number > 0 ? b.Count : "• ");
                     foreach (string line in Grid.Plain(b.Runs).Split('\n', '\v')) if (line.Trim() != "") { rows.Add(new string[] { mark + (b.Kind == "code" ? line.TrimEnd() : line.Trim()) }); mark = ""; }
                 }
             }
