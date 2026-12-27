@@ -100,9 +100,9 @@ def ready(n=12):
     while calls.get('Window.Selection get 0', 0) < n and time.time() - t < 25: yield 0.1
 
 def settled(looks=2):
-    """Waits until Page Setter has finished what it is doing and looked again: an answer comes in first, the page is set after that. After a key it looks many times a second."""
-    n = calls.get('Window.Selection get 0', 0) + looks; t = time.time(); yield 0.6
-    while calls.get('Window.Selection get 0', 0) < n and time.time() - t < 9: yield 0.05
+    """Waits until Page Setter has begun, has finished what it is doing and looked again: an answer comes in first, the page is set after that. After a key it looks many times a second."""
+    n = calls.get('Window.Selection get 0', 0) + looks; t = time.time(); yield 0.9
+    while (calls.get('Window.Selection get 0', 0) < n or time.time() - wrote[0] < 0.5) and time.time() - t < 9: yield 0.05
 
 def front():
     """The class of the window in front, "" at the moment when one closes and the next comes."""

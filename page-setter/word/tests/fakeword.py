@@ -16,7 +16,7 @@ NEWEST, LIST = (json.load(open(os.path.join(OUT, f'word{v}.json')))['types'] for
 PIA = {'Application': '_Application', 'Document': '_Document', 'Font': '_Font', 'ParagraphFormat': '_ParagraphFormat'}
 UNDEF = 9999999
 AUTO = -16777216
-calls = {}
+calls = {}; wrote = [0.0]                                                        # how often each thing was asked for; when something was changed last
 NAMES = dict(enumerate(sorted({m for t in NEWEST.values() for m in t['members']}), 1000)); NUMBERS = {name: n for n, name in NAMES.items()}          # the same in every Word, as those of its type library
 R4 = lambda v: VARIANT(pythoncom.VT_R4, float(v))
 
@@ -41,6 +41,7 @@ class Com:
         most = m[kind]['n']; least = sum(1 for _, opt in m[kind]['names'] if not opt)
         if not least <= len(args) <= most: raise COMException(scode=winerror.DISP_E_BADPARAMCOUNT, desc=f'{self.T}.{name} {len(args)}')
         calls[f'{self.T}.{name} {kind} {len(args)}'] = calls.get(f'{self.T}.{name} {kind} {len(args)}', 0) + 1
+        if kind != 'get': wrote[0] = time.time()
         app.before(self, name, kind, args)
         f = getattr(self, ('set_' if kind == 'set' else '') + name, None)
         if f is None: raise COMException(scode=winerror.DISP_E_EXCEPTION, desc=f'the stand-in lacks {self.T}.{name} {kind}')
