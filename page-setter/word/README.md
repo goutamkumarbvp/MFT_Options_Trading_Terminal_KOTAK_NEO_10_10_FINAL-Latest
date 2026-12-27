@@ -1,11 +1,15 @@
-# Page Setter for Word: Microsoft Word, Page Setter aur aapka AI ek saath
+# Page Setter: Microsoft Word, Excel aur aapka AI ek saath
 
 - **Word + Page Setter:** Word me kuch bhi likhein ya paste karein, page apne aap set ho jata hai.
 - **Word + AI:** Word me `/ai aapka sawal` likhkar Enter dabayein. Jawab usi jagah Word me aata hai aur apne aap set hota hai.
 - **AI aap chunte hain:** ChatGPT, Claude, Google Gemini ya aapka apna AI app.
+- **Apna template:** apne office ke letter ki Word file jodein. Har naya letter usi ke letterhead aur format me apne aap set hota hai. Koi template na chunein to default format chalta hai.
+- **Table me data bharna:** Word ya Excel ki table me HRMS ID ya PF No. likhein. Naam, pad, vetan jaisa baaki data AI aapke Google Drive ki file se laata hai.
+- **PDF, photo aur doosri files:** file jodein aur us par sawal poochein. Jawab Word ya Excel me aata hai.
+- **Excel me bhi sawal:** khane me `ai: aapka sawal` likhkar Enter dabayein.
 - **Grammar aur spelling:** likhte hi galtiyan apne aap jaanchi jati hain, English, Hindi aur Hinglish me, bina internet ke.
 
-Windows computer (Windows 7 ya naya) ke har Word ke liye: **Word 2007, 2010, 2013, 2016, 2019, 2021, 2024 aur Microsoft 365**. Browser, Mac ya mobile wale Word par nahi chalta. API key, Codex ya Claude Desktop ki zaroorat nahi: AI aapke browser me, aapke apne account se chalta hai.
+Windows computer (Windows 7 ya naya) ke har Word aur Excel ke liye: **2007, 2010, 2013, 2016, 2019, 2021, 2024 aur Microsoft 365**. Browser, Mac ya mobile wale Word aur Excel par nahi chalta. API key, Codex ya Claude Desktop ki zaroorat nahi: AI aapke browser me, aapke apne account se chalta hai.
 
 ## Ek baar ki setting
 
@@ -20,7 +24,7 @@ Kuch download nahi hota: pehli baar program aapke computer par, Windows ke apne 
 
 ## Likhna aur paste karna
 
-Bas Word me kaam karein.
+Bas Word me kaam karein. Koi template na chuna ho to page is default format me set hota hai:
 
 | Kya | Standard |
 |---|---|
@@ -37,6 +41,43 @@ Bas Word me kaam karein.
 - Turant set karna ho to **"Abhi set karo"**.
 - **Wapas lena ho to Ctrl+Z:** Page Setter ka pichhla badlav ek saath wapas ho jata hai (AI ke jawab me kabhi do baar dabana pad sakta hai). Poori file ki setting wapas lene par us file me phir apne aap kuch nahi badalta, jab tak aap "Abhi set karo" na dabayein.
 - **Word 2007 me** har chhota badlav alag-alag wapas hota hai. Isliye wahan poora wapas lene ke liye Ctrl+Z kai baar dabayein, ya Word ki upar wali patti me Undo ke paas wale teer se sab ek saath chunein. Purani file ke liye "Purani copy kholo" sabse aasan hai.
+
+## Apna template: letter ka format
+
+1. Window me **"Word file se jodo"** dabayein aur woh Word file chunein jiske jaisa letter chahiye: letterhead wali file, ya koi purana letter. Letter Word me khula ho to **"Khule document se jodo"**.
+2. Page Setter us file se page, margin, letterhead, font aur letter ke har hisse ka format padh leta hai: ref no., date, pata, subject, sambodhan, text, closing, sign, copy to. Window me likha aata hai ki usme kya kya mila.
+3. Template jud kar apne aap chun jata hai. Ab naya document kholein, likhein ya paste karein: letter usi format me set hota hai.
+
+- **List se badlein:** jo template list me chunenge, khula letter aur uske baad ke naye document usi ke hisaab se set hote hain (koi purani file khuli ho to uske baad "Abhi set karo" dabayein). **"Default (standard page)"** chunne par upar wala default format chalta hai.
+- **"Is template ka naya letter":** template wali file jaisa poora letter khulta hai, uske apne text ke saath. Sirf naam, date aur baat badal lein.
+- Har letter apna template yaad rakhta hai. Doosra template chunne se purane letter nahi badalte.
+- **Letterhead** header me lagta hai. Document me aapka apna header pehle se ho to woh rehta hai.
+- Template chuna ho to margin badalne par usi template ka margin badalta hai.
+- **"Hatao"** template ko list se hatata hai. Usse bane letter waise hi rehte hain.
+- Letter ke hisse unke shabdon se pehchane jate hain, English, Hindi ya Hinglish me: `Date`, `दिनांक`, `To`, `सेवा में`, `Subject`, `विषय`, `Dear Sir`, `महोदय`, `Yours faithfully`, `भवदीय`...
+
+## Table me data bharna: Google Drive ya file se
+
+1. Word ya Excel me table banayein. **Upar wali row me heading** likhein, wahi jo aapki asli file me hain:
+
+   | HRMS ID | Name | Designation | PF No | Basic Pay |
+   |---|---|---|---|---|
+   | 12345 | | | | |
+   | 12346 | | | | |
+
+2. Har row me **HRMS ID ya PF No.** likhein. Baaki khane khali chhodein.
+3. Table me click karein aur window me **"Table me data bharo"** dabayein (ya Ctrl+Alt+G).
+4. Aapka AI khulega. Chhoti window batati hai ki kya dabana hai. AI Google Drive ki files me har ID dhoondhta hai aur bhari hui table deta hai.
+5. Jawab ke neeche **Copy** dabayein. Khali khane apne aap bhar jate hain.
+
+- AI ke account me Google Drive juda hona chahiye. Drive me bahut si files hon to **"Drive ki file ka naam"** me file ka naam likhein.
+- File Drive me nahi, computer par ho to use **"File jodo"** se jodein. Tab data usi file se aata hai.
+- Jo aapne likha hai woh nahi badalta, sirf khali khane bharte hain. Jo ID nahi mili, ya jiske do alag data mile, uska naam window me aata hai aur uske khane khali rehte hain.
+- Ek baar me 40 row jati hain. Baaki ke liye button phir dabayein.
+- **Milaan zaroor karein:** AI kabhi galat number bhi de sakta hai. Table ki heading aur in row me likhi cheezein AI ko jati hain, aur file ka data aapke AI account se hokar aata hai.
+- **Excel me:** date aur lambe number waise hi rehte hain jaise file me hain (`00123` ka zero nahi katta), rakam asli number ban jati hai. Bhare hue khane chune hue milte hain. Galat hon to **Delete** dabayein: Excel ka Ctrl+Z kisi program ka likha hua wapas nahi leta.
+
+Ek hi aadmi ka data chahiye to Word me ek line bhi kaafi hai: `/gpt Google Drive ki file "Staff Data" me HRMS ID 12345 dhoondho. Name, Designation, PF No aur Basic Pay ki table do.`
 
 ## Grammar aur spelling
 
@@ -72,6 +113,26 @@ Word me pehle se likhi kisi bhi line ko poochne ke liye cursor us line par rakhk
 
 **Google Drive:** sawal aapke apne account me jata hai. Isliye ChatGPT, Claude, Gemini ya apne AI app ke account me Google Drive juda ho to uski files ke baare me bhi pooch sakte hain, jaise `/gemini Google Drive ki file "Budget" ka saaransh likho`. Word ko Drive se alag se jodna nahi padta.
 
+### PDF, photo ya koi file dekar poochna
+
+1. Window me **"File jodo"** dabayein, ya file ko mouse se kheench kar window par chhodein. Ek saath 10 file tak.
+2. Sawal likhein: Word me `/ai is file ka saaransh likho`, Excel ke khane me `ai: is bill ka total kitna hai`.
+3. AI khulne par **Ctrl+V** dabayein: file jud jati hai. Phir se **Ctrl+V** dabayein: ab sawal aata hai. File chadh jaye to Enter.
+4. Jawab ke neeche **Copy** dabayein. Jawab Word ya Excel me aa jata hai.
+
+- **Ctrl+V se file na jude** to chhoti window me file ke naam ko mouse se pakad kar AI ki chat me chhodein, ya AI ke apne **+** button se file chunein. Phir "Sawal copy karo" dabakar Ctrl+V.
+- Usi file par agla sawal usi chat me jata hai, isliye tab file dobara nahi deni padti.
+- Kaam ho jaye to **"Hatao"** dabayein, warna file har sawal ke saath jayegi.
+- Kitni aur kitni badi file chalegi, yeh har AI aur uske plan par hai. Scan ki hui PDF na padhi jaye to us page ki photo (JPG ya PNG) dein.
+
+### Excel me poochna
+
+Kisi khane me `ai: aapka sawal` likhkar Enter dabayein. Kisi ek AI ke liye `gpt:`, `claude:`, `gemini:` ya apne app ka naam likhein. Excel me `/` dabane se menu khul jata hai, isliye wahan naam ke baad `:` likhte hain.
+
+- Ek line ka jawab daayein wale khane me aata hai, lamba jawab ya table sawal ke neeche.
+- Pehle se likhi cheez ke upar kabhi nahi likha jata. Jagah na ho to window batati hai ki kitni khali row chahiye.
+- Pehle se likhe sawal ke liye us khane par click karke Ctrl+Alt+G dabayein.
+
 ### Apna AI app jodna
 
 1. Window me **"Apna AI app"** chunein.
@@ -92,19 +153,22 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 - **Saath me likhne wale:** OneDrive ya SharePoint ka document kisi aur ke paas bhi khula ho to apne aap kuch nahi badalta. "Abhi set karo" tab bhi chalta hai.
 - Kruti Dev jaise purane Hindi font nahi badle jate, warna akshar bigad jate.
 - Track Changes chalu ho ya document protected ho, to apne aap kuch nahi badalta.
-- Program khud internet par nahi jata. AI ko sirf aapka sawal jata hai, ya woh paragraph jinki jaanch aap AI se karate hain.
-- Claude, Gemini aur apne app ke liye sawal clipboard par rakha jata hai (taaki Ctrl+V se lag sake). Pehle se copy ki hui cheez usse hat jati hai.
+- Program khud internet par nahi jata aur koi file upload nahi karta. AI ko sirf woh jata hai jo aap khud use dete hain: aapka sawal, aapki jodi hui files, table ki heading aur row, ya woh paragraph jinki jaanch aap AI se karate hain.
+- Claude, Gemini aur apne app ke liye sawal clipboard par rakha jata hai (taaki Ctrl+V se lag sake), aur file wale sawal me file bhi. Pehle se copy ki hui cheez usse hat jati hai.
 
 ## Dikkat ho to
 
 - **"Word se juda hai" nahi aata:** Word ka koi khula dialog band karein. Upar peeli patti ho to "Enable Editing" dabayein. Word ko "Run as administrator" se na kholein.
 - **Windows 11 program ko chalne hi nahi deta:** jis computer par Smart App Control chalu ho, wahan bina signature wale program ruk sakte hain. Page Setter aapke hi computer par banta hai, is par signature nahi hota.
-- **Jawab Word me nahi aaya:** AI me jawab ke neeche wala Copy button dabayein. Sawal bhejne ke 20 minute baad intezaar band ho jata hai.
-- **Kuch aur:** `%LOCALAPPDATA%\PageSetter\log.txt` bhej dein.
-- **Hatana ho to:** "Computer ke saath chalu ho" ka tick hatayein, ghadi ke paas wale icon par right-click > **Band karo**, phir `%LOCALAPPDATA%\PageSetter` folder aur desktop icon delete karein.
+- **Jawab Word ya Excel me nahi aaya:** AI me jawab ke neeche wala Copy button dabayein. Sawal bhejne ke 20 minute baad intezaar band ho jata hai.
+- **Excel me kuch nahi hota:** khane me likhna Enter se poora karein, khula dialog band karein. Sheet protected ho to Review > Unprotect Sheet.
+- **Table nahi bhari:** upar wali row me heading aur har row me ID honi chahiye. AI ne table ki jagah kuch aur likha ho to usse kahein ki file dekhkar wahi table bhar kar de, phir us jawab ke neeche Copy dabayein.
+- **Page Setter achanak band ho jaye:** woh kuch pal me khud dobara chalu ho jata hai aur Word se jud jata hai.
+- **Kuch aur:** `%LOCALAPPDATA%\PageSetter\log.txt` bhej dein, aur window ke neeche likha version bata dein.
+- **Hatana ho to:** ghadi ke paas wale icon par right-click > **Computer se hatao...**, ya Windows ki Settings > Apps me **Page Setter** > Uninstall. Aapke Word document, template aur purani copies nahi hatengi.
 
 ## Code
 
-`src/` is the whole program (C# 3, .NET Framework 3.5 or 4). It talks to Word through late-bound COM, and asks an older Word whether it has something before using it. `RUN-ALL.bat` compiles it, then starts it, the chosen AI and Word. Tests: see [tests](tests/README.md).
+`src/` is the whole program (C# 3, .NET Framework 3.5 or 4). It talks to Word and Excel through late-bound COM, and asks an older Word whether it has something before using it. `RUN-ALL.bat` compiles it, then starts it, the chosen AI and Word. Tests: see [tests](tests/README.md).
 
 The word lists `src/words-en.txt` and `src/words-hi.txt` are made from SCOWL, wordfreq (CC BY-SA 4.0) and codespell (CC BY-SA 3.0); their sources and licences are at the top of each file.

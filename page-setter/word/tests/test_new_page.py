@@ -9,7 +9,7 @@ def story():
     yield from u.line('Diwali ka tyohar')
     yield 1.2
     yield from u.line('Diwali bharat ka sabse bada tyohar hai aur ise poore desh me bahut khushi ke saath manaya jata hai.', 30)
-    yield 1.5
+    yield from until(lambda: d.dump()[0]['style'] == 'Title'); yield from settled()
     show(d)
     uniform(d, 'typing')
     check('pehli line title bani', d.dump()[0]['style'] == 'Title', d.dump()[0])

@@ -13,6 +13,6 @@ On Windows, double-click `start-windows.cmd` for its own window, or open `index.
 
 Pictures inside text copied from Word do not reach the browser; open the `.docx` itself instead, or use the Image button.
 
-[Page Setter for Word](word/README.md) does the same live in Microsoft Word for Windows, from Word 2007 to Microsoft 365, and brings the answers of ChatGPT, Claude, Gemini or the user's own AI into the document.
+[Page Setter for Word](word/README.md) does the same live in Microsoft Word for Windows, from Word 2007 to Microsoft 365, with templates of the user's own. It brings the answers of ChatGPT, Claude, Gemini or the user's own AI into Word and Excel, also about files, and fills tables with the data they find in Google Drive.
 
 Tests (Playwright with Chromium): `node page-setter/tests/run.js`. `tests/fixture.docx` was made with python-docx.

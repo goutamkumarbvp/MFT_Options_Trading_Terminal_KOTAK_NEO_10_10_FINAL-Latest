@@ -43,6 +43,13 @@ def story():
     # a short paste with Ctrl+V, in colour, in the middle of the text
     u.click(d.main.end - 1); yield from u.enter(); yield 0.7; u.key('ctrl', 'v'); yield from u.paste([P('Laal heading', f=dict(Name='Arial', Size=30.0, Color=0x0000FF))]); yield from until(lambda: any(p['text'] == 'Laal heading' and p['color'] == AUTO for p in d.dump()), 4)
     p = [p for p in d.dump() if p['text'] == 'Laal heading'][0]; check('chhota paste bhi set', (p['font'], p['size'], p['color']) == ('Times New Roman', 12.0, AUTO), p)
+    # the same with Ctrl pressed long before V, and at the moment when Page Setter is looking at the text
+    look = lambda t: [(p['font'], p['size'], p['color']) for p in d.dump() if p['text'] == t]; plain = [('Times New Roman', 12.0, AUTO)]; green = [P('Hara heading', f=dict(Name='Arial', Size=30.0, Color=0x00FF00))]; blue = [P('Neela heading', f=dict(Name='Arial', Size=30.0, Color=0xFF0000))]
+    u.click(d.main.end - 1); yield from u.enter(); yield from settled(); yield from u.slowly('ctrl', 'v'); yield from u.paste(green); yield from until(lambda: look('Hara heading') == plain, 4); check('Ctrl pehle se daba tha, phir V: set', look('Hara heading') == plain, look('Hara heading'))
+    u.click(d.main.end - 1); yield from u.enter(); yield from settled()
+    def now(ob, name, kind, args):
+        if (ob.T, name) == ('Window', 'Selection'): app.hooks.remove(now); u.key('ctrl', 'v'); list(u.paste(blue))
+    app.hooks.append(now); yield from until(lambda: look('Neela heading') == plain, 4); check('usi pal kiya hua paste bhi set', look('Neela heading') == plain, look('Neela heading'))
     # a title written by hand, its text pasted below; and what was above is left as it was
     x = Doc('Document2'); app.show(x); v = User(x); yield from until(lambda: page(x)); yield 0.6
     yield from v.line('Mera Lekh'); yield from v.enter(); yield 1; lamba = 'Yeh lamba paragraph doosri jagah se copy kiya gaya hai, aur upar wali line maine khud likhi thi, isliye woh is lekh ka naam hai.'

@@ -1,4 +1,4 @@
-"""Reads Microsoft's Word interop assembly into {type: {member: {get,set,call,args,ret}}} and {enum: {name: value}}.
+"""Reads Microsoft's interop assembly for Word or Excel into {type: {member: {get,set,call,args,ret}}} and {enum: {name: value}}.
 interop.py Microsoft.Office.Interop.Word.dll out.json [WordApi.dll 14]    with the last two, without what came after that version"""
 import dnfile, json, sys, struct
 def sig_types(blob, pe):

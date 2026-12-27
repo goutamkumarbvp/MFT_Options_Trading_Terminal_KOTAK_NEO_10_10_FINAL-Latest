@@ -21,10 +21,14 @@ namespace PageSetter
     {
         public string Kind;                                                     // title, h1, h2, h3, p, li, code, table
         public int Level, Number;                                               // of a list item; number 0 is a bullet
+        public bool Hindi;                                                      // the number is written in Hindi digits
         public List<Run> Runs = new List<Run>();
         public List<List<List<Run>>> Rows;
         public Block(string kind) { Kind = kind; }
         public string Text { get { StringBuilder b = new StringBuilder(); foreach (Run r in Runs) b.Append(r.Text); return b.ToString(); } }
+
+        /// <summary>What stands before a list item with a number.</summary>
+        public string Count { get { string n = Number + ". "; if (Hindi) for (char c = '0'; c <= '9'; c++) n = n.Replace(c, (char)(c - '0' + '०')); return n; } }
     }
 
     static class Answer
@@ -99,7 +103,9 @@ namespace PageSetter
                     int indent = m.Groups[1].Value.Replace("\t", "    ").Length;
                     while (indents.Count > 0 && indent < indents[indents.Count - 1]) indents.RemoveAt(indents.Count - 1);
                     if (indents.Count == 0 || indent > indents[indents.Count - 1] + 1) indents.Add(indent);
-                    Block b = new Block("li"); b.Level = Math.Min(8, indents.Count - 1); b.Number = m.Groups[3].Success ? Math.Max(1, int.Parse(m.Groups[3].Value)) : 0;
+                    Block b = new Block("li"); b.Level = Math.Min(8, indents.Count - 1);
+                    string n = m.Groups[3].Value;
+                    if (n != "") { b.Number = Math.Max(1, Number(n)); b.Hindi = n[0] >= '०' && n[0] <= '९'; }
                     StringBuilder t = new StringBuilder(m.Groups[4].Value.Replace("[ ] ", "☐ ").Replace("[x] ", "☑ "));
                     for (i++; i < lines.Count && Plain(lines, i); i++) Join(t, lines[i]);
                     b.Runs = Inline(t.ToString(), links); all.Add(b); continue;
@@ -121,6 +127,9 @@ namespace PageSetter
             string l = lines[i];
             return l.Trim() != "" && !item.IsMatch(l) && !head.IsMatch(l) && !rule.IsMatch(l) && !fence.IsMatch(l) && !math.IsMatch(l) && !(l.IndexOf('|') >= 0 && i + 1 < lines.Count && lines[i + 1].IndexOf('|') >= 0 && under.IsMatch(lines[i + 1]));
         }
+
+        /// <summary>The value of digits, also of Hindi ones.</summary>
+        public static int Number(string digits) { int n = 0; foreach (char c in digits) n = 10 * n + CharUnicodeInfo.GetDecimalDigitValue(c); return n; }
 
         static string Quote(string line) { return Regex.Replace(line, @"^\s*(>\s?)+", ""); }
 
@@ -373,7 +382,7 @@ namespace PageSetter
                         if (close) { if (lists.Count > 0) lists.Pop(); }
                         else
                         {
-                            Match start = Regex.Match(m.Groups[3].Value, @"\bstart\s*=\s*[""']?(\d{1,6})\b");
+                            Match start = Regex.Match(m.Groups[3].Value, @"\bstart\s*=\s*[""']?([0-9]{1,6})\b");
                             lists.Push(tag == "ul" ? 0 : start.Success ? int.Parse(start.Groups[1].Value) : 1);
                         }
                         now = null; break;
@@ -483,7 +492,7 @@ namespace PageSetter
             for (int l = 0; l < 9; l++)
             {
                 bool number = kind[l] == 1;
-                b.Append("<w:lvl w:ilvl=\"" + l + "\"><w:start w:val=\"" + (l == level ? start : 1) + "\"/><w:numFmt w:val=\"" + (number ? l % 3 == 0 ? "decimal" : l % 3 == 1 ? "lowerLetter" : "lowerRoman" : "bullet") + "\"/><w:lvlText w:val=\"" +
+                b.Append("<w:lvl w:ilvl=\"" + l + "\"><w:start w:val=\"" + (l == level ? start : 1) + "\"/><w:numFmt w:val=\"" + (number ? l % 3 == 0 ? all[at].Hindi ? "hindiNumbers" : "decimal" : l % 3 == 1 ? "lowerLetter" : "lowerRoman" : "bullet") + "\"/><w:lvlText w:val=\"" +
                     (number ? "%" + (l + 1) + "." : l % 3 == 0 ? "\uF0B7" : l % 3 == 1 ? "o" : "\uF0A7") + "\"/><w:lvlJc w:val=\"left\"/><w:pPr><w:ind w:left=\"" + 720 * (l + 1) + "\" w:hanging=\"360\"/></w:pPr>");
                 string font = number ? null : l % 3 == 0 ? "Symbol" : l % 3 == 1 ? "Courier New" : "Wingdings";
                 if (font != null) b.Append("<w:rPr><w:rFonts w:ascii=\"" + font + "\" w:hAnsi=\"" + font + "\" w:hint=\"default\"/></w:rPr>");
