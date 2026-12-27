@@ -17,13 +17,13 @@ class User:
         sel.s = sel.e = at + n; s.d.saved = False
     def type(s, text, cps=18):
         for c in text:
-            s.put(c); yield random.uniform(0.6, 1.4) / cps
+            s.put(c); tap(); yield random.uniform(0.6, 1.4) / cps
     def enter(s):
         st = s.m; i, k = st.at(s.sel.s); p = st.paras[i]; style = p.style
         s.put('\r')
         nxt = s.d.styles[style].get('next', style)
         if k == len(p.chars) and nxt != style: q = st.paras[i + 1]; q.style = nxt; q.d = {}; q.mark[1].clear()
-        yield 0.05
+        tap(0x0D); yield 0.05
     def line(s, text, cps=18):
         yield from s.type(text, cps); yield from s.enter()
     def paste(s, ps):
@@ -38,6 +38,10 @@ class User:
     def slowly(s, first, then):
         """Holds the first key down for some time, then presses the other one and lets go of both at once."""
         stroke(first); yield 0.4; stroke(then); stroke(then, True); stroke(first, True)
+
+def tap(key=0x7C):
+    """The key itself, F13 for a letter: the windows of this Word do nothing with it, but Page Setter sees that the user is there. Not while another window is in front."""
+    if front() == 'OpusApp': win32api.keybd_event(key, 0, 0, 0); win32api.keybd_event(key, 0, 2, 0)
 
 def stroke(name, up=False): win32api.keybd_event({'ctrl': 0x11, 'alt': 0x12, 'g': 0x47, 'z': 0x5A, 'v': 0x56}[name], 0, 2 if up else 0, 0)
 
@@ -97,8 +101,8 @@ def ready(n=12):
 
 def settled(looks=2):
     """Waits until Page Setter has finished what it is doing and looked again: an answer comes in first, the page is set after that."""
-    n = calls.get('Window.Application get 0', 0) + looks; t = time.time()
-    while calls.get('Window.Application get 0', 0) < n and time.time() - t < 9: yield 0.05
+    n = calls.get('Window.Selection get 0', 0) + looks; t = time.time()
+    while calls.get('Window.Selection get 0', 0) < n and time.time() - t < 9: yield 0.05
 
 def front():
     """The class of the window in front, "" at the moment when one closes and the next comes."""
@@ -145,7 +149,8 @@ def found():
 def rows():
     """[ticked, wrong, right, why] of every row. The texts are in the memory of Page Setter."""
     k = ctypes.WinDLL('kernel32'); k.OpenProcess.restype = k.VirtualAllocEx.restype = ctypes.c_void_p
-    lv = next(h for t, h, r, v in controls(found()) if 'SysListView32' in win32gui.GetClassName(h) or 'SYSLISTVIEW32' in win32gui.GetClassName(h).upper())
+    lv = next((h for t, h, r, v in controls(found()) if 'SYSLISTVIEW32' in win32gui.GetClassName(h).upper()), 0)
+    if not lv: return []                                                        # the window is just being opened
     import win32process
     p = ctypes.c_void_p(k.OpenProcess(0x38, 0, win32process.GetWindowThreadProcessId(lv)[1])); there = k.VirtualAllocEx(p, None, 4096, 0x1000, 4); out = []
     for i in range(send(lv, 0x1004, 0, 0)):                                      # LVM_GETITEMCOUNT

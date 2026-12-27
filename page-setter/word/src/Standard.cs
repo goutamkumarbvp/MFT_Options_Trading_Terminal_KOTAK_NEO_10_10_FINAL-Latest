@@ -136,7 +136,10 @@ namespace PageSetter
             "comic sans ms|arial black|impact|rockwell|gill sans mt|tw cen mt|segoe ui light|poppins|montserrat|nunito|raleway|google sans|kokila|utsaah|aparajita|noto sans devanagari|";
         static string hindi;
 
-        static bool Common(string name) { return name != "" && common.Contains("|" + name.ToLowerInvariant() + "|"); }
+        /// <summary>In the place of a name: there are several fonts, all of them ordinary ones.</summary>
+        public const string Several = "*";
+
+        public static bool Common(string name) { return name != "" && common.Contains("|" + name.ToLowerInvariant() + "|"); }
 
         public static bool OldHindi(string name) { return Regex.IsMatch(name, "kruti|devlys|chanakya|shusha|shivaji|krishna|aps-|agra|amar ujala|bhaskar", RegexOptions.IgnoreCase); }
 
@@ -160,7 +163,7 @@ namespace PageSetter
         /// <summary>Whether text in this font reads the same in the standard font: the letters themselves are words. In an old Hindi font only a few are, by chance.</summary>
         public static bool Replaceable(string name, int[] n)
         {
-            return Common(name) || name != "" && !Foreign(name) && n[0] > 0 && n[0] * 25 >= n[1];
+            return name == Several || Common(name) || name != "" && !Foreign(name) && n[0] > 0 && n[0] * 25 >= n[1];
         }
 
         /// <summary>The font on this computer for Unicode Hindi, or "" when Word should choose.</summary>
@@ -177,15 +180,6 @@ namespace PageSetter
                 return hindi;
             }
         }
-    }
-
-    /// <summary>A paragraph as Word has it.</summary>
-    sealed class Para
-    {
-        public W P;
-        public int Start, End, Align;
-        public string Text = "", Font = "", Role = "";                          // role: title, h1, h2, h3 when Word already says so
-        public bool List, Table, Toc, Bold, Keep;                               // toc: a line of the table of contents; keep: empty, but holds a picture, break or field
     }
 
     /// <summary>What each paragraph is: title, h1-h3, body, list, table, toc, or drop for an empty one used as spacing.</summary>
@@ -209,9 +203,10 @@ namespace PageSetter
         }
 
         /// <summary>Whether a plain line is a heading, judged by itself and the text after it.</summary>
-        public static string Guess(string t, string next, bool intoTable, bool first, bool bold)
+        public static string Guess(Para p, string next, bool intoTable, bool first)
         {
-            t = t.Trim(); next = next.Trim();
+            string t = p.Text.Trim();
+            next = next.Trim();
             bool small = t.Length <= 80 && t.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length <= 12 && t.IndexOf('\n') < 0 && !end.IsMatch(t);
             if (t == "" || !small || letter.IsMatch(t) || next == "" && !intoTable) return "body";
             Match d = dec.Match(t);
@@ -220,7 +215,7 @@ namespace PageSetter
             if (chapter.IsMatch(t)) return "h1";
             if (first && (next.Length > 80 || num.IsMatch(next) || chapter.IsMatch(next))) return "title";
             if (capital.IsMatch(t) && t == t.ToUpperInvariant()) return "h1";
-            return bold ? "h2" : "body";
+            return p.Bold ? "h2" : "body";
         }
 
         /// <param name="top">The first paragraph is the first of the document, so it can be the title.</param>
@@ -243,7 +238,7 @@ namespace PageSetter
                 else if (p.Text.Trim() == "") roles[i] = p.Keep || ps.Count == 1 ? "body" : "drop";      // alone: made above the first line, to write there
                 else if (p.Role != "") roles[i] = p.Role;
                 else if (p.List) roles[i] = "list";
-                else roles[i] = find && !Fonts.OldHindi(p.Font) ? Guess(p.Text, after[i], behind, top && i == first, p.Bold) : "body";
+                else roles[i] = find && !Fonts.OldHindi(p.Font) ? Guess(p, after[i], behind, top && i == first) : "body";
                 one |= roles[i] == "h1";
             }
             if (find && !one && level)

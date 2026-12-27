@@ -5,11 +5,70 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace PageSetter
 {
     /// <summary>The user typed while a longer change was going on. Nothing is wrong: look again and go on.</summary>
     class Moved : Exception { }
+
+    /// <summary>Paragraphs that stand next to each other, for all that is set on them.</summary>
+    sealed class Place
+    {
+        public readonly W Text;
+        W font, lines;
+
+        public Place(W text) { Text = text; }
+        public W Font { get { return font ?? (font = Text.Obj("Font")); } }
+        public W Lines { get { return lines ?? (lines = Text.Obj("ParagraphFormat")); } }
+    }
+
+    /// <summary>
+    /// What is to be set, one layer after the other. Neighbours that need the same get it together: for Word that is one change, however many they are.
+    /// All places are found first. Word moves them along with the text, so what the user types meanwhile does no harm.
+    /// </summary>
+    sealed class Layers
+    {
+        public delegate string Need(int i);                                     // what paragraph i has to get: null when it must not get anything, "" when it does not matter what, with "=" in front when it has that already
+        public delegate void Give(Place place, int i);                          // gives it to a place that begins with paragraph i
+
+        readonly W doc;
+        readonly List<Para> ps;
+        readonly string[] roles;
+        readonly Dictionary<int, Place> places = new Dictionary<int, Place>();
+        readonly List<ThreadStart> all = new List<ThreadStart>();
+
+        public Layers(W doc, List<Para> ps, string[] roles) { this.doc = doc; this.ps = ps; this.roles = roles; }
+
+        public Place At(int i, int j)
+        {
+            Place place;
+            int key = i * ps.Count + j;
+            if (!places.TryGetValue(key, out place)) places[key] = place = new Place(doc.Obj("Range", ps[i].Start, ps[j].End));
+            return place;
+        }
+
+        /// <summary>Whether paragraph i is set at all.</summary>
+        public bool Set(int i) { return roles[i] != "drop" && roles[i] != "table" && roles[i] != "letterhead"; }
+
+        string Ask(Need need, int i) { return roles[i] == "drop" ? "" : Set(i) ? need(i) : null; }
+
+        public void Add(Need need, Give give)
+        {
+            for (int i = 0; i < ps.Count; i++)
+            {
+                string what = Ask(need, i), other;
+                if (string.IsNullOrEmpty(what) || what[0] == '=') continue;
+                int from = i;
+                for (int j = i + 1; j < ps.Count && ((other = Ask(need, j)) == what || other == "" || other == "=" + what); j++) if (other == what) i = j;
+                Place place = At(from, i);
+                all.Add(delegate { give(place, from); });
+            }
+        }
+
+        public void Add(ThreadStart one) { all.Add(one); }
+        public void Do() { foreach (ThreadStart one in all) one(); }
+    }
 
     sealed class Setter
     {
@@ -20,13 +79,14 @@ namespace PageSetter
         readonly W app, doc;
         readonly Design s;
         readonly Template t;                                                    // the same, when it is a template
+        readonly Reader reader;
         bool old;                                                               // the document had a template until now, and gets the standard
         bool below;                                                             // the text to set starts right after a table
         public int Headings, Dropped;
         public bool Kept, Lost;                                                 // the letterhead was not put in, because of the user's own header; a picture of it did not come
         public bool Typing;                                                     // the user has just pressed Enter: leave empty lines above the cursor until there is text below them
 
-        public Setter(W app, W doc, Design s) { this.app = app; this.doc = doc; this.s = s; t = s as Template; }
+        public Setter(W app, W doc, Design s) { this.app = app; this.doc = doc; this.s = s; t = s as Template; reader = new Reader(doc); }
 
         // ---------- a new, empty document ----------
         /// <summary>Page and styles only, so that text is in standard from its first letter.</summary>
@@ -100,7 +160,7 @@ namespace PageSetter
             Open = true;
             try
             {
-                if (still) app.Set("ScreenUpdating", false);
+                if (still) { dark = true; app.Set("ScreenUpdating", false); }
                 Begin();
                 work();
             }
@@ -133,14 +193,15 @@ namespace PageSetter
 
         /// <summary>A step has begun. True until it has ended in Word too, even when a dialog came in between.</summary>
         public static bool Open;
+        static bool dark, begun;                                                // Word does not draw; it records our step
 
-        /// <summary>Ends it. Also for what may be left over when this program was stopped half-way.</summary>
+        /// <summary>Ends it. When none has begun, it ends what may be left over from when this program was stopped half-way.</summary>
         public static void Close(W app)
         {
             W.First = null;
-            if (!app.Yes("ScreenUpdating")) app.Set("ScreenUpdating", true);
-            Step(app, null);
-            Open = false;
+            if (Open ? dark : !app.Yes("ScreenUpdating")) app.Set("ScreenUpdating", true);
+            if (!Open || begun) Step(app, null);
+            Open = dark = begun = false;
         }
 
         /// <summary>Lets Word begin to put everything in one step, or, without a document, end that. When it cannot, as Word 2007, Ctrl+Z goes back in smaller steps.</summary>
@@ -151,6 +212,7 @@ namespace PageSetter
             {
                 W undo = app.Obj("UndoRecord");
                 bool on = undo.Yes("IsRecordingCustomRecord");
+                begun |= doc != null;
                 if (doc == null) { if (on && undo.Str("CustomRecordName") == Name) undo.Do("EndCustomRecord"); }         // a plugin in Word may have one of its own: that is not ours to end
                 else if (!on && app.Obj("ActiveDocument").Str("FullName") == doc.Str("FullName")) undo.Do("StartCustomRecord", Name);       // each document has its own steps, and only those of the one in front can be put together
             }
@@ -432,72 +494,34 @@ namespace PageSetter
         /// <summary>No background, neither of the paragraphs nor of the letters.</summary>
         static void Bare(W paragraphs, W font) { foreach (W x in new W[] { paragraphs, font }) x.Obj("Shading").Want("BackgroundPatternColor", Look.Auto); }
 
-        static void Paint(W font, int color)
-        {
-            int c = font.Int("Color");
-            if (c != color && (color != Look.Auto || c != 0)) font.Set("Color", color);         // black is as good as "automatic"
-        }
+        static void Paint(W font, int color) { Paint(font, font.Int("Color"), color); }
+        static void Paint(W font, int now, int color) { if (now != color && (color != Look.Auto || now != 0)) font.Set("Color", color); }         // black is as good as "automatic"
 
         /// <summary>Switches off "Don't add space between paragraphs of the same style".</summary>
         static void Apart(W style) { try { if (style.Yes("NoSpaceBetweenParagraphsOfSameStyle")) style.Set("NoSpaceBetweenParagraphsOfSameStyle", false); } catch (WordError) { } }
 
-        static void Space(W p, Look k, double before, double after)
+        static void Space(W p, Look k, double before, double after) { Space(p, k, after); p.Want("SpaceBefore", before); }
+
+        /// <summary>The space between the lines and below them.</summary>
+        static void Space(W p, Look k, double after)
         {
             p.Want("SpaceBeforeAuto", 0); p.Want("SpaceAfterAuto", 0);
-            p.Want("SpaceBefore", before); p.Want("SpaceAfter", after);
+            p.Want("SpaceAfter", after);
             int rule = p.Int("LineSpacingRule");                                // Word calls 1.5 lines "1", though it was set as "5 = multiple"
             if ((rule < 3 ? 5 : rule) != k.Rule || Math.Abs(p.Num("LineSpacing") - k.Lines) > 0.06) { p.Set("LineSpacingRule", k.Rule); p.Set("LineSpacing", k.Lines); }
-        }
-
-        // ---------- paragraphs ----------
-        List<Para> Read(int from, int to)
-        {
-            List<Para> ps = new List<Para>();
-            List<int> toc = new List<int>();
-            foreach (W t in doc.Obj("TablesOfContents").Each()) { W r = t.Obj("Range"); toc.Add(r.Int("Start")); toc.Add(r.Int("End")); }
-            for (W p = doc.Obj("Range", from, to).Obj("Paragraphs").Obj("First"); p != null; p = p.Obj("Next"))
-            {
-                W r = p.Obj("Range"), f = r.Obj("Font");
-                Para x = new Para();
-                x.Start = r.Int("Start"); x.End = r.Int("End");
-                if (ps.Count > 0 && x.Start >= to) break;
-                string raw = r.Str("Text");
-                x.P = p;
-                x.Text = raw.TrimEnd('\r', '\a').Replace('\v', '\n');
-                x.Table = r.Yes("Information", 12);
-                for (int i = 0; i < toc.Count; i += 2) x.Toc |= x.Start >= toc[i] && x.Start < toc[i + 1];
-                if (!x.Table)
-                {
-                    int level = p.Int("OutlineLevel");
-                    x.Role = level < 10 ? "h" + Math.Min(3, level) : "";
-                    x.List = r.Obj("ListFormat").Int("ListType") != 0;
-                    x.Align = p.Obj("Format").Int("Alignment");
-                    x.Bold = f.Int("Bold") == -1;
-                    x.Font = f.Str("Name");
-                    Fonts.Count(x.Text, Written(x.Font));
-                    if (x.Text.Trim() == "") x.Keep = raw != "\r" || r.Obj("ShapeRange").Int("Count") + r.Obj("Fields").Int("Count") + r.Obj("Bookmarks").Int("Count") > 0;
-                }
-                ps.Add(x);
-            }
-            return ps;
         }
 
         // ---------- the parts of a letter, for a template ----------
         const int Far = 20000, Near = 3000;                                     // how many letters above and below are looked at
 
         /// <summary>The lines there, in the form that Letter wants.</summary>
-        List<string> Texts(int from, int to)
-        {
-            List<string> all = new List<string>(doc.Obj("Range", from, to).Str("Text").Replace("\r\a", "\a\r").Split('\r'));
-            if (all[all.Count - 1] == "") all.RemoveAt(all.Count - 1);          // behind the end of the last line
-            return all;
-        }
+        List<string> Texts(int from, int to) { return Reader.Lines(doc.Obj("Range", from, to).Str("Text")); }
 
         /// <summary>The same for a paragraph.</summary>
         public static string Line(Para x) { return x.Table ? x.Text + "\a" : x.Text; }
 
         /// <summary>The paragraphs there, after the lines of an address that end in Shift+Enter have become some of their own.</summary>
-        public List<Para> Letters(int from, int to) { Split(from, to); return Read(from, to); }
+        public List<Para> Letters(int from, int to) { Split(from, to); return reader.Read(from, to); }
 
         void Split(int from, int to)
         {
@@ -589,41 +613,128 @@ namespace PageSetter
         void Paragraphs(int from, int to, int cursor, bool top, bool pasted)
         {
             int size = Watch(from, ref to);
-            List<Para> ps = Read(from, to);
+            List<Para> ps = reader.Read(from, to);
             string title = null;
             for (int i = 0; top && i < ps.Count && i < 15; i++)                 // a logo or an empty line may stand above the title
                 try
                 {
-                    if (ps[i].Table || ps[i].Text.Trim() == "") continue;
+                    if (ps[i].Table || ps[i].Text.Trim() == "" || ps[i].Text.Length > 200) continue;
                     if (title == null) title = doc.Obj("Styles").Obj("Item", -63).Str("NameLocal");
                     if (ps[i].P.Obj("Style").Str("NameLocal") == title) ps[i].Role = "title";
                 }
                 catch (WordError) { }
             string[] roles = Roles(ps, size, cursor, s.Headings, top, top || pasted);
             if (t != null || old) Parts(ps, roles, size);
+            Restyle(ps, roles);
+            Layers layers = Dress(ps, roles, pasted);
+            Same();
+            layers.Do();
+            foreach (W table in reader.Tables) if (rest == 0 || table.Obj("Range").Int("Start") >= rest) Table(table, pasted);
+            Pictures(area);
+            Drop(ps, roles, t != null);
+        }
+
+        /// <summary>Headings get their style. Parts of a letter lose it: the AI likes to make a heading of the subject.</summary>
+        void Restyle(List<Para> ps, string[] roles)
+        {
+            List<KeyValuePair<W, int>> styles = new List<KeyValuePair<W, int>>();
             for (int i = 0; i < ps.Count; i++)
             {
                 Para x = ps[i];
+                bool head = Plan.Head(roles[i]);
                 if (roles[i] == "drop") Dropped++;
-                if (Letter.Is(roles[i]) && x.Role != "") { Same(); x.P.Set("Style", -1); }       // the AI likes to make a heading of the subject
-                if (!Plan.Head(roles[i])) continue;
-                Headings++;
-                if (x.Role == "") { Same(); x.P.Set("Style", roles[i] == "title" ? -63 : -1 - (roles[i][1] - '0')); }
+                if (head) Headings++;
+                if (head ? x.Role != "" : x.Role == "" || !Letter.Is(roles[i])) continue;
+                styles.Add(new KeyValuePair<W, int>(x.P, !head ? -1 : roles[i] == "title" ? -63 : -1 - (roles[i][1] - '0')));
+                x.Styled = true; x.Font = "";
             }
-
-            for (int i = 0; i < ps.Count; )                                     // neighbours that need the same are set together
-            {
-                string key = Key(ps, roles, i);
-                int j = i + 1;
-                while (j < ps.Count && Key(ps, roles, j) == key) j++;
-                if (key != "") { Same(); Group(ps, roles, i, j, pasted); }
-                i = j;
-            }
-
+            if (styles.Count == 0) return;
             Same();
-            foreach (W table in area.Obj("Tables").Each()) { Same(); if (table.Obj("Range").Int("Start") >= rest) Table(table, pasted); }
-            Pictures(area);
-            Drop(ps, roles, t != null);
+            foreach (KeyValuePair<W, int> x in styles) x.Key.Set("Style", x.Value);
+        }
+
+        /// <summary>Plans what is set on each paragraph.</summary>
+        Layers Dress(List<Para> ps, string[] roles, bool pasted)
+        {
+            Layers all = new Layers(doc, ps, roles);
+            Look[] looks = new Look[ps.Count];
+            for (int i = 0; i < ps.Count; i++) if (all.Set(i)) looks[i] = i > 0 && roles[i] == roles[i - 1] ? looks[i - 1] : s.Of(roles[i]);
+
+            for (int i = 0; i < ps.Count; i++)
+            {
+                if (looks[i] == null || ps[i].Font != "") continue;             // it has more than one font
+                Look k = looks[i];
+                string role = roles[i];
+                foreach (KeyValuePair<string, W> x in reader.Pieces(ps[i])) { string name = x.Key; W font = x.Value.Obj("Font"); all.Add(delegate { Font(font, name, k, role); }); }
+            }
+            all.Add(
+                delegate(int i) { string name = ps[i].Font; Look k = looks[i]; return name == "" || t == null && Fonts.OldHindi(name) ? null : name + "|" + k.Font + "|" + k.Hindi + "|" + k.Size + "|" + k.SizeBi + (Plan.Head(roles[i]) ? roles[i] : ""); },
+                delegate(Place place, int i) { Font(place.Font, ps[i].Font, looks[i], roles[i]); });
+            all.Add(
+                delegate(int i) { Look k = looks[i]; return Plan.Head(roles[i]) || k.Bold != Look.Any || k.Italic != Look.Any || k.Under != Look.Any ? roles[i] : null; },
+                delegate(Place place, int i)
+                {
+                    Look k = looks[i];
+                    if (k.Bold != Look.Any) place.Font.Want("Bold", k.Bold);
+                    if (k.Italic != Look.Any) place.Font.Want("Italic", k.Italic);
+                    if (k.Under != Look.Any) place.Font.Want("Underline", k.Under);
+                    if (Plan.Head(roles[i])) place.Lines.Want("KeepWithNext", -1);
+                });
+            all.Add(
+                delegate(int i) { int color = looks[i].Color; return pasted || Plan.Head(roles[i]) || Letter.Is(roles[i]) ? (color == Look.Any ? Look.Auto : color).ToString() : old || color != Look.Any ? "of " + i : null; },
+                delegate(Place place, int i)
+                {
+                    int now = place.Font.Int("Color"), color = looks[i].Color;
+                    if (pasted || Plan.Head(roles[i]) || Letter.Is(roles[i]) || old && now != Look.Any || color != Look.Any && (now == 0 || now == Look.Auto)) Paint(place.Font, now, color == Look.Any ? Look.Auto : color);      // coloured words in the text stay
+                });
+            if (pasted) all.Add(delegate(int i) { return "bare"; }, delegate(Place place, int i) { try { Bare(place.Text, place.Font); } catch (WordError) { } });      // a web page in dark mode brings white text on black
+            all.Add(
+                delegate(int i) { return After(roles[i], ps, roles, i + 1) + "|" + looks[i].Rule + "|" + looks[i].Lines; },
+                delegate(Place place, int i) { Space(place.Lines, looks[i], After(roles[i], ps, roles, i + 1)); });
+            all.Add(
+                delegate(int i) { return Above(ps, roles, i).ToString(); },
+                delegate(Place place, int i) { place.Lines.Want("SpaceBefore", Above(ps, roles, i)); });
+            all.Add(
+                delegate(int i) { Look k = looks[i]; return roles[i] == "list" || roles[i] == "toc" ? null : k.Left + "|" + k.Right + "|" + k.First; },
+                delegate(Place place, int i) { Look k = looks[i]; place.Lines.Want("LeftIndent", k.Left); place.Lines.Want("RightIndent", k.Right); place.Lines.Want("FirstLineIndent", k.First); });
+            all.Add(
+                delegate(int i) { return roles[i] == "list" ? "list" : null; },
+                delegate(Place place, int i) { foreach (W p in place.Text.Obj("Paragraphs").Each()) Apart(p.Obj("Style")); });
+            all.Add(
+                delegate(int i) { int side = Side(ps[i], roles[i], looks[i]); return side == Look.Any ? null : (side == ps[i].Align && !ps[i].Styled ? "=" : "") + side; },
+                delegate(Place place, int i) { place.Lines.Want("Alignment", Side(ps[i], roles[i], looks[i])); });
+            for (int i = 0; i < ps.Count; i++) if (Letter.Is(roles[i])) Label(all, ps[i], looks[i], i);
+            return all;
+        }
+
+        /// <summary>The alignment a paragraph is to have. Any: its own stays.</summary>
+        int Side(Para x, string role, Look k)
+        {
+            bool lines = x.Text.IndexOf('\n') >= 0;                             // justify stretches lines that end in Shift+Enter
+            if (role == "toc") return x.Align == 3 ? 0 : Look.Any;
+            if (Letter.Is(role)) return k.Align;
+            if (x.Align != 0 && x.Align != 3) return Look.Any;
+            if (t != null || role == "title") return lines && k.Align == 3 ? 0 : k.Align;
+            return Plan.Head(role) || k.Align != 3 || x.Text.Trim() == "" ? Look.Any : lines ? 0 : 3;
+        }
+
+        /// <summary>The word "Subject:" in front of a line, and "Ref. No. 12" and the date in one line.</summary>
+        void Label(Layers all, Para x, Look k, int i)
+        {
+            int label = Letter.Label(x.Text);
+            if (label > 0 && (k.LabelBold != k.Bold || k.LabelUnder != k.Under))
+            {
+                W word = doc.Obj("Range", x.Start, x.Start + label).Obj("Font");
+                all.Add(delegate { if (k.LabelBold != Look.Any) word.Want("Bold", k.LabelBold); if (k.LabelUnder != Look.Any) word.Want("Underline", k.LabelUnder); });
+            }
+            if (k.Tabs == "" || x.Text.Trim().IndexOf('\t') < 0) return;
+            Place line = all.At(i, i);
+            all.Add(delegate
+            {
+                W stops = line.Lines.Obj("TabStops");
+                stops.Do("ClearAll");
+                foreach (string stop in k.Tabs.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) { string[] v = stop.Split(':'); stops.Do("Add", double.Parse(v[0], CultureInfo.InvariantCulture), int.Parse(v[1]), int.Parse(v[2])); }
+            });
         }
 
         /// <summary>What each paragraph is. An empty one stays at the end of the document, where the user is about to write, and between two tables: with nothing between them, Word makes them one.</summary>
@@ -632,7 +743,7 @@ namespace PageSetter
             string[] roles = Plan.Roles(ps, find, top, level);
             int end = ps[ps.Count - 1].End;
             below = first > 0 && doc.Obj("Range", first - 1, first).Yes("Information", 12);
-            bool over = end < size && doc.Obj("Range", end, end).Yes("Information", 12);        // right behind this text is a table
+            bool over = roles[ps.Count - 1] == "drop" && end < size && doc.Obj("Range", end, end).Yes("Information", 12);        // right behind this text is a table
             for (int i = 0; i < ps.Count; i++)
                 if (roles[i] == "drop" && (ps[i].End >= size || Writing(ps, i, cursor) || (i + 1 < ps.Count ? ps[i + 1].Table : over) && AfterTable(ps, roles, i))) roles[i] = "body";
             return roles;
@@ -653,7 +764,7 @@ namespace PageSetter
         public void Tidy(int from, int to, int cursor)
         {
             int size = Watch(from, ref to);
-            List<Para> ps = Read(from, to);
+            List<Para> ps = reader.Read(from, to);
             Drop(ps, Roles(ps, size, cursor, false, false, false), false);
         }
 
@@ -678,125 +789,68 @@ namespace PageSetter
         /// <param name="blanks">Also the blanks and tabs in front of a line: a template moves it to its place in another way.</param>
         void Drop(List<Para> ps, string[] roles, bool blanks)
         {
+            List<W> gone = new List<W>();
             for (int i = ps.Count - 1; i >= 0; i--)
             {
                 Para x = ps[i];
-                int lead = blanks && (roles[i] == "body" || Letter.Is(roles[i])) && x.Text.Trim() != "" ? x.Text.Length - x.Text.TrimStart(' ', '\t', '\u00a0').Length : 0;
-                if (roles[i] != "drop" && lead == 0) continue;
-                Same();
-                W r = roles[i] == "drop" ? x.P.Obj("Range") : doc.Obj("Range", x.Start, x.Start + lead);
-                if (lead > 0 && r.Str("Text").Trim() != "") continue;           // something hidden is there too
-                r.Do("Delete");
-                int now = area.Int("End");
-                Removed += last - now;
-                last = now;
+                if (roles[i] == "drop")
+                {
+                    while (i > 0 && roles[i - 1] == "drop") i--;
+                    gone.Add(doc.Obj("Range", ps[i].Start, x.End));
+                }
+                else if (blanks && (roles[i] == "body" || Letter.Is(roles[i])) && x.Text.Trim() != "")
+                {
+                    int lead = x.Text.Length - x.Text.TrimStart(' ', '\t', '\u00a0').Length;
+                    if (lead == 0) continue;
+                    W r = doc.Obj("Range", x.Start, x.Start + lead);
+                    if (r.Str("Text").Trim() == "") gone.Add(r);                // else something hidden is there too
+                }
             }
+            if (gone.Count == 0) return;
+            Same();
+            foreach (W r in gone) r.Do("Delete");
+            int now = area.Int("End");
+            Removed += last - now;
+            last = now;
         }
 
         /// <summary>Whether this comes right after a table, once the empty lines between are gone.</summary>
         bool AfterTable(List<Para> ps, string[] roles, int i) { do i--; while (i >= 0 && roles[i] == "drop"); return i < 0 ? below : ps[i].Table; }
 
-        string Key(List<Para> ps, string[] roles, int i)
-        {
-            if (roles[i] == "drop" || roles[i] == "table" || roles[i] == "letterhead") return "";
-            Para x = ps[i];
-            return roles[i] + "|" + x.Align + "|" + AfterTable(ps, roles, i) + "|" + Fonts.OldHindi(x.Font) + "|" + (x.Text.IndexOf('\n') >= 0) + "|" + (x.Text.Trim() == "") + "|" + (x.List || Letter.Is(roles[i]) ? i : 0) + "|" + After(roles[i], ps, roles, i + 1);
-        }
+        /// <summary>The space above a paragraph.</summary>
+        double Above(List<Para> ps, string[] roles, int i) { return AfterTable(ps, roles, i) ? s.Between("table", roles[i]) : 0; }
 
-        void Group(List<Para> ps, string[] roles, int i, int j, bool pasted)
+        /// <summary>Gives letters that have this font the size of a look, and its font where that can be.</summary>
+        void Font(W f, string name, Look k, string role)
         {
-            Para x = ps[i];
-            string role = roles[i];
-            Look k = s.Of(role);
-            W r = doc.Obj("Range", x.Start, ps[j - 1].End), f = r.Obj("Font"), p = r.Obj("ParagraphFormat");
-            bool head = Plan.Head(role), part = Letter.Is(role), lines = x.Text.IndexOf('\n') >= 0;
-            if (t != null || !Fonts.OldHindi(x.Font)) Font(x.Start, ps[j - 1].End, k, role);
-            if (k.Bold != Look.Any) f.Want("Bold", k.Bold);
-            if (k.Italic != Look.Any) f.Want("Italic", k.Italic);
-            if (k.Under != Look.Any) f.Want("Underline", k.Under);
-            if (head) p.Want("KeepWithNext", -1);
-            int color = f.Int("Color");
-            if (head || part || pasted || old && color != Look.Any || k.Color != Look.Any && (color == 0 || color == Look.Auto)) Paint(f, k.Color == Look.Any ? Look.Auto : k.Color);      // coloured words in the text stay
-            if (pasted)                                                         // a web page in dark mode brings white text on black
-                try { Bare(r, f); } catch (WordError) { }
-            Space(p, k, AfterTable(ps, roles, i) ? s.Between("table", role) : 0, After(role, ps, roles, j));
-            if (role == "toc") { if (x.Align == 3) p.Want("Alignment", 0); return; }
-            if (role != "list") { p.Want("LeftIndent", k.Left); p.Want("RightIndent", k.Right); p.Want("FirstLineIndent", k.First); }
-            else Apart(x.P.Obj("Style"));
-            if (part) p.Want("Alignment", k.Align);
-            else if (t != null || role == "title") { if (x.Align == 0 || x.Align == 3) p.Want("Alignment", lines && k.Align == 3 ? 0 : k.Align); }         // justify stretches lines that end in Shift+Enter
-            else if (!head && k.Align == 3 && x.Align == (lines ? 3 : 0) && x.Text.Trim() != "") p.Want("Alignment", lines ? 0 : 3);
-            if (!part) return;
-            int label = Letter.Label(x.Text);
-            if (label > 0 && (k.LabelBold != k.Bold || k.LabelUnder != k.Under))
-            {
-                W word = doc.Obj("Range", x.Start, x.Start + label).Obj("Font");
-                if (k.LabelBold != Look.Any) word.Want("Bold", k.LabelBold);
-                if (k.LabelUnder != Look.Any) word.Want("Underline", k.LabelUnder);
-            }
-            if (k.Tabs == "" || x.Text.Trim().IndexOf('\t') < 0) return;
-            W stops = p.Obj("TabStops");                                        // "Ref. No. 12" and the date in one line
-            stops.Do("ClearAll");
-            foreach (string stop in k.Tabs.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) { string[] v = stop.Split(':'); stops.Do("Add", double.Parse(v[0], CultureInfo.InvariantCulture), int.Parse(v[1]), int.Parse(v[2])); }
-        }
-
-        // What is written here in each font. A dot or a number alone does not tell whether its font is an old Hindi one.
-        readonly Dictionary<string, int[]> written = new Dictionary<string, int[]>();
-
-        int[] Written(string font)
-        {
-            int[] n;
-            if (!written.TryGetValue(font, out n)) written[font] = n = new int[2];
-            return n;
-        }
-
-        /// <summary>Gives text the size of this look, and its font where the letters allow it.</summary>
-        void Font(int a, int b, Look k, string role)
-        {
-            List<KeyValuePair<string, W>> pieces = new List<KeyValuePair<string, W>>();
-            Pieces(a, b, k.Font, pieces);
             bool hindi = Fonts.OldHindi(k.Font);
-            Look usual = hindi ? Plain(k, role) : k;
-            foreach (KeyValuePair<string, W> x in pieces)
+            if (Fonts.OldHindi(name))
             {
-                W f = x.Value.Obj("Font");
-                if (Fonts.OldHindi(x.Key))
-                {
-                    if (!hindi) continue;
-                    if (Fonts.Family(x.Key) == Fonts.Family(k.Font)) f.Want("Name", k.Font);
-                    f.Want("Size", k.Size);
-                    continue;
-                }
-                if (x.Key != usual.Font && Fonts.Replaceable(x.Key, Written(x.Key))) f.Set("Name", usual.Font);
-                if (usual.Hindi != "") f.Try("NameBi", usual.Hindi);
-                f.Want("Size", usual.Size); f.Try("SizeBi", usual.SizeBi);
+                if (!hindi) return;
+                if (Fonts.Family(name) == Fonts.Family(k.Font)) f.Want("Name", k.Font);
+                f.Want("Size", k.Size);
+                return;
             }
-        }
-
-        /// <summary>A range of several fonts is halved until each piece has one.</summary>
-        void Pieces(int a, int b, string font, List<KeyValuePair<string, W>> all)
-        {
-            W r = doc.Obj("Range", a, b);
-            string name = r.Obj("Font").Str("Name");
-            if (name == "" && b - a > 1) { int m = (a + b) / 2; Pieces(a, m, font, all); Pieces(m, b, font, all); return; }
-            if (name != font) Fonts.Count(r.Str("Text"), Written(name));
-            all.Add(new KeyValuePair<string, W>(name, r));
+            if (hindi) k = Plain(k, role);
+            if (name != k.Font && reader.Replaceable(name)) f.Set("Name", k.Font);
+            if (k.Hindi != "") f.Try("NameBi", k.Hindi);
+            f.Want("Size", k.Size); f.Try("SizeBi", k.SizeBi);
         }
 
         void Table(W table, bool pasted)
         {
-            W r = table.Obj("Range"), p = r.Obj("ParagraphFormat");
+            W r = table.Obj("Range"), p = r.Obj("ParagraphFormat"), f = r.Obj("Font");
             Look k = s.Of("table").Copy();
             if (Columns(table) > 6) { k.Size *= 0.8; k.SizeBi *= 0.8; }
             k.Size = Math.Round(k.Size * 2) / 2; k.SizeBi = Math.Round(k.SizeBi * 2) / 2;
             Space(p, k, 0, 0);
             if (p.Int("Alignment") == 3) p.Set("Alignment", 0);
             Lead(table);
-            Font(r.Int("Start"), r.Int("End"), k, "table");
+            foreach (KeyValuePair<string, W> x in reader.Pieces(r)) Font(x.Value.Obj("Font"), x.Key, k, "table");
             if (pasted)
                 try
                 {
-                    W f = r.Obj("Font"), cells = table.Obj("Shading");
+                    W cells = table.Obj("Shading");
                     Paint(f, Look.Auto);
                     Bare(p, f);
                     if (Dark(cells.Int("BackgroundPatternColor"))) cells.Set("BackgroundPatternColor", Look.Auto);      // a light header row stays
@@ -853,7 +907,8 @@ namespace PageSetter
             string name = Path.GetFileNameWithoutExtension(doc.Str("Name"));
             foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, ' ');
             string path = Path.Combine(dir, name + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss") + ".xml");
-            File.WriteAllText(path, doc.Obj("Content").Str("WordOpenXML"), new UTF8Encoding(false));
+            reader.Xml = doc.Obj("Content").Str("WordOpenXML");
+            File.WriteAllText(path, reader.Xml, new UTF8Encoding(false));
             return path;
         }
     }

@@ -1,4 +1,4 @@
-// Stays joined to Word: looks at the open document twice a second, sets what was just written or pasted,
+// Stays joined to Word: looks at the open document as soon as the user has pressed Enter or pasted something, sets what is new,
 // passes questions to the AI and puts the answers in, and gives the text to the checker. Everything that touches Word or Excel happens on this one thread.
 using System;
 using System.Collections.Generic;
@@ -72,19 +72,46 @@ namespace PageSetter
         public int End, Start, Stop, Cursor, Picked, Count;                     // at the last look: length, the cursor's paragraph, the cursor, length of the selection, number of paragraphs
         public string Near = "";                                                // and the text right before the cursor
         public int From = -1, To;                                               // text that changed and is not set yet
-        public int Quiet;                                                       // looks without a change
-        public DateTime Read;                                                   // when to look at the text again for mistakes
+        public int Settle = Engine.Bits;                                        // how long it has to be quiet before new text is set
+        public long Read, Next;                                                 // when to look at the text again for mistakes, but not before Next
+        public int Input;                                                       // when the user had last touched anything at that time
+        public string Title;                                                    // its name without the folder
         public bool Ours, Pasted, Drawn;                                        // Ours: this document is already in standard; Drawn: something changed in the table the cursor is in
         public bool All, Typing;                                                // All: the whole document is to be set; Typing: because of a new line, so the user may go on in the empty one
         public bool Whole, Off;                                                 // Whole: that has been done, and still stands; Off: the user has taken it back, so it is not done again without being asked
         public string Style = "";                                               // how the text looked then, so that it is seen when the user takes it back
         public string Form = "", Gone;                                          // Form: the name of the template it follows, "" for the standard; Gone: the one it was made with, when that is not here any more
         public readonly List<string> Asked = new List<string>();                // the rows of its tables that the AI has been asked for
+        long changed = Engine.Time, begin;                                      // when its text changed last; since when text has been coming without a pause
+        int came;                                                               // the letters of that
+
+        /// <summary>When its text is to be looked at for mistakes.</summary>
+        public long Due { get { return Math.Max(Read, Next); } }
+
+        /// <summary>For how many milliseconds its text has not changed.</summary>
+        public long Quiet { get { return Engine.Time - changed; } set { changed = Engine.Time - value; } }
+
+        /// <summary>The text has changed. True when more letters are coming than anyone types, or than a key gives that is held down.</summary>
+        /// <param name="last">When it was looked at before.</param>
+        public bool Change(int letters, long last)
+        {
+            if (Quiet > 700) { begin = last; came = 0; }
+            came += Math.Max(0, letters);
+            Quiet = 0; Read = 0;
+            return came >= Math.Max(30, 35 * (Engine.Time - begin) / 1000);
+        }
     }
 
     sealed class Engine
     {
         public delegate void Order(Here w);
+
+        public const int Bits = 400, Once = 80;                                 // how long new text has to be quiet: a plugin in Word may write bit by bit, a paste is there at once
+        const int Rest = 700;                                                   // a pause in writing
+
+        static readonly Stopwatch clock = Stopwatch.StartNew();
+        /// <summary>Milliseconds, whatever happens to the clock of the computer.</summary>
+        public static long Time { get { return clock.ElapsedMilliseconds; } }
 
         public Standard S = Standard.Load();
         public volatile string Light = "off", State = "Word dhoondh raha hoon...", Name = "", News = "";    // for the window
@@ -102,13 +129,15 @@ namespace PageSetter
         string sheet;                                                           // where that table is
         bool typed;                                                             // Enter was pressed in Excel
         volatile Question open;
-        DateTime pasted;                                                        // when the user has pasted the files in the AI
-        IntPtr chat;                                                            // the window in which the AI has answered a question with files
+        long pasted;                                                            // when the user has pasted the files in the AI, or 0
+        IntPtr joined, chat;                                                    // the window of Word that lets us in; the one in which the AI has answered a question with files
         string about;                                                           // which AI, and which files
         string model, found = "";                                               // the document that has just become a template; what was found in the file of a new one
         uint clip;
-        int failed, tries, keys, since;                                         // keys: pressed before the last look at Word; since: after it
-        DateTime last = DateTime.UtcNow;                                        // the look before this one
+        int failed, tries;
+        int since, held, input;                                                 // what the user has pressed since the last look, and still holds down; when he had touched anything at that look
+        readonly long[] until = new long[4];                                    // how long the effect of that may still show in the text: for each bit of Native.Keys
+        long began, soon, next;                                                 // when this look began; until when something is about to happen in Word; how long to wait after this look
         string wrong;
 
         public Engine() { Checker = new Checker(delegate { wake.Set(); }); Form = Chosen(); }
@@ -245,19 +274,63 @@ namespace PageSetter
             while (!stopped)
             {
                 try { W.Patience = 0; Look(); failed = 0; wrong = null; }
-                catch (WordBusy) { }                                            // a menu or dialog is open in Word: next time
-                catch (Moved) { }                                               // the user went on typing: next time
-                catch (WordGone) { Close(IntPtr.Zero); }
-                catch (WordShut) { Wait("busy", "File sirf padhne ke liye khuli hai", "Word me upar peeli patti par 'Enable Editing' dabayein. Page Setter tabhi kaam kar payega."); }
+                catch (WordBusy) { next = 200; }                                // a menu or dialog is open in Word: next time
+                catch (Moved) { next = 100; }                                   // the user went on typing: next time
+                catch (WordGone) { next = 500; Close(IntPtr.Zero); }
+                catch (WordShut) { next = 500; Wait("busy", "File sirf padhne ke liye khuli hai", "Word me upar peeli patti par 'Enable Editing' dabayein. Page Setter tabhi kaam kar payega."); }
                 catch (Exception e)
                 {
+                    next = 500;
                     if (e.Message != wrong) Log(e.ToString());
                     wrong = e.Message;
                     if (++failed == 4) Show("busy", "Word jawab nahi de raha", "Word me koi dialog khula ho to band karein, upar peeli patti par 'Enable Editing' dikhe to dabayein. Phir bhi na jude to Word ko 'Run as administrator' ke bina kholein.");
                 }
                 finally { W.ReleaseAll(); }
-                for (int i = 0; i < 10 && !wake.WaitOne(50, false); i++) Watch();     // no longer than a key is held down
+                Pause();
             }
+        }
+
+        /// <summary>Waits for the next look: it comes at once when the user has pressed Enter, pasted or copied something, or opened another document, else when something is due. While nobody does anything, Word is hardly asked.</summary>
+        void Pause()
+        {
+            long from = Time;
+            uint copied = clip;
+            IntPtr front = Native.FrontWindow;
+            for (; ; )
+            {
+                bool idle = next >= 500 && Environment.TickCount - Native.Input > 3000;
+                if (wake.WaitOne(idle ? 100 : 15, false) || stopped) return;
+                long passed = Time - from;
+                bool press = Watch(), other = front != Native.FrontWindow;
+                if (passed >= next || Time < soon && !press && passed > 30) return;
+                if (other && Native.InFront) return;
+                uint n = Native.ClipboardNumber;
+                if (open != null && n != clip && n == copied) return;           // the browser has finished writing it
+                copied = n;
+                if (passed >= 500 && Native.Input != input && Native.InFront) return;
+            }
+        }
+
+        /// <summary>Whether this document has been quiet for so long. If not, the next look comes when that can be.</summary>
+        bool Still(Seen d, long time)
+        {
+            if (d.Quiet >= time) return true;
+            next = Math.Min(next, time - d.Quiet);
+            return false;
+        }
+
+        /// <summary>What the user has pressed that may just have come into the text. Word shows it a little later, and much later when the step is large: then this look has waited for it.</summary>
+        /// <param name="grown">The text has changed: that was it.</param>
+        int Pressed(bool grown)
+        {
+            int all = since;
+            for (int i = 0; i < until.Length; i++)
+            {
+                if ((since & 1 << i) != 0) until[i] = Time + 500; else if (until[i] > began) all |= 1 << i;
+                if (grown) until[i] = Math.Min(until[i], Time + 100);           // or that was only the letter typed right before it
+            }
+            since = 0;
+            return all;
         }
 
         public void Tell(string news) { News = news; Raise(); }
@@ -267,7 +340,7 @@ namespace PageSetter
         void Raise() { ThreadStart c = Changed; if (c != null) c(); }
 
         /// <summary>Nothing can be done in Word now. Says why.</summary>
-        void Wait(string light, string state, string what) { Rest("Jaanch ruki hai."); Show(light, state, what); Refuse(what); }
+        void Wait(string light, string state, string what) { Idle("Jaanch ruki hai."); Show(light, state, what); Refuse(what); }
 
         /// <summary>Tells someone who has just asked for something in the window why it is not done.</summary>
         void Refuse(string why) { if (now == null) return; Tell(why); Done(); }
@@ -287,8 +360,10 @@ namespace PageSetter
         // ---------- one look ----------
         void Look()
         {
-            double seconds = Math.Max(0.5, (DateTime.UtcNow - last).TotalSeconds);
-            last = DateTime.UtcNow;
+            long last = began;
+            int touch = Native.Input;
+            bool touched = touch != input && Native.Elsewhere() == IntPtr.Zero;     // in Word, or in our window
+            began = Time; input = touch; next = Environment.TickCount - touch > 30000 ? 1000 : 500;        // a plugin may still be at work on what the user has asked it for
             Watch();
             lock (orders) now = orders.Count > 0 ? orders.Peek() : null;        // one that comes meanwhile waits for the next look: the user may have gone from Word to Excel for it
             Copied();
@@ -304,10 +379,15 @@ namespace PageSetter
                 return;
             }
             W win = Native.Word(w.Window);
-            if (win == null) { Close(w.Window); Wait("busy", "Word khula hai, document nahi", "Word me 'Blank document' chunein, ya Ctrl+N dabayein, ya koi file kholein."); return; }
+            if (win == null) { next = 300; Close(w.Window); Wait("busy", "Word khula hai, document nahi", "Word me 'Blank document' chunein, ya Ctrl+N dabayein, ya koi file kholein."); return; }
+            if (!touched && Calm(win, w.Window)) return;
             w.App = win.Obj("Application");
-            if (int.Parse(w.App.Str("Version").Split('.')[0]) < 12) { Wait("busy", "Yeh Word purana hai", "Page Setter Word 2007 aur usse naye Word ke saath chalta hai."); return; }
-            if (w.App.Has("IsSandboxed") && w.App.Yes("IsSandboxed")) throw new WordShut();
+            if (w.Window != joined)
+            {
+                if (int.Parse(w.App.Str("Version").Split('.')[0]) < 12) { Wait("busy", "Yeh Word purana hai", "Page Setter Word 2007 aur usse naye Word ke saath chalta hai."); return; }
+                if (w.App.Has("IsSandboxed") && w.App.Yes("IsSandboxed")) throw new WordShut();
+                joined = w.Window;
+            }
             w.Doc = win.Obj("Document"); w.Sel = win.Obj("Selection");
             if (Setter.Open) Setter.Close(w.App);
             if (now != null) Setter.Editable(w.Doc);
@@ -317,11 +397,12 @@ namespace PageSetter
             Spot at = Where(w);
             w.Cursor = at.Cursor;
             bool locked = w.Doc.Int("ProtectionType") != -1;                    // after Where: what is written once the protection has gone must not be missed
-            Show(locked ? "busy" : "on", locked ? "Document protected hai" : "Word se juda hai", w.Doc.Str("Name"));
+            if (d.Title == null) d.Title = w.Doc.Str("Name");
+            Show(locked ? "busy" : "on", locked ? "Document protected hai" : "Word se juda hai", d.Title);
 
             int grown = at.End - d.End;
             Watch();                                                            // a key pressed since this look began: what it did may be in the text already
-            int pressed = since | keys; keys = since; since = 0;                // Word may show the effect of a key only at the next look
+            int pressed = Pressed(grown != 0);
             if ((d.Whole || d.Off) && (grown != 0 || (pressed & 1) != 0))       // the user may take back our setting of the whole document, at once or bit by bit, and bring it again
             {
                 d.Ours = Setter.Normal(w.Doc) == d.Style;
@@ -329,12 +410,11 @@ namespace PageSetter
                 if (d.Whole && d.Off) Tell("Setting wapas li gayi. Ab is document me apne aap kuch nahi badlega. Set karna ho to 'Abhi set karo' dabayein.");
                 d.Whole = d.Ours;
             }
-            if (grown == 0) d.Quiet++;
-            else
+            if (grown != 0)
             {
-                int fresh = grown + d.Picked;                                   // new letters: more than anyone types in the time, or Ctrl+V was pressed
-                bool key = fresh > 0 && (pressed & 2) != 0, pasted = key || fresh >= Math.Max(30, 25 * seconds);
-                d.Quiet = 0; d.Read = DateTime.MinValue;
+                int fresh = grown + d.Picked;                                   // new letters
+                bool key = fresh > 0 && (pressed & 2) != 0, pasted = d.Change(fresh, last) || key;
+                d.Settle = (pressed & 10) != 0 ? Once : Bits;
                 if (!key && ((pressed & 1) != 0 || Setter.Back(w.Doc, at.End) && !Written(w.Doc, d, at, fresh))) { d.From = -1; d.Pasted = d.Drawn = d.All = d.Typing = false; }       // the user takes something back: leave it so
                 else if (at.Table) { d.Drawn = true; d.Pasted |= pasted; }
                 else if (at.Cursor >= 0)
@@ -348,14 +428,27 @@ namespace PageSetter
             }
             Note(d, at);
 
-            if (locked) { d.From = -1; Rest("Protected document ki jaanch nahi hoti."); Refuse("Yeh document protected hai. Word me Review > Restrict Editing (Word 2007 me Protect Document) > Stop Protection dabayein."); return; }
+            if (locked) { d.From = -1; Idle("Protected document ki jaanch nahi hoti."); Refuse("Yeh document protected hai. Word me Review > Restrict Editing (Word 2007 me Protect Document) > Stop Protection dabayein."); return; }
             if (Orders(w)) return;
             if (Answers(w)) return;
             if (d.Gone != null && d.Ours && S.Auto && at.End < 2) { d.Gone = null; Empty(w); Remember(w, d, w.Doc.Obj("Content").Int("End")); return; }       // nothing was written with that template yet
             try { Live(w, at.Table); }
             catch (WordError) { d.From = -1; d.Pasted = d.All = d.Typing = d.Drawn = false; throw; }        // Word refused something here: do not try the same for ever
             try { Proof(w); }
-            catch (WordError e) { Log(e.ToString()); Rest("Is document ki jaanch nahi ho payi."); d.Read = DateTime.UtcNow.AddMinutes(1); }
+            catch (WordError e) { Log(e.ToString()); Idle("Is document ki jaanch nahi ho payi."); d.Read = Time + 60000; }
+            if (d.From < 0) soon = 0;                                           // what the user has pressed is done
+        }
+
+        /// <summary>Whether nothing is to be done, as the user has not touched anything since the last look: nothing is due, and the text is as it was. An AI plugin in Word can write at any time, so that is asked.</summary>
+        bool Calm(W window, IntPtr handle)
+        {
+            Seen d = front;
+            if (d == null || d.Window != handle || now != null || Light != "on" || Setter.Open || d.From >= 0 || d.All || d.Drawn || open != null && open.Answer != null) return false;
+            if (S.Proof && (Checker.Ready || Time >= d.Due)) return false;
+            W doc = window.Obj("Document"), at = window.Obj("Selection");
+            if (doc.Str("FullName") != d.Name || doc.Obj("Content").Int("End") != d.End || d.Cursor >= 0 && (at.Int("Start") != d.Cursor || at.Int("End") != d.Cursor + d.Picked)) return false;
+            if (S.Proof) next = Math.Min(next, d.Due - Time);
+            return true;
         }
 
         static Spot Where(Here w)
@@ -396,7 +489,7 @@ namespace PageSetter
         void Close(IntPtr window)
         {
             seen.RemoveAll(delegate(Seen s) { return window == IntPtr.Zero || s.Window == window; });
-            front = null;
+            front = null; joined = IntPtr.Zero;
             if (window == IntPtr.Zero) W.Closed();
         }
 
@@ -425,7 +518,7 @@ namespace PageSetter
                 return s.Window == w.Window && (Math.Abs(end - s.End) < 30 || Math.Abs(cursor - s.Cursor - s.Picked - end + s.End) < 3) && !open(s.Name) &&
                     s.Cursor < end && Text(w.Doc, s.Cursor, s.Cursor) == s.Near;
             });
-            if (d != null) d.Name = w.Name;
+            if (d != null) { d.Name = w.Name; d.Title = null; }
             return d;
         }
 
@@ -456,6 +549,9 @@ namespace PageSetter
             return head.Obj("Range").Str("Text").Trim() != "" || head.Obj("Shapes").Int("Count") > 0;
         }
 
+        /// <summary>After the text was set while the user writes. When it is as long as before, nothing has moved, and the next look sees what is new.</summary>
+        void Later(Here w, Seen d, int size) { if (d.Ours && size == d.End) d.Read = 0; else Remember(w, d, size); }
+
         /// <summary>After work of our own: where things are now. The document should be this long; if not, the user has gone on writing meanwhile, and that is still to do.</summary>
         void Remember(Here w, Seen d, int size)
         {
@@ -464,7 +560,7 @@ namespace PageSetter
             Note(d, at);
             w.Cursor = at.Cursor;
             d.Count = d.Ours ? 0 : w.Doc.Obj("Paragraphs").Int("Count");
-            d.Read = DateTime.MinValue;
+            d.Read = 0;
             if (d.End == size) return;
             d.From = Math.Max(0, Math.Min(start, d.Start)); d.To = d.Stop;
             d.Pasted = d.End - size >= 30;
@@ -476,8 +572,8 @@ namespace PageSetter
             if (now == null) return false;
             W.Patience = 3000;
             try { now(w); }
-            catch (WordBusy) { if (++tries < 8) return true; Tell("Word busy hai. Khula hua dialog band karke dobara dabayein."); }
-            catch (Moved) { if (++tries < 8) return true; }
+            catch (WordBusy) { next = 200; if (++tries < 8) return true; Tell("Word busy hai. Khula hua dialog band karke dobara dabayein."); }
+            catch (Moved) { next = 200; if (++tries < 8) return true; }
             catch (WordError e) { Log(e.ToString()); Tell("Word ne mana kiya: " + e.Message); }
             return Done();
         }
@@ -497,7 +593,7 @@ namespace PageSetter
                 if (x != null) Ask(x, Question.InCell(x.Text, S));
                 return x != null;
             }
-            catch (WordBusy) { typed = true; }                                  // he is writing in the next cell already
+            catch (WordBusy) { typed = true; next = 200; }                      // he is writing in the next cell already
             catch (WordGone) { }
             catch (WordShut) { }
             catch (WordError e) { Log(e.ToString()); }
@@ -517,6 +613,7 @@ namespace PageSetter
             }
             catch (WordBusy)
             {
+                next = 200;
                 Tell((order ? "" : "Jawab aa gaya hai. ") + "Excel busy hai: khane me likhna Enter se poora karein, ya khula hua dialog band karein." + (tries > 9 ? " Phir dobara dabayein." : ""));
                 if (!order || ++tries < 11) return order;                       // it goes on by itself then
             }
@@ -524,7 +621,7 @@ namespace PageSetter
             catch (WordShut) { Tell("Excel me upar peeli patti par 'Enable Editing' dabayein, phir dobara koshish karein."); }
             catch (WordError e)
             {
-                Log(e.ToString());
+                Log(e.ToString()); next = 300;
                 if (!order && ++tries < 3) return true;
                 Tell("Excel ne mana kiya: " + e.Message + (order ? "" : ". Jawab AI me hai, wahan se copy karke Excel me Ctrl+V dabayein."));
                 if (!order) { tries = 0; Forget(null); }
@@ -599,7 +696,7 @@ namespace PageSetter
             if (table)
             {
                 d.From = -1;
-                if (d.Drawn && d.Quiet > 0)
+                if (d.Drawn && Still(d, d.Pasted ? d.Settle : Bits))
                 {
                     W.Patience = 1000;
                     if (S.Auto && d.Ours && Free(w)) By(w).TableAt(w.Sel.Obj("Tables").Obj("Item", 1), d.Pasted);
@@ -613,12 +710,12 @@ namespace PageSetter
                 int done = inside ? d.Start : Math.Min(d.To, d.End);            // the text before this is finished
                 if (d.Pasted)
                 {
-                    if (d.Quiet < 2) return;                                    // more may be coming
+                    if (!Still(d, d.Settle)) return;                            // more may be coming
                     int size = d.End;
                     if (!d.Ours) d.All = true;
                     else if (S.Auto && !d.All && Free(w)) { Setter s = Part(w, d.From, Math.Min(d.To, d.End), true); size -= s.Removed; Tell("Naya text set ho gaya" + (s.Headings > 0 ? ", " + s.Headings + " heading ke saath." : ".")); }
                     d.From = -1; d.Pasted = false;
-                    Remember(w, d, size);
+                    Later(w, d, size);
                 }
                 else if (done > d.From)
                 {
@@ -628,11 +725,11 @@ namespace PageSetter
                     else if (d.Ours && S.Auto && Free(w)) size -= Part(w, d.From, done, false).Removed;
                     else if (!d.Ours && w.Doc.Obj("Paragraphs").Int("Count") > d.Count) d.All = d.Typing = true;       // a new line, not just a corrected word
                     d.From = -1;
-                    Remember(w, d, size);
+                    Later(w, d, size);
                     if (line != null) return;
                 }
             }
-            if (d.All && d.Quiet >= 2)
+            if (d.All && Still(d, d.Typing ? Rest : d.Settle))
             {
                 if (S.Auto && Free(w)) Whole(w, false);                         // if the user goes on typing meanwhile, it is tried again
                 d.All = d.Typing = false;
@@ -664,21 +761,23 @@ namespace PageSetter
         Setter Part(Here w, int from, int to, bool pasted)
         {
             W.Patience = 5000;
-            from = Up(w.Doc, from);
-            if (from > 0 && !pasted) from = Before(w.Doc, from).Int("Start");   // now it is known what follows the line before: is it a heading?
+            from = Up(w.Doc, from, !pasted);
             Setter s = By(w);
             s.Typing = !pasted && w.Seen.Stop - w.Seen.Start == 1;
             s.Together(pasted, delegate { s.Part(from, to, w.Cursor, pasted); if (pasted) s.Above(from); });
             return s;
         }
 
-        /// <summary>The line before this place.</summary>
-        static W Before(W doc, int place) { return doc.Obj("Range", place - 1, place).Obj("Paragraphs").Obj("First").Obj("Range"); }
-
-        /// <summary>This place, or where the empty lines right above it begin: they go too.</summary>
-        static int Up(W doc, int place)
+        /// <summary>Where the work begins: the empty lines right above this place go too.</summary>
+        /// <param name="line">And with the line above them: now it is known what follows it, so it may be a heading.</param>
+        static int Up(W doc, int place, bool line)
         {
-            for (W line; place > 0 && (line = Before(doc, place)).Str("Text") == "\r"; ) place = line.Int("Start");
+            for (bool empty = true; place > 0 && empty; )
+            {
+                W above = doc.Obj("Range", place - 1, place).Obj("Paragraphs").Obj("First").Obj("Range");
+                empty = above.Str("Text") == "\r";
+                if (empty || line) place = above.Int("Start");
+            }
             return place;
         }
 
@@ -715,18 +814,27 @@ namespace PageSetter
         void Proof(Here w)
         {
             Seen d = w.Seen;
-            DateTime now = DateTime.UtcNow;
-            if (!S.Proof) Rest("Jaanch band hai.");
-            else if (d.Quiet >= 3 && now >= d.Read)                             // a letter that was put in the place of another is seen at the next time
+            if (!S.Proof) Idle("Jaanch band hai.");
+            else if (Still(d, Rest))
             {
-                if (w.Doc.Yes("TrackRevisions") || w.Doc.Obj("Revisions").Int("Count") > 0) Rest("Track Changes chalu hai, isliye jaanch ruki hai.");       // what is deleted is still in the text
-                else { Checker.Give(d.Name, Checker.Text(w.Doc.Obj("Content"))); Raise(); }
-                d.Read = DateTime.UtcNow.AddSeconds(Math.Max(5, 50 * (DateTime.UtcNow - now).TotalSeconds));
+                if (d.Input != input) d.Read = Math.Min(d.Read, d.Next + 2000); // a letter that was put in the place of another is seen then
+                if (Time >= d.Due)
+                {
+                    long from = Time;
+                    bool more = false;
+                    if (w.Doc.Yes("TrackRevisions") || w.Doc.Obj("Revisions").Int("Count") > 0) Idle("Track Changes chalu hai, isliye jaanch ruki hai.");      // what is deleted is still in the text
+                    else { more = Checker.Give(d.Name, Checker.Text(w.Doc.Obj("Content"))); Raise(); }
+                    d.Input = input;
+                    d.Next = Time + 20 * (Time - from);
+                    d.Read = more ? d.Next + 2000 : Time + 30000;               // once more after a new text: then the last word is finished too
+                }
+                next = Math.Min(next, d.Due - Time);
             }
             if (Checker.Take(w.Doc)) Raise();
         }
 
-        void Rest(string why) { if (Checker.Rest(why)) Raise(); }
+        /// <summary>The text is not checked now.</summary>
+        void Idle(string why) { if (Checker.Rest(why)) Raise(); }
 
         /// <summary>Shows a mistake in Word.</summary>
         public void Point(Here w, Mistake m)
@@ -757,7 +865,7 @@ namespace PageSetter
             });
             Checker.Corrected(done);
             Remember(w, w.Seen, size);
-            w.Seen.Quiet = 3;                                                   // the new list at once
+            w.Seen.Quiet = Rest;                                                // the new list at once
             Tell(done.Count + (done.Count == 1 ? " galti theek ho gayi." : " galtiyan theek ho gayi.") + (left > 0 ? " " + left + " nahi badli ja saki, shayad unka vaakya badal gaya hai." : "") + (done.Count > 0 ? " Wapas chahiye to Word me Ctrl+Z dabayein" + (done.Count == 1 || w.App.Has("UndoRecord") ? "." : ", har galti ke liye ek baar.") : ""));
         }
 
@@ -877,7 +985,7 @@ namespace PageSetter
                 same = about == About(q) && Native.There(chat);
             }
             string link = q.Files == null ? to.Page(q.Full) : null;             // with a link the question might go off before the files are there
-            q.Given = same; pasted = DateTime.MinValue;
+            q.Given = same; pasted = 0;
             if ((link == null || !to.Fills) && !(q.Files == null || same ? Native.Copy(q.Full) : Native.Copy(q.Files))) { Tell("Sawal copy nahi hua, clipboard kisi aur program ke paas hai. Dobara Ctrl+Alt+G dabayein."); return false; }
             if (same) Native.Front(chat); else { about = null; if (!Start(to, link ?? to.Home)) return false; }
             clip = Native.ClipboardNumber;
@@ -905,14 +1013,18 @@ namespace PageSetter
         }
 
         /// <summary>Sees what the user presses. When he has pasted the files in the AI, the question takes their place on the clipboard; the browser gets a second to read them.</summary>
-        void Watch()
+        /// <returns>Whether something was pressed that Word or Excel is about to show.</returns>
+        bool Watch()
         {
             int pressed = Native.Keys();
-            since |= pressed;
+            bool here = (pressed & ~held) != 0 && Native.InFront;
+            since |= pressed; held = pressed;
+            if (here) soon = Time + 400;
             typed |= (pressed & 4) != 0 && Native.ExcelInFront;
-            if (open == null || open.Files == null || open.Given) return;
-            if ((pressed & 2) != 0 && Native.Elsewhere() != IntPtr.Zero) pasted = DateTime.UtcNow;
-            else if (pasted != DateTime.MinValue && (DateTime.UtcNow - pasted).TotalSeconds > 1) Turn(null);
+            if (open == null || open.Files == null || open.Given) return here;
+            if ((pressed & 2) != 0 && Native.Elsewhere() != IntPtr.Zero) pasted = Time;
+            else if (pasted != 0 && Time - pasted > 1000) Turn(null);
+            return here;
         }
 
         /// <summary>Puts the other one on the clipboard: the question after the files, or the files once more.</summary>
@@ -921,7 +1033,7 @@ namespace PageSetter
             if (open == null || open.Files == null) return;
             if (!(open.Given ? Native.Copy(open.Files) : Native.Copy(open.Full))) { Tell("Copy nahi hua, clipboard kisi aur program ke paas hai. Neeche wala button dobara dabayein."); return; }
             if (open.Given && about != null) { about = null; Start(open.To, open.To.Home); }       // the old chat is not there any more
-            open.Given = !open.Given; pasted = DateTime.MinValue; clip = Native.ClipboardNumber;
+            open.Given = !open.Given; pasted = 0; clip = Native.ClipboardNumber;
             Tell(Steps(open));
         }
 
@@ -993,7 +1105,7 @@ namespace PageSetter
                 try { if (data == null || there == null || !Fill(there, data)) Insert(there ?? w, there != null, blocks, file); }
                 catch (WordError e)
                 {
-                    Log(e.ToString());
+                    Log(e.ToString()); next = 300;
                     if (++tries < 3) return true;
                     problem = "Word ne jawab nahi liya";
                 }
@@ -1114,7 +1226,7 @@ namespace PageSetter
                     Cursor(w);
                     d.End = size;
                     if (set && !d.Ours) { Whole(w, false); return; }
-                    int top = Up(doc, a);
+                    int top = Up(doc, a, false);
                     if (!set) s.Tidy(a, to, w.Cursor);
                     else { s.Part(top, to, w.Cursor, false); if (instead) s.Above(top); }
                     d.From = -1; d.Pasted = false;

@@ -29,6 +29,7 @@ namespace PageSetter
     {
         const int Lcid = 1033, Get = 3, Put = 4;
         static readonly Dictionary<string, int> ids = new Dictionary<string, int>();    // "Range.Text" -> Word's number for it
+        static readonly Dictionary<string, bool> has = new Dictionary<string, bool>();  // whether this Word has it at all
         static readonly List<object> open = new List<object>();
         public static int Patience;                                                     // milliseconds to keep trying while Word is busy
         public static ThreadStart First;                                                // called once, right before the next change
@@ -46,7 +47,7 @@ namespace PageSetter
         }
 
         /// <summary>Word was closed. The next one can be another version, so its numbers are asked anew.</summary>
-        public static void Closed() { ids.Clear(); }
+        public static void Closed() { ids.Clear(); has.Clear(); }
 
         public W Obj(string name, params object[] a) { object r = Call(name, Get, a); return r == null ? null : new W(r, TypeOf(type, name)); }
         public string Str(string name, params object[] a) { object r = Call(name, Get, a); return r == null ? "" : r.ToString(); }
@@ -56,7 +57,14 @@ namespace PageSetter
         public bool Yes(string name, params object[] a) { return Num(name, a) != 0; }
 
         /// <summary>Whether this Word has it at all: Word 2007 and 2010 lack some of what later ones have.</summary>
-        public bool Has(string name) { int id; return Ask(name, out id) >= 0; }
+        public bool Has(string name)
+        {
+            string key = type + "." + name;
+            bool yes;
+            int id;
+            if (!has.TryGetValue(key, out yes)) has[key] = yes = Ask(name, out id) >= 0;
+            return yes;
+        }
 
         /// <summary>What all cells of a range in Excel have, one column after the other.</summary>
         public object[] All(string name) { object r = Call(name, Get); return r as object[] ?? new object[] { r }; }
@@ -103,7 +111,7 @@ namespace PageSetter
                 case "Application": case "Selection": case "Documents": case "Paragraphs": case "Sections": case "Styles": case "Tables": case "Bookmarks":
                 case "InlineShapes": case "ShapeRange": case "Fields": case "TablesOfContents": case "Font": case "ListFormat": case "PageSetup": case "Columns":
                 case "Borders": case "Shading": case "Shapes": case "Style": case "UndoRecord": case "Revisions": case "Find": case "Rows": case "View":
-                case "CoAuthoring": case "Variables": case "TabStops": case "Words": case "Cells": return member;
+                case "CoAuthoring": case "Variables": case "TabStops": case "Words": case "Cells": case "ListParagraphs": return member;
             }
             return null;
         }
@@ -252,6 +260,7 @@ namespace PageSetter
         [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr h, uint id, ref Guid iid, out IntPtr o);
         [DllImport("oleaut32.dll")] static extern int GetActiveObject(ref Guid id, IntPtr none, out IntPtr ob);
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+        [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput last);
         [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
         [DllImport("user32.dll")] static extern IntPtr GetClipboardOwner();
         [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr h);
@@ -267,13 +276,16 @@ namespace PageSetter
         [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr h);
         [DllImport("kernel32.dll")] static extern UIntPtr GlobalSize(IntPtr h);
 
+        [StructLayout(LayoutKind.Sequential)] struct LastInput { public int Size, Time; }
+
         static string Class(IntPtr h) { StringBuilder s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
         static string Title(IntPtr h) { StringBuilder s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
 
         const string word = "OpusApp", excel = "XLMAIN";
 
-        static bool WordInFront { get { return Class(GetForegroundWindow()) == word; } }
-        public static bool ExcelInFront { get { return Class(GetForegroundWindow()) == excel; } }
+        static bool WordInFront { get { return Class(FrontWindow) == word; } }
+        public static bool ExcelInFront { get { return Class(FrontWindow) == excel; } }
+        public static IntPtr FrontWindow { get { return GetForegroundWindow(); } }
 
         /// <summary>Whether the user is in Word or in Excel now.</summary>
         public static bool InFront { get { return WordInFront || ExcelInFront; } }
@@ -367,16 +379,20 @@ namespace PageSetter
             if (other != me) AttachThreadInput(me, other, false);
         }
 
-        static bool ctrl, shift;                                                // was down when it was last asked: the letter may come, and both be let go, before the next time
+        /// <summary>When the user last touched the keyboard or the mouse, in Windows' own milliseconds.</summary>
+        public static int Input { get { LastInput last = new LastInput(); last.Size = 8; GetLastInputInfo(ref last); return last.Time; } }
 
-        /// <summary>What was pressed since the last time this was asked: 1 = Ctrl+Z, 2 = Ctrl+V or Shift+Insert, 4 = Enter or Tab.</summary>
+        static int ctrl, shift;                                                 // it was down when it was asked just before: the letter may come, and both be let go, before the next time, and the letter is sometimes seen one time later
+        static bool mouse;                                                      // was down when it was last asked
+
+        /// <summary>What was pressed since the last time this was asked: 1 = Ctrl+Z, 2 = Ctrl+V or Shift+Insert, 4 = Enter or Tab, 8 = a mouse button, once it is let go.</summary>
         public static int Keys()
         {
             bool z = Touched('Z') > 0, v = Touched('V') > 0, insert = Touched(0x2D) > 0, next = Touched(0x0D, 0x09) > 0;
-            int c = Touched(0x11, 0xA2, 0xA3), s = Touched(0x10, 0xA0, 0xA1);   // after the letters: one that is pressed between the two is found the next time
-            bool one = ctrl || c > 0, two = shift || s > 0;
-            ctrl = c > 1; shift = s > 1;
-            return (one && z ? 1 : 0) + (one && v || two && insert ? 2 : 0) + (next ? 4 : 0);
+            int c = Touched(0x11, 0xA2, 0xA3), s = Touched(0x10, 0xA0, 0xA1), m = Touched(1, 2);        // after the letters: one that is pressed between the two is found the next time
+            bool one = ctrl > 0 || c > 0, two = shift > 0 || s > 0, click = m == 1 || mouse && m == 0;
+            ctrl = c > 1 ? 2 : Math.Max(0, ctrl - 1); shift = s > 1 ? 2 : Math.Max(0, shift - 1); mouse = m > 1;
+            return (one && z ? 1 : 0) + (one && v || two && insert ? 2 : 0) + (next ? 4 : 0) + (click ? 8 : 0);
         }
 
         /// <summary>0, or 1 when one of these keys was pressed since it was last asked, or 3 when one is down now. All are asked, so that each starts anew.</summary>

@@ -49,6 +49,9 @@ namespace PageSetter
             Thread t = new Thread(Run); t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal; t.Start();
         }
 
+        /// <summary>Whether there is a list to take.</summary>
+        public bool Ready { get { return ready != null; } }
+
         /// <summary>One line for the window.</summary>
         public string State { get { int n = Found.Length; return why != "" ? why : n == 0 ? "Koi galti nahi mili." : n + (n == 1 ? " galti mili." : " galtiyan mili."); } }
 

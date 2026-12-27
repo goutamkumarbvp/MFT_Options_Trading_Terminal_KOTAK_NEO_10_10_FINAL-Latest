@@ -246,6 +246,9 @@ class ParagraphFormat(Com):
     T = 'ParagraphFormat'
     def __init__(s, get, put, doc=None, ps=None): s.g = get; s.p = put; s.doc = doc; s.ps = ps
     def TabStops(s): return TabStops(s.doc, s.ps)
+    def OutlineLevel(s):
+        """Nobody has written down what Word gives for paragraphs of several levels: here half of the versions give the first one."""
+        all = [s.doc.styles[p.style].get('level', 10) for p in s.ps]; return all[0] if V in (14, 16) else same(all, 'Level')
     def Borders(s): return Borders(lambda: s.g('Border'), lambda v: s.p('Border', v))
     def Reset(s):
         s.doc.touch()
@@ -373,6 +376,7 @@ class Range(Com):
     def Shading(s): g, p = s._para(); return Shading((lambda: g('Back'), lambda v: p('Back', v)))
     def Information(s, n): assert n == 12; return s.st.paras[s.st.at(s.s)[0]].cell is not None
     def ListFormat(s): return ListFormat(s.st.paras[s.st.at(s.s)[0]])
+    def ListParagraphs(s): return Coll('ListParagraphs', [Paragraph(s.st, p) for p in s._ps() if p.lst])
     def ShapeRange(s): return ShapeRange(s.st.doc, s._ps())
     def Cells(s): return Coll('Cells', [Cell(s.st, *c) for c in dict.fromkeys(p.cell for p in s._ps() if p.cell and p.cell[2] >= 0)])
     def Words(s): return Coll('Words', [Range(s.st, s.s + m.start(), s.s + m.end()) for m in re.finditer(r'\r|\w+ *|[^\w\r] *', ''.join(c[0] if c is not p.mark else '\r' for p, c in s.st.cells(s.s, s.e)))])
@@ -414,8 +418,9 @@ class Range(Com):
         if app.joins and UndoRecord.doc: UndoRecord().EndCustomRecord()          # Word has opened another document for it
     def WordOpenXML(s):
         """A file that this Word can open and insert again, and any other program can read."""
-        Doc.xml.append((s.st.doc, copy.deepcopy(s._ps())))
-        return f'<?xml version="1.0" standalone="yes"?>\r\n<?mso-application progid="Word.Document"?>\r\n<t n="{len(Doc.xml) - 1}">' + re.sub('[<&\x00-\x08\x0b\x0c]', '?', s.Text()) + '</t>'
+        Doc.xml.append((s.st.doc, copy.deepcopy(s._ps()))); doc = s.st.doc
+        fonts = ''.join(f'<w:rFonts w:ascii="{n}"/>' for n in sorted({doc.look(p, c, 'Name') for p, c in s._chars()}))
+        return f'<?xml version="1.0" standalone="yes"?>\r\n<?mso-application progid="Word.Document"?>\r\n<t n="{len(Doc.xml) - 1}" xmlns:w="w"><w:body>{fonts}</w:body>' + re.sub('[<&\x00-\x08\x0b\x0c]', '?', s.Text()) + '</t>'
 
 
 class Find(Com):
