@@ -1,5 +1,14 @@
 plugins { id 'com.android.application' }
 
+def web = layout.buildDirectory.dir('web')
+
+// The pages of the app: web/ with the rules and word lists of Page Setter for Windows, see tools/assets.mjs. Needs Node.js.
+def pages = tasks.register('pages', Exec) {
+    inputs.dir '../web'; inputs.dir '../tools'; inputs.dir '../../word/src'
+    outputs.dir web
+    commandLine 'node', '../tools/assets.mjs', web.get().dir('web').asFile.path
+}
+
 android {
     namespace 'app.pagesetter'
     compileSdk 36
@@ -10,6 +19,11 @@ android {
         targetSdk 36
         versionCode 1
         versionName '1.0'
+        resourceConfigurations += ['en']
     }
+    buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+    sourceSets.main.assets.srcDir web
+    lint { checkReleaseBuilds false }
 }
+tasks.named('preBuild') { dependsOn pages }

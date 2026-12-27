@@ -206,3 +206,26 @@ test('pages go to the printer as they stand on the screen', async () => {
   await p.tap('#more'); await item('Print ya PDF'); await rest(600);
   assert.equal(pages[0].foot, `Page 1 of ${pages.length}`); assert.deepEqual([...new Set(pages.flatMap((x) => x.seen))], Array.from({ length: 40 }, (_, i) => i + 1)); assert.equal(await p.evaluate(() => document.querySelector('#print')), null); assert.equal(device.last('print').lying, false);
 });
+
+test('a photo of a bill from the camera', async () => {
+  await word(); await tab(2); await p.tap('dialog .button:has-text("Photo kheencho")'); await rest(200); assert.equal(await p.isVisible('.files .chip'), false, 'the user has gone back without a photo');
+  device.shot = Buffer.from('a photo'); await p.tap('dialog .button:has-text("Photo kheencho")'); await rest(200); assert.match(await p.textContent('.files .chip'), /^Photo \d\d-\d\d \d\d\.\d\d\.\d\d\.jpg$/);
+  await p.fill('dialog textarea', 'Kul kitna hai'); await p.tap('dialog .button:has-text("Poochho")'); await rest(200);
+  const [f] = device.last('send').files; assert.equal(f.type, 'image/jpeg'); assert.equal(device.my.get(f.file).bytes.toString(), 'a photo');
+});
+
+test('the app is as it was when the phone has closed it, but for a page that broke it down', async () => {
+  await word(); await line('Yeh page khula tha.'); await says('pause'); await rest(200);
+  await browser.close(); device.again = true; await start(); await rest(400); assert.deepEqual((await text()).filter(Boolean), ['Yeh page khula tha.']);
+  await browser.close(); device.again = false; device.gone = true; await start(); await rest(300); assert.equal(await p.isVisible('#home'), true); assert.match(await news(), /Aapki files save hain/);
+  await browser.close(); device.gone = false; device.again = true; await start(); await rest(300); assert.equal(await p.isVisible('#home'), true, 'from the first screen he comes back to it');
+});
+
+test('dark, and with the large letters of the phone', async () => {
+  await word(); await line('Mera Lekh'); await line('Yeh paragraph page par utna hi bada rehna chahiye jitna woh kagaz par hoga, phone ke akshar kitne bhi bade hon.'); await rest(300);
+  const size = () => p.evaluate(() => [...document.querySelectorAll('#doc > *')].map((e) => [Math.round(e.offsetHeight), getComputedStyle(e).fontSize])), bar = () => p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#tabs button')).fontSize)), was = await size(), small = await bar();
+  await says('dark', true); assert.equal(await p.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(18, 21, 27)'); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#sheets > *')).backgroundColor), 'rgb(255, 255, 255)', 'paper is white');
+  await says('dark', false); assert.equal(await p.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(242, 244, 248)');
+  await says('pause'); await rest(200); await browser.close(); device.letters = 1.3; device.again = true; await start(); await rest(500);
+  assert.deepEqual(await size(), was); assert.ok(Math.abs(await bar() / small - 1.3) < 0.01);
+});

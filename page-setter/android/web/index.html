@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="style.css">
 <script>
+document.documentElement.classList.toggle('dark', location.hash === '#dark');
 // What this app needs came to Android System WebView in 2022. An older one can be updated, on all phones that this app can be installed on.
 if (!window.CompressionStream || !window.Highlight || !CSS.supports('selector(:has(a))')) addEventListener('DOMContentLoaded', function () { document.getElementById('old').hidden = false; });
 else document.write('<script type="module" src="app.js"><\/script>');

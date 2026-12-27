@@ -29,14 +29,17 @@ export class App {
   async start() {
     const info = this.info = await phone('start');
     this.store = new Store(info.texts);
+    document.documentElement.style.setProperty('--letters', String(Math.min(1.3, Math.max(0.85, info.letters || 1))));
     this.asking = new Asking(this);
+    const was = this.asking.open?.doc ?? (info.again ? this.store.settings.open : '');                       // the phone had closed the app while the user was in the AI, or in another one
     this.bars();
-    on('back', () => this.back()); on('pause', () => { this.save(); this.store.flush(); }); on('focus', () => this.focus()); on('given', (x) => this.given(x));
+    on('back', () => this.back()); on('pause', () => { this.save(); this.store.flush(); }); on('focus', () => this.focus()); on('given', (x) => this.given(x)); on('dark', (yes) => document.documentElement.classList.toggle('dark', yes));
     this.home();
     document.body.classList.add('ready');
     this.store.letters();
-    const d = this.asking.open && this.store.find(this.asking.open.doc);        // the phone has closed the app while the user was in the AI
-    if (d) await this.show(d);
+    const d = this.store.find(was);
+    if (d && !info.gone) await this.show(d);
+    if (info.gone) this.tell('Phone ki memory kam pad gayi thi, isliye app dobara khula. Aapki files save hain.');
     if (info.given) await this.given(info.given);
     await this.focus();
   }
@@ -66,7 +69,7 @@ export class App {
   home() {
     for (const id of ['paper', 'word', 'grid']) if ($(id)) $(id).hidden = true;
     $('home').hidden = false;
-    this.doc = this.screen = undefined;
+    this.doc = this.screen = undefined; this.store.change({ open: '' });
     this.fresh();
   }
 
@@ -99,8 +102,8 @@ export class App {
     if (this.doc === d) return;
     if (this.doc) await this.leave();
     const kind = d.kind, screen = await this.screenOf(kind);
-    this.doc = d; this.screen = screen; this.dirty = false;
-    $('home').hidden = $('news').hidden = true; $('paper').hidden = false;
+    this.doc = d; this.screen = screen; this.dirty = false; this.store.change({ open: d.id });
+    this.tell(''); $('home').hidden = true; $('paper').hidden = false;
     for (const id of ['word', 'grid']) if ($(id)) $(id).hidden = id !== (kind === 'docx' ? 'word' : 'grid');
     this.titled(); this.asking.show();
     try {
@@ -175,7 +178,7 @@ export class App {
   file(d) { return { file: this.store.path(d), name: `${this.called(d)}.${d.kind}`, type: TYPES[d.kind] }; }
   async share(d) { await this.save(); await phone('share', { files: [this.file(d)] }).catch(this.failed('Share nahi hua')); }
   /** Opens it in Word or Excel. What is changed there comes back. */
-  async outside(d) { await this.save(); const [app, name] = OFFICE[d.kind]; await phone('view', { ...this.file(d), app }).then(() => { this.out = { d, time: Date.now() }; }, () => this.tell(`Is phone me Microsoft ${name} nahi mila.`)); }
+  async outside(d) { await this.save(); const [app, name] = OFFICE[d.kind]; await phone('view', { ...this.file(d), app }).then(() => { this.out = { d, time: Date.now() }; }, () => this.tell(`Is phone me ${name} ki file kholne wala app nahi mila. Microsoft ${name} Play Store se le sakte hain.`)); }
 
   /** What can be done with a document. */
   deeds(d) {
@@ -187,7 +190,11 @@ export class App {
 
   // ---------- files from outside ----------
   async pick() { const [f] = await phone('pick', { types: ['*/*'] }) ?? []; if (f) await this.open(f); }
-  read(f) { return read(f.uri); }
+  /** The bytes of a file of the user. One from the Drive may take its time. */
+  async read(f) {
+    const slow = setTimeout(() => this.tell(`'${f.name}' aa rahi hai...`), 400);
+    try { return await read(f.uri); } finally { clearTimeout(slow); if ($('news').textContent === `'${f.name}' aa rahi hai...`) this.tell(''); }
+  }
 
   /** Opens a file of the phone, of the Drive or of another app. */
   async open(f) {

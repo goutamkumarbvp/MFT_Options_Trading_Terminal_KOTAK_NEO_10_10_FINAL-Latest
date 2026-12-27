@@ -3,8 +3,9 @@ export class Phone {
   my = new Map(); uris = new Map();                                             // the app's own files, and those of the user: name or uri -> { bytes, time }
   log = [];                                                                     // [name, args] of what other apps got
   picks = []; places = [];                                                      // what the user chooses next: lists of files, places to save
+  shot = null;                                                                  // what the camera takes
   clip = null; pieces = new Map(); count = 0; given = undefined;
-  apps = { 'com.openai.chatgpt': { text: true, files: true } };                 // the AIs on this phone, and what they take
+  apps = { 'com.openai.chatgpt': { text: true, files: true } };                 // the apps on this phone that take something over from others
   all = [{ app: 'org.example.meraai', name: 'Mera AI' }];                       // some of its other apps
 
   /** A file of the user. */
@@ -30,12 +31,14 @@ export class Phone {
     return all;
   }
 
-  start_() { const { given } = this; this.given = undefined; return { version: '1.0', texts: Object.fromEntries([...this.my].filter(([n]) => /^[^/]+\.json$/.test(n)).map(([n, f]) => [n, f.bytes.toString()])), apps: this.apps, given }; }
+  start_() { const { given } = this; this.given = undefined; return { version: '1.0', texts: Object.fromEntries([...this.my].filter(([n]) => /^[^/]+\.json$/.test(n)).map(([n, f]) => [n, f.bytes.toString()])), given, again: this.again, gone: this.gone, letters: this.letters }; }
   begin_() { this.pieces.set(++this.count, []); return this.count; }
   put_(a) { this.my.set(a.name, { bytes: this.whole(a), time: Date.now() }); }
   take_({ uri, name }) { this.my.set(name, { bytes: this.uris.get(uri).bytes, time: Date.now() }); }
   remove_({ name }) { this.my.delete(name); }
   time_({ name }) { return this.my.get(name)?.time ?? 0; }
+  takes_({ app, files }) { const t = this.apps[app]; return t ? files?.length ? t.files : t.text : this.all.some((x) => x.app === app) ? false : null; }
+  camera_({ name }) { this.log.push(['camera', name]); if (!this.shot) return false; this.my.set(name, { bytes: this.shot, time: Date.now() }); return true; }
   pick_(a) { this.log.push(['pick', a]); return this.picks.shift() ?? []; }
   create_(a) { const f = this.places.shift(); if (!f) return null; this.put(f.uri, this.whole(a)); return { name: a.name, write: true, ...f }; }
   save_(a) { if (!this.uris.has(a.uri)) throw new Error('File nahi mili.'); this.put(a.uri, this.whole(a)); }

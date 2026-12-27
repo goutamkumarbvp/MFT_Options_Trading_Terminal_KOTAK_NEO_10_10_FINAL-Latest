@@ -5,7 +5,7 @@ import { load, phone, put, remove } from './phone.js';
 import { Standard } from './plan.js';
 import { Template } from './template.js';
 
-const USUAL = { auto: true, proof: true, numbers: true, top: 2.54, bottom: 2.54, left: 2.54, right: 2.54, template: '', ai: 'ChatGPT', aiName: '', aiLink: '', way: 'auto', driveFile: '', skipped: [], fluid: false };
+const USUAL = { auto: true, proof: true, numbers: true, top: 2.54, bottom: 2.54, left: 2.54, right: 2.54, template: '', ai: 'ChatGPT', aiName: '', aiLink: '', way: 'auto', driveFile: '', skipped: [], fluid: false, open: '' };          // open: the document on the screen
 const COPIES = 20;                                                              // that are kept of all documents together
 const parsed = (text, usual) => { try { return text ? JSON.parse(text) : usual; } catch (e) { console.error(e); return usual; } };
 
@@ -97,6 +97,14 @@ export class Store {
       this.files.push(f);
     }
     await this.list('files');
+  }
+  /** Takes a photo with the camera. Returns its file, or undefined when the user has not taken one. */
+  async shoot() {
+    const t = new Date(), two = (n) => String(n).padStart(2, '0'), name = `Photo ${two(t.getDate())}-${two(t.getMonth() + 1)} ${two(t.getHours())}.${two(t.getMinutes())}.${two(t.getSeconds())}.jpg`;
+    const f = { file: `files/${t.getTime().toString(36)}/${name}`, name, type: 'image/jpeg' };
+    if (!await phone('camera', { name: f.file })) { await remove(f.file); return; }
+    this.files.push(f); await this.list('files');
+    return f;
   }
   async detach(f) { this.files = this.files.filter((x) => x !== f); await this.list('files'); await remove(f.file); }
 

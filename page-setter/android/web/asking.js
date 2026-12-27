@@ -9,7 +9,7 @@ const LONG = 20 * 60000, MOST = 10;                                             
 const place = (kind) => kind === 'xlsx' ? 'sheet' : 'page';
 
 export class Asking {
-  /** app: { store, screen, doc, tell(), show(doc), info: { apps: which AIs are on this phone, and what they take: { text, files } } } */
+  /** app: { store, screen, doc, tell(), show(doc) } */
   constructor(app) { this.app = app; this.card = document.getElementById('waiting'); }
 
   get open() { return this.app.store.question && Object.assign(new Question('', {}), this.app.store.question); }
@@ -17,27 +17,34 @@ export class Asking {
   // ---------- there ----------
   /** Gives a question to its AI. Returns whether it is on its way. */
   send(q) {
-    const { app, card } = this, { store } = app, { to } = q;
+    const { app } = this, { store } = app, { to } = q;
     if (!to.home) { app.tell('Pehle apne AI app ka naam aur address yahan likhein, phir dobara poochhein.'); app.settings('ai'); return false; }
     q.files = !q.read && store.files.length ? store.files.map((f) => f.name) : undefined;
-    Object.assign(q, { doc: app.doc.id, sheet: app.doc.kind === 'xlsx' || undefined, how: this.how(q) });
+    Object.assign(q, { doc: app.doc.id, sheet: app.doc.kind === 'xlsx' || undefined });
     store.ask(q);
-    this.show(); card.scrollIntoView?.({ block: 'nearest' });
     this.go(q);
     return true;
   }
 
+  /** The AI's app, if it is on this phone and the user has not said that he wants the browser: { takes: whether it takes over these files, or a text }. */
+  async there({ app, home }, files = []) {
+    if (!app || this.app.store.settings.way === 'web' && !/^app:/.test(home)) return;
+    const takes = await phone('takes', { app, text: 'x', files }).catch(() => null);
+    return takes === null ? undefined : { takes };
+  }
+
   /** How the question gets there: "app" takes it over, "start": the app is only opened, "link": the page has it, "page": it has to be put in there. */
-  how({ to, files, full }) {
-    const { settings: { way } } = this.app.store, there = to.app && way !== 'web' ? this.app.info.apps[to.app] : undefined;
-    if (there) return (files ? there.files : there.text) ? 'app' : 'start';
-    if (to.app && way === 'app' || /^app:/.test(to.home)) return 'start';
+  async how({ to, files, full }) {
+    const there = await this.there(to, files && this.app.store.files);
+    if (there) return there.takes ? 'app' : 'start';
+    if (to.app && this.app.store.settings.way === 'app' || /^app:/.test(to.home)) return 'start';
     return !files && page(to, full) ? 'link' : 'page';
   }
 
   async go(q) {
-    const { app } = this, { to, how } = q, files = q.files ? app.store.files : [];
+    const { app } = this, { to } = q, files = q.files ? app.store.files : [], how = q.how = await this.how(q);
     try {
+      await app.store.ask(q); this.show();
       await app.save();
       await phone('copy', { text: q.full });                                    // so that it can be pasted, however the AI opens
       await phone('wait', { on: true, title: `${to.name} se jawab`, text: 'Jawab ke neeche Copy dabayein, phir yahan tap karein.' });
@@ -52,7 +59,7 @@ export class Asking {
     const into = rows ? 'Data table ke khali khano me apne aap bhar jayega.' : read ? 'AI ke sujhaav galtiyon ki list me aa jayenge.' : `Jawab apne aap ${place(sheet && 'xlsx')} par aa jayega.`;
     return [
       ...files && how !== 'app' ? [`${to.name} me + dabakar yeh file chunein: ${files.join(', ')}.`] : [],
-      how === 'app' ? `${to.name} me bhejne wala button dabayein.` : how === 'link' ? `${to.name} me sawal bhejein. Sawal na dikhe to wahan Paste karein.` : `${to.name} me likhne ki jagah dabakar rakhein, Paste karein aur bhejein.`,
+      how === 'app' || how === 'link' ? `${to.name} me sawal bhejein. Sawal na dikhe to wahan Paste karein.` : `${to.name} me likhne ki jagah dabakar rakhein, Paste karein aur bhejein.`,
       'Jawab poora hone par uske neeche Copy dabayein.', 'Is app par wapas aayein. ' + into];
   }
 
@@ -115,7 +122,7 @@ export class Asking {
     const { app } = this, { store, screen } = app, { settings } = store, on = place(app.doc?.kind);
     const text = h('textarea', { rows: 3, placeholder: 'Jaise: Diwali par nibandh likho', 'aria-label': 'Sawal', enterkeyhint: 'enter' }), files = h('div', { class: 'files' });
     const ask = () => { const s = text.value.trim(); if (!s) { text.focus(); return; } d.close(); screen.ask(Question.in(s, settings) ?? new Question(s, ai(settings.ai, settings))); };
-    const list = () => files.replaceChildren(...store.files.map((f) => h('span', { class: 'chip' }, icon('clip'), f.name, tool('close', `${f.name} hatao`, async () => { await store.detach(f); app.tell('File hata di. Ab sawal bina is file ke jayega.'); list(); }))), button('File jodo', async () => { await this.attach(); list(); }, { icon: 'clip' }));
+    const list = () => files.replaceChildren(...store.files.map((f) => h('span', { class: 'chip' }, icon('clip'), f.name, tool('close', `${f.name} hatao`, async () => { await store.detach(f); app.tell('File hata di. Ab sawal bina is file ke jayega.'); list(); }))), button('File jodo', async () => { await this.attach(); list(); }, { icon: 'clip' }), button('Photo kheencho', async () => { await this.camera(); list(); }, { icon: 'camera' }));
     const drive = h('input', { value: settings.driveFile, placeholder: 'Jaise: Staff Data', autocomplete: 'off', oninput: () => store.change({ driveFile: drive.value.trim() }) });
     list();
     const d = sheet('AI se poochho', this.chooser((id) => { if (!ai(id, settings).home) { d.close(); app.settings('ai'); } }), text, files,
@@ -132,8 +139,7 @@ export class Asking {
   async start() {
     const { app } = this, { settings } = app.store, to = ai(settings.ai, settings);
     if (!to.home) { app.settings('ai'); return; }
-    const there = to.app && settings.way !== 'web' && (app.info.apps[to.app] || /^app:/.test(to.home));
-    await (there ? phone('launch', { app: to.app }) : phone('browse', { url: to.home })).catch((e) => app.tell(`${to.name} nahi khula: ${e.message}`));
+    await (/^app:/.test(to.home) || await this.there(to) ? phone('launch', { app: to.app }) : phone('browse', { url: to.home })).catch((e) => app.tell(`${to.name} nahi khula: ${e.message}`));
   }
 
   // ---------- files ----------
@@ -144,6 +150,14 @@ export class Asking {
     if (all.length > room) app.tell(`Ek baar me ${MOST} file tak jod sakte hain.`);
     await store.attach(all.slice(0, Math.max(0, room)));
     if (all.length <= room) app.tell(`${named(all.map((f) => f.name)).replace(/^files?: |\.$/g, '')} jud gayi. Ab sawal poochhein: file sawal ke saath jayegi.`);
+  }
+
+  /** A photo from the camera, of a bill or a page of a book. */
+  async camera() {
+    const { app } = this;
+    if (app.store.files.length >= MOST) { app.tell(`Ek baar me ${MOST} file tak jod sakte hain.`); return; }
+    const f = await app.store.shoot().catch(app.failed('Camera nahi khula'));
+    if (f) app.tell(`${f.name} jud gayi. Ab sawal poochhein: photo sawal ke saath jayegi.`);
   }
 
   /** Lets the user choose an app on this phone as his own AI. */
