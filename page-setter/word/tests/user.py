@@ -33,10 +33,13 @@ class User:
         yield 0.05
     def click(s, pos, end=None): s.sel.s = pos; s.sel.e = end or pos
     def key(s, *names):
-        import win32api, win32con
-        codes = {'ctrl': 0x11, 'alt': 0x12, 'g': 0x47, 'z': 0x5A, 'v': 0x56}
-        for n in names: win32api.keybd_event(codes[n], 0, 0, 0)
-        for n in reversed(names): win32api.keybd_event(codes[n], 0, win32con.KEYEVENTF_KEYUP, 0)
+        for n in names: stroke(n); time.sleep(0.03)                              # no hand is faster
+        for n in reversed(names): stroke(n, True)
+    def slowly(s, first, then):
+        """Holds the first key down for some time, then presses the other one and lets go of both at once."""
+        stroke(first); yield 0.4; stroke(then); stroke(then, True); stroke(first, True)
+
+def stroke(name, up=False): win32api.keybd_event({'ctrl': 0x11, 'alt': 0x12, 'g': 0x47, 'z': 0x5A, 'v': 0x56}[name], 0, 2 if up else 0, 0)
 
 def show(doc):
     for p in doc.dump(): print(' ', {k: v for k, v in p.items() if not (k in ('cell', 'list', 'left', 'before', 'back') and not v or k == 'back' and v == AUTO)})

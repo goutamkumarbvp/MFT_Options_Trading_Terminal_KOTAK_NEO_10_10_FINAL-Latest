@@ -132,8 +132,11 @@ namespace PageSetter
             return here;
         }
 
+        /// <summary>The user has chosen this template. Its name and the order at once, so that a look which is under way does not bring the old name back.</summary>
+        public void Choose(string form) { lock (orders) { Form = form; Do(Choose); } }
+
         /// <summary>The open document follows the template that was chosen just now. A file that was written without Page Setter is not changed before the user says so.</summary>
-        public void Choose(Here w)
+        void Choose(Here w)
         {
             Seen d = w.Seen;
             bool itself = model == d.Name;
@@ -253,7 +256,7 @@ namespace PageSetter
                     if (++failed == 4) Show("busy", "Word jawab nahi de raha", "Word me koi dialog khula ho to band karein, upar peeli patti par 'Enable Editing' dikhe to dabayein. Phir bhi na jude to Word ko 'Run as administrator' ke bina kholein.");
                 }
                 finally { W.ReleaseAll(); }
-                for (int i = 0; i < 4 && !wake.WaitOne(125, false); i++) Watch();
+                for (int i = 0; i < 10 && !wake.WaitOne(50, false); i++) Watch();     // no longer than a key is held down
             }
         }
 
@@ -310,13 +313,14 @@ namespace PageSetter
             if (now != null) Setter.Editable(w.Doc);
             Seen d = w.Seen = Find(w);
             if (d.Form != "" && !Template.Exists(d.Form)) { d.Gone = d.Form; d.Form = ""; }        // the user has taken it away: what was written with it stays as it is
-            if (now == null && Form != d.Form) { Form = d.Form; Raise(); }           // else the user may have chosen another one just now
+            lock (orders) if (orders.Count == 0 && Form != d.Form) { Form = d.Form; Raise(); }     // else the user may have chosen another one just now
             Spot at = Where(w);
             w.Cursor = at.Cursor;
             bool locked = w.Doc.Int("ProtectionType") != -1;                    // after Where: what is written once the protection has gone must not be missed
             Show(locked ? "busy" : "on", locked ? "Document protected hai" : "Word se juda hai", w.Doc.Str("Name"));
 
             int grown = at.End - d.End;
+            Watch();                                                            // a key pressed since this look began: what it did may be in the text already
             int pressed = since | keys; keys = since; since = 0;                // Word may show the effect of a key only at the next look
             if ((d.Whole || d.Off) && (grown != 0 || (pressed & 1) != 0))       // the user may take back our setting of the whole document, at once or bit by bit, and bring it again
             {

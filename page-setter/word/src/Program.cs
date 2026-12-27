@@ -225,15 +225,17 @@ namespace PageSetter
         /// <summary>The template that is chosen, "" for the standard.</summary>
         string Form { get { return forms.SelectedIndex < 1 ? "" : (string)forms.SelectedItem; } }
 
-        /// <summary>Shows the settings, and the template of the document in front with its margins.</summary>
-        void Fill()
+        void Fill() { Fill(engine.Form); }
+
+        /// <summary>Shows the settings, and this template with its margins.</summary>
+        void Fill(string chosen)
         {
             ready = false;
             Standard s = engine.S;
             auto.Checked = s.Auto; proof.Checked = s.Proof; file.Text = s.DriveFile;
             ai.SelectedIndex = Math.Max(0, Array.IndexOf(Ai.Names, s.Ai)); ownName.Text = s.AiName; ownLink.Text = s.AiLink;
             string[] all = Template.Names();
-            form = engine.Form;
+            form = chosen;
             forms.Items.Clear(); forms.Items.Add(Usual); forms.Items.AddRange(all);
             forms.SelectedIndex = Array.IndexOf(all, form) + 1;
             Design d = (Design)Template.Load(Form) ?? s;
@@ -262,7 +264,7 @@ namespace PageSetter
             if (sender == forms) s.Template = Form;
             s.Save();
             engine.S = s;
-            if (sender == forms) { engine.Do(engine.Choose); engine.Form = Form; Fill(); }
+            if (sender == forms) { engine.Choose(Form); Fill(Form); }
             Fresh();
         }
 
@@ -283,7 +285,7 @@ namespace PageSetter
             engine.Do(delegate(Here w)
             {
                 string made = engine.Add(w, path);
-                if (made != null) BeginInvoke(new MethodInvoker(delegate { engine.Form = made; Fill(); Changed(forms, EventArgs.Empty); }));
+                if (made != null) BeginInvoke(new MethodInvoker(delegate { Fill(made); Changed(forms, EventArgs.Empty); }));
             });
         }
 

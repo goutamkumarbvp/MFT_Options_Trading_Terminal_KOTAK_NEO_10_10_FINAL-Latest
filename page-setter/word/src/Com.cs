@@ -367,15 +367,25 @@ namespace PageSetter
             if (other != me) AttachThreadInput(me, other, false);
         }
 
+        static bool ctrl, shift;                                                // was down when it was last asked: the letter may come, and both be let go, before the next time
+
         /// <summary>What was pressed since the last time this was asked: 1 = Ctrl+Z, 2 = Ctrl+V or Shift+Insert, 4 = Enter or Tab.</summary>
         public static int Keys()
         {
-            bool ctrl = Pressed(0x11) | Pressed(0xA2) | Pressed(0xA3), shift = Pressed(0x10) | Pressed(0xA0) | Pressed(0xA1);        // every key is asked, so that each starts anew
-            bool z = Pressed('Z'), v = Pressed('V'), insert = Pressed(0x2D), next = Pressed(0x0D) | Pressed(0x09);
-            return (ctrl && z ? 1 : 0) + (ctrl && v || shift && insert ? 2 : 0) + (next ? 4 : 0);
+            bool z = Touched('Z') > 0, v = Touched('V') > 0, insert = Touched(0x2D) > 0, next = Touched(0x0D, 0x09) > 0;
+            int c = Touched(0x11, 0xA2, 0xA3), s = Touched(0x10, 0xA0, 0xA1);   // after the letters: one that is pressed between the two is found the next time
+            bool one = ctrl || c > 0, two = shift || s > 0;
+            ctrl = c > 1; shift = s > 1;
+            return (one && z ? 1 : 0) + (one && v || two && insert ? 2 : 0) + (next ? 4 : 0);
         }
 
-        static bool Pressed(int key) { return GetAsyncKeyState(key) != 0; }
+        /// <summary>0, or 1 when one of these keys was pressed since it was last asked, or 3 when one is down now. All are asked, so that each starts anew.</summary>
+        static int Touched(params int[] some)
+        {
+            int all = 0;
+            foreach (int key in some) { short state = GetAsyncKeyState(key); all |= state < 0 ? 3 : state != 0 ? 1 : 0; }
+            return all;
+        }
 
         public static uint ClipboardNumber { get { return GetClipboardSequenceNumber(); } }
 

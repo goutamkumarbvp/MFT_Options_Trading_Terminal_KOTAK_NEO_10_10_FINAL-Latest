@@ -97,6 +97,13 @@ def typed():
     show(h); check('usse naya: title, date, text', [look(h, t)[:3] for t in ('NOTICE', 'Date: 1/1/2027', long)] == [['Georgia', 18.0, 1], ['Georgia', 13.0, 2], ['Georgia', 13.0, 0]], h.dump())
     # margins typed in the window belong to the template that is shown
     r = next(c for c in controls(up=True) if c[0] == 'Baayein')[2]; at(r[0] + 14, r[3] + 12); yield 0.3; keys('4'); yield 0.3; app.front(h); yield from until(lambda: abs(h.page['LeftMargin'] - 113.4) < 0.1); check('margin haath se: isi template me', abs(h.page['LeftMargin'] - 113.4) < 0.1, h.page); yield from choose('Office', 0); yield 1; check('doosre template ki margin wahi', abs(h.page['LeftMargin'] - 85.05) < 0.1, h.page); yield from choose('NOTICE', 0); yield from until(lambda: abs(h.page['LeftMargin'] - 113.4) < 0.1); check('margin yaad rahi', abs(h.page['LeftMargin'] - 113.4) < 0.1, h.page); yield from settled(6)
+    # chosen while Page Setter is just looking at Word: the old name does not come back in the list, not even for a moment
+    names = []
+    def down(ob, name, kind, args):
+        if (ob.T, name) == ('Window', 'Document'): app.hooks.remove(down); send(box(0, True), 0x100, 0x28, 0); names.append(chosen(0))
+    app.hooks.append(down); yield from until(lambda: names)
+    for i in range(20): names.append(chosen(0)); yield 0.08
+    check('chunte hi: list me wahi naam raha', set(names) == {'Office'}, names); yield from settled(6); yield from choose('NOTICE', 0); yield from until(lambda: abs(h.page['LeftMargin'] - 113.4) < 0.1); yield from settled(6)
     # taken away
     before = h.dump(); n = h.undo; click('Hatao'); yield from until(lambda: win32gui.FindWindow('#32770', 'Page Setter')); yield 0.4; q = win32gui.FindWindow('#32770', 'Page Setter'); click('&Yes', of=q); yield from until(lambda: seen('hata diya')); yield 1.2
     check('template hataya', chosen(0) == 'Default (standard page)' and lines(0) == ['Default (standard page)', 'Office'], lines(0)); check('usse bana letter waisa hi', h.dump() == before and h.undo == n, h.undo)
@@ -110,7 +117,8 @@ def more():
     yield from ready(4); yield from window(); yield from pick('Certificate.docx'); yield from until(lambda: seen('jud gaya'), 15); yield 0.8; check('aada page aur rang', wide(d) and text(d.head)[0] == 'ABC PUBLIC SCHOOL', (d.page, text(d.head)))
     app.front(d); yield 0.4
     for l in ('Certificate', 'Date: 1 January 2027', long): yield from u.line(l, 60)
-    yield 1.6; yield from settled(); check('likha hua rang me', [(q['color'], q['font']) for q in d.dump()[1:3]] == [(0x800000, 'Cambria')] * 2, d.dump()); n = d.undo
+    yield from until(lambda: d.dump()[1]['align'] == 2); yield from settled(4)
+    check('likha hua: title, date, text file jaise, rang bhi', [(q['font'], q['size'], q['bold'], q['align'], q['color']) for q in d.dump()[:3]] == [('Cambria', 24.0, -1, 1, 0x0000C0), ('Cambria', 11.0, 0, 2, 0x800000), ('Cambria', 11.0, 0, 3, 0x800000)], d.dump()); n = d.undo
     yield from choose('Default (standard page)', 0); yield from until(lambda: seen('Poora document set')); yield from settled(4); show(d)
     check('wapas Default: page seedha, margin standard', page(d) and d.page['Orientation'] == 0, d.page); check('wapas Default: rang aur letterhead hata', all(q['color'] == AUTO for q in d.dump() if q['text']) and text(d.head) == [''], d.dump()); uniform(d, 'wapas Default'); check('ek Ctrl+Z me wapas', once(d, n), (n, d.undo))
     # a page that is still empty does not keep a template that is not there any more

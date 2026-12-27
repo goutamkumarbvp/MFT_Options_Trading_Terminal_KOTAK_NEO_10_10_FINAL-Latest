@@ -76,7 +76,7 @@ namespace PageSetter
         /// <summary>
         /// For each line the part of a letter it belongs to: date, ref, from, to, subject, greeting, closing, sign, copy, place; or "". In a part
         /// of several lines the second one is "to1", every later one "to2". A line of a table ends in \a. Empty lines make no difference. An address
-        /// may have no "To" or "From" above it, and a line alone above all parts can be the title: "OFFICE ORDER".
+        /// may have no "To" or "From" above it, and a line alone above all parts can be the title: "OFFICE ORDER", or "Certificate" above a date.
         /// </summary>
         public static string[] Parts(IList<string> lines)
         {
@@ -108,7 +108,8 @@ namespace PageSetter
                 else { now = ""; if (!Short(t)) { text = true; stage = Math.Max(stage, 1); } }
                 parts[i] = p == "" || n == 0 ? p : p + Math.Min(n, 2);
             }
-            if (letter) { Addresses(lines, parts); Title(lines, parts); }
+            if (letter) Addresses(lines, parts);
+            Title(lines, parts);
             return parts;
         }
 
@@ -125,14 +126,14 @@ namespace PageSetter
 
         static void Title(IList<string> lines, string[] parts)
         {
-            int one = -1;
-            for (int i = 0; i < lines.Count && parts[i] == ""; i++)
+            int one = -1, i = 0;
+            for (; i < lines.Count && parts[i] == ""; i++)
             {
                 if (Clean(lines[i]) == "") continue;
                 if (one >= 0 || lines[i].EndsWith("\a")) return;
                 one = i;
             }
-            if (one < 0) return;
+            if (one < 0 || i == lines.Count) return;
             string t = Clean(lines[one]);
             if (Short(t) && (titled.IsMatch(t) || capital.IsMatch(t) && t == t.ToUpperInvariant())) parts[one] = "title";
         }
