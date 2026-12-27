@@ -6,6 +6,9 @@ on:
     paths: ['page-setter/word/**', '.github/workflows/page-setter.yml']
 permissions:
   contents: read
+concurrency:
+  group: page-setter-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   windows:
     runs-on: windows-latest

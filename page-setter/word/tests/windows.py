@@ -36,8 +36,10 @@ d = os.path.join(OUT, 'My Files', 'word'); shutil.copytree(os.path.join(WORD, 's
 open(os.path.join(HOME, 'settings.txt'), 'w').write('Ai = Apna AI app\n')
 said = []
 for again in (False, True):
-    t = time.time(); r = run(['cmd', '/c', os.path.join(d, 'RUN-ALL.bat')], cwd=d); text = r.stdout.decode('utf-8', 'replace'); took = time.time() - t
-    said += [f'--- {took:.1f} s, exit code {r.returncode}', text.strip(), check('taiyar ho raha hai: sirf pehli baar', ('taiyar ho raha hai' in text) != again), check('Word nahi mila: bataya', 'Word nahi mila' in text and r.returncode == 1), check('window khuli', windows('Page Setter'))]
+    t = time.time(); f = os.path.join(OUT, f'run-all-{int(again)}.txt')            # not a pipe: the program that stays running would keep it open
+    with open(f, 'wb') as to: code = subprocess.run(['cmd', '/c', os.path.join(d, 'RUN-ALL.bat')], cwd=d, stdin=subprocess.DEVNULL, stdout=to, stderr=to, timeout=120).returncode
+    text = open(f, 'rb').read().decode('utf-8', 'replace'); took = time.time() - t
+    said += [f'--- {took:.1f} s, exit code {code}', text.strip(), check('taiyar ho raha hai: sirf pehli baar', ('taiyar ho raha hai' in text) != again), check('Word nahi mila: bataya', 'Word nahi mila' in text and code == 1, text), check('window khuli', windows('Page Setter'))]
     if not again: picture('run-all')
 tell('notice', 'RUN-ALL.bat', '\n'.join(said))
 subprocess.run([EXE, 'quit'], timeout=30)
