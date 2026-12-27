@@ -370,7 +370,7 @@ export class WordFile {
 /** The columns, the width and the place of a table. */
 export function tableCss(parts, columns) {
   const kind = attribute(parts.tblW, 'type'), wide = kind === 'pct' ? Math.min(100, parseFloat(attribute(parts.tblW, 'w')) / 50) + '%' : columns.reduce((a, c) => a + c, 0) / 20 + 'pt', side = attribute(parts.jc, 'val');
-  return `--c:${columns.map((c) => `minmax(0,${c}fr)`).join(' ')};--w:${wide}${side === 'center' ? ';--a:auto;--z:auto' : side === 'right' || side === 'end' ? ';--a:auto' : ''}`;
+  return `--c:${columns.map((c) => `minmax(var(--k,0px),${c}fr)`).join(' ')};--w:${wide}${side === 'center' ? ';--a:auto;--z:auto' : side === 'right' || side === 'end' ? ';--a:auto' : ''}`;
 }
 
 /** The settings of a file with these variables, or undefined when nothing has changed. */

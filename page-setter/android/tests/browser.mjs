@@ -11,20 +11,22 @@ const here = path.dirname(fileURLToPath(import.meta.url)), web = process.env.WEB
 const types = { js: 'text/javascript', mjs: 'text/javascript', html: 'text/html', css: 'text/css', txt: 'text/plain', json: 'application/json', woff2: 'font/woff2', svg: 'image/svg+xml', png: 'image/png' };
 if (!process.env.WEB) execFileSync(process.execPath, [path.join(here, '../tools/assets.mjs'), web]);
 
-/** more: other files, by their names, that the page can fetch. */
-export async function open({ page = 'page.html', more = {}, phone = false, prepare, ...options } = {}) {
+/** more: other files, by their names, that the page can fetch. phone: the window of one. device: the whole app on this Phone. */
+export async function open({ device, page = device ? 'index.html' : 'page.html', more = {}, phone = !!device, prepare, ...options } = {}) {
   const browser = await chromium.launch(), context = await browser.newContext({ ...(phone ? devices['Pixel 7'] : { viewport: { width: 860, height: 1000 } }), ...options }), p = await context.newPage(), wrong = [];
   p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') wrong.push(m.text()); if (process.env.LOG) console.log(`  [${m.type()}] ${m.text().slice(0, 400)}`); });
   p.on('pageerror', (e) => { wrong.push(String(e.stack ?? e)); if (process.env.LOG) console.log('  [error]', String(e.stack ?? e).slice(0, 900)); });
   await context.route('https://app.test/**', (r) => {
     const name = decodeURIComponent(new URL(r.request().url()).pathname.slice(1)), type = types[name.split('.').pop()] ?? 'application/octet-stream';
+    if (device && /^(my|uri)\//.test(name)) { const f = device.file(name); return r.fulfill(f ? { body: f.bytes, contentType: 'application/octet-stream' } : { status: 404, body: '' }); }
     if (more[name]) return r.fulfill({ body: Buffer.from(more[name]), contentType: type });
     for (const d of [web, here]) { const f = path.join(d, name); if (fs.existsSync(f) && fs.statSync(f).isFile()) return r.fulfill({ body: fs.readFileSync(f), contentType: type }); }
     return r.fulfill({ status: 404, body: '' });
   });
+  if (device) await device.install(context);
   if (prepare) await prepare(context, p);
   await p.goto('https://app.test/' + page);
-  await p.waitForFunction(() => window.ready);
+  await p.waitForFunction(() => window.ready || document.body.classList.contains('ready'));
   return { browser, context, p, wrong };
 }
 

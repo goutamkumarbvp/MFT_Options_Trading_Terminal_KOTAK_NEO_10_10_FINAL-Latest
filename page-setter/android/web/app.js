@@ -1,0 +1,355 @@
+// The app: its screens, the document that is open, and what belongs to all documents: settings, templates, files. Everything stays on the phone.
+import { OWNAI, ai, ownWord } from './ai.js';
+import { Asking } from './asking.js';
+import { WordFile } from './docx.js';
+import { write } from './docx-write.js';
+import { give, load, on, phone, read } from './phone.js';
+import { MARK, prints } from './setter.js';
+import { Store } from './store.js';
+import { button, choice, field, h, icon, line, menu, row, sheet, sure, toggle, tool, top } from './ui.js';
+
+const SOON = 1500, BRIEF = 6000;                                                // ms until a change is written, and that a message is seen
+const TYPES = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+const OFFICE = { docx: ['com.microsoft.office.word', 'Word'], xlsx: ['com.microsoft.office.excel', 'Excel'] };
+const $ = (id) => document.getElementById(id);
+const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }), hour = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' });
+const when = (t) => (new Date(t).toDateString() === new Date().toDateString() ? hour : day).format(t);
+const bare = (name) => name.replace(/\.[A-Za-z0-9]{1,5}$/, '');
+
+/** What a file is: docx, xlsx, old: of a Word or Excel before 2007, text, or undefined. */
+export function kindOf(bytes, name = '') {
+  if (bytes[0] === 0x50 && bytes[1] === 0x4B) { const list = new TextDecoder('latin1').decode(bytes.subarray(-Math.min(bytes.length, 70000))); return /word\/document\d*\.xml/.test(list) ? 'docx' : /xl\/workbook\.xml/.test(list) ? 'xlsx' : undefined; }
+  if (bytes[0] === 0xD0 && bytes[1] === 0xCF) return 'old';
+  return /\.(txt|md|csv|tsv|html?|log|json)$/i.test(name) || !bytes.subarray(0, 4000).includes(0) && bytes.length > 0 && !/^%PDF/.test(String.fromCharCode(...bytes.subarray(0, 4))) ? 'text' : undefined;
+}
+
+export class App {
+  doc; screen; dirty = false; writing = Promise.resolve();
+
+  async start() {
+    const info = this.info = await phone('start');
+    this.store = new Store(info.texts);
+    this.asking = new Asking(this);
+    this.bars();
+    on('back', () => this.back()); on('pause', () => { this.save(); this.store.flush(); }); on('focus', () => this.focus()); on('given', (x) => this.given(x));
+    this.home();
+    document.body.classList.add('ready');
+    this.store.letters();
+    const d = this.asking.open && this.store.find(this.asking.open.doc);        // the phone has closed the app while the user was in the AI
+    if (d) await this.show(d);
+    if (info.given) await this.given(info.given);
+    await this.focus();
+  }
+
+  bars() {
+    const set = (id, picture, says, work) => { const b = $(id); b.append(icon(picture)); b.setAttribute('aria-label', says); b.title = says; b.addEventListener('click', work); };
+    set('help', 'help', 'Kaise chalayein', () => this.help()); set('settings', 'settings', 'Settings', () => this.settings());
+    set('back', 'back', 'Wapas', () => this.back()); set('undo', 'undo', 'Undo', () => this.screen?.ed.undo()); set('redo', 'redo', 'Redo', () => this.screen?.ed.redo()); set('more', 'more', 'Aur', () => this.more());
+    for (const id of ['undo', 'redo']) $(id).addEventListener('mousedown', (e) => e.preventDefault());
+    $('name').addEventListener('click', () => this.rename(this.doc));
+    $('news').addEventListener('click', () => { $('news').hidden = true; });
+    const door = (name, kind, text, small, work) => h('button', { type: 'button', class: 'door ' + kind, onclick: work }, icon(name), h('span', {}, text, h('small', {}, small)));
+    $('doors').append(door('word', 'blue', 'Naya Word page', 'Likhein ya paste karein, page apne aap set', () => this.add('docx')), door('sheet', 'green', 'Naya Excel sheet', 'Table bharein, sawal poochhein', () => this.add('xlsx')), door('open', '', 'File kholo', 'Word, Excel, text', () => this.pick()));
+  }
+
+  // ---------- messages ----------
+  tell(text) {
+    const e = $('news');
+    clearTimeout(this.quiet);
+    e.textContent = text; e.hidden = !text;
+    e.style.bottom = innerHeight - Math.min(innerHeight, ...['cells', 'strip', 'tabs', 'side'].map($).filter((x) => x.offsetHeight).map((x) => x.getBoundingClientRect().top)) + 12 + 'px';                  // above the bars
+    this.quiet = setTimeout(() => { e.hidden = true; }, Math.max(BRIEF, text.length * 80));
+  }
+  failed(what) { return (e) => { console.error(e); this.tell(`${what}: ${e.message}`); }; }
+
+  // ---------- the first screen ----------
+  home() {
+    for (const id of ['paper', 'word', 'grid']) if ($(id)) $(id).hidden = true;
+    $('home').hidden = false;
+    this.doc = this.screen = undefined;
+    this.fresh();
+  }
+
+  /** Shows what is chosen, and the documents. */
+  fresh() {
+    this.titled();
+    if ($('home').hidden) return;
+    const { settings, docs, templates } = this.store, chip = (name, what, value, work) => h('button', { type: 'button', class: 'pick', onclick: work }, icon(name), h('span', {}, h('small', {}, what), value), icon('down'));
+    $('chosen').replaceChildren(chip('letter', 'Letter ka format', settings.template || 'Default', () => this.formats()), chip('ai', 'AI', ai(settings.ai, settings).name, () => this.settings('ai')));
+    $('docs').replaceChildren(...docs.length ? docs.map((d) => row(d.kind === 'docx' ? 'word' : 'sheet', this.called(d), () => this.show(d), `${when(d.time)}${d.late ? ' · asli file me save nahi hua' : d.uri ? '' : ' · app me save hai'}`, tool('more', `${this.called(d)}: aur`, () => this.about(d))))
+      : [h('p', { class: 'hint' }, `Abhi koi file nahi hai. "Naya Word page" dabakar likhna shuru karein${templates.size ? '' : ', ya koi purani file kholein'}.`)]);
+    for (const b of $('docs').querySelectorAll('.row')) b.classList.add('file');
+  }
+  called(d) { return d.name || d.title || (d.kind === 'docx' ? 'Naya page' : 'Nayi sheet'); }
+
+  /** Which letter new pages follow. */
+  formats() {
+    const { templates, settings } = this.store;
+    const d = sheet('Letter ka format', this.templateList(() => d.close()), row('add', 'Word file se template jodo', () => { d.close(); this.learn(); }, 'Aapka purana letter: uska letterhead, margin aur format'), settings.template && row('letter', `'${settings.template}' ka naya letter`, () => { d.close(); this.letter(settings.template); }, 'Us file ki copy khulegi'));
+    return templates;
+  }
+
+  // ---------- documents ----------
+  screenOf(kind) { return (this.screens ??= {})[kind] ??= import(kind === 'docx' ? './word.js' : './sheet.js').then((m) => new m[kind === 'docx' ? 'Word' : 'Sheet'](this)); }
+
+  /** A new document, or one with these bytes. */
+  async add(kind, bytes, more) { await this.show(await this.store.add(kind, bytes, more)); }
+
+  async show(d) {
+    if (this.doc === d) return;
+    if (this.doc) await this.leave();
+    const kind = d.kind, screen = await this.screenOf(kind);
+    this.doc = d; this.screen = screen; this.dirty = false;
+    $('home').hidden = $('news').hidden = true; $('paper').hidden = false;
+    for (const id of ['word', 'grid']) if ($(id)) $(id).hidden = id !== (kind === 'docx' ? 'word' : 'grid');
+    this.titled(); this.asking.show();
+    try {
+      const bytes = d.bare ? undefined : await this.store.load(d);
+      if (this.doc !== d) return;
+      await screen.open(bytes);
+    } catch (e) { this.home(); this.failed(`'${this.called(d)}' nahi khuli`)(e); }
+  }
+
+  /** The document that is open is finished with. */
+  async leave() {
+    const { doc: d, screen } = this;
+    screen.leave();
+    await this.save();
+    if (d.bare && !d.name) await this.store.drop(d);
+    else if (d.late && d.write && await sure(`'${this.called(d)}' me badlav hue hain. Asli file me bhi save karein?`, 'Haan, save karo', 'Abhi nahi')) await this.saveBack(d);
+  }
+
+  titled() {
+    const { doc: d } = this;
+    if (!d) return;
+    $('name').firstChild.textContent = this.called(d);
+    $('name').lastChild.textContent = this.dirty ? 'Save ho raha hai...' : d.late ? 'App me save, asli file me nahi' : d.uri ? 'Save hai' : 'App me save hai';
+  }
+
+  /** The document has changed: it is written soon. */
+  changed() { this.dirty = true; clearTimeout(this.soon); this.soon = setTimeout(() => this.save(), SOON); this.titled(); }
+
+  /** Writes the open document into the app's folder. */
+  save() {
+    clearTimeout(this.soon);
+    const { doc: d, screen } = this;
+    if (!this.dirty || !d) return this.writing;
+    this.dirty = false;
+    return this.writing = this.writing.then(async () => {
+      const bytes = await screen.save();
+      if (!bytes) throw new Error('file nahi bani');
+      await this.store.write(d, bytes, screen.title);
+      if (this.doc === d) this.titled();
+    }).catch((e) => { this.dirty = this.doc === d; this.failed('Save nahi hua')(e); });
+  }
+
+  /** Writes it into the file it came from. */
+  async saveBack(d) {
+    await this.save();
+    try { await phone('save', { uri: d.uri, ...await give(await this.store.load(d)) }); d.late = false; await this.store.list('docs'); this.tell(`'${this.called(d)}' save ho gayi.`); } catch (e) { this.failed('Asli file me save nahi hua')(e); }
+    this.fresh();
+  }
+
+  /** Writes it into a file that the user chooses. */
+  async saveAs(d) {
+    await this.save();
+    const f = await phone('create', { name: `${this.called(d)}.${d.kind}`, type: TYPES[d.kind], ...await give(await this.store.load(d)) }).catch(this.failed('Save nahi hua'));
+    if (!f) return;
+    Object.assign(d, { uri: f.uri, write: true, name: bare(f.name), late: false });
+    await this.store.list('docs');
+    this.tell(`'${f.name}' save ho gayi.`); this.fresh();
+  }
+
+  async rename(d) {
+    const name = await line('File ka naam', this.called(d), 'Badlo');
+    if (!name) return;
+    d.name = name.replace(/[\\/:*?"<>|]+/g, ' ').trim(); await this.store.list('docs'); this.fresh();
+  }
+
+  async remove(d) {
+    if (!await sure(`'${this.called(d)}' app se hata dein?${d.uri ? ' Asli file apni jagah rahegi.' : ' Yeh wapas nahi aayegi.'}`, 'Haan, hatao')) return;
+    if (this.doc === d) { clearTimeout(this.soon); this.dirty = false; this.screen.leave(); this.home(); }
+    await this.store.drop(d); this.fresh();
+  }
+
+  file(d) { return { file: this.store.path(d), name: `${this.called(d)}.${d.kind}`, type: TYPES[d.kind] }; }
+  async share(d) { await this.save(); await phone('share', { files: [this.file(d)] }).catch(this.failed('Share nahi hua')); }
+  /** Opens it in Word or Excel. What is changed there comes back. */
+  async outside(d) { await this.save(); const [app, name] = OFFICE[d.kind]; await phone('view', { ...this.file(d), app }).then(() => { this.out = { d, time: Date.now() }; }, () => this.tell(`Is phone me Microsoft ${name} nahi mila.`)); }
+
+  /** What can be done with a document. */
+  deeds(d) {
+    return [d.uri && d.write && ['save', 'Asli file me save karo', () => this.saveBack(d)], ['save', 'Phone ya Drive me save karo', () => this.saveAs(d), 'Nayi file, jahan aap chahein'], ['share', 'Bhejo', () => this.share(d), 'WhatsApp, Gmail...'],
+      ['open', `${OFFICE[d.kind][1]} me kholo`, () => this.outside(d)], ['edit', 'Naam badlo', () => this.rename(d)], ['trash', 'Hatao', () => this.remove(d)]];
+  }
+  about(d) { menu(this.called(d), this.deeds(d)); }
+  more() { menu(this.called(this.doc), [...this.screen.more(), ...this.deeds(this.doc), ['settings', 'Settings', () => this.settings()], ['help', 'Kaise chalayein', () => this.help()]]); }
+
+  // ---------- files from outside ----------
+  async pick() { const [f] = await phone('pick', { types: ['*/*'] }) ?? []; if (f) await this.open(f); }
+  read(f) { return read(f.uri); }
+
+  /** Opens a file of the phone, of the Drive or of another app. */
+  async open(f) {
+    const here = this.store.docs.find((d) => d.uri === f.uri);
+    try {
+      const bytes = await this.read(f), kind = kindOf(bytes, f.name);
+      if (kind === 'old') { this.tell(`'${f.name}' purane Word ya Excel ki file hai, ya us par password hai. Use Word me kholkar .docx (Excel me .xlsx) me save karein, phir yahan kholein.`); return; }
+      if (!kind) { menu(f.name, [['clip', 'AI ke liye jodo', () => this.forAI([f]), 'AI ise padh kar jawab degi'], ...this.doc?.kind === 'docx' && /^image\//.test(f.type) ? [['photo', 'Page me photo lagao', () => this.screen.photos([f])]] : []]); return; }
+      if (kind === 'text') { await this.add('docx', undefined, { name: bare(f.name) }); await this.screen.put(new TextDecoder().decode(bytes)); return; }
+      if (here && !here.late) { await this.store.put(this.store.path(here), bytes); if (this.doc === here) this.doc = undefined; await this.show(here); return; }
+      if (here && !await sure(`'${this.called(here)}' me aapke badlav hain jo asli file me save nahi hue. Kya kholein?`, 'Asli file', 'Badlav wali')) { await this.show(here); return; }
+      if (here) await this.store.drop(here);
+      await this.add(kind, bytes, { name: bare(f.name), uri: f.uri, write: f.write });
+    } catch (e) { this.failed(`'${f.name}' nahi khuli`)(e); }
+  }
+
+  async forAI(files) { await this.asking.attach(files); if (this.doc) this.asking.sheet(); else await this.add('docx').then(() => this.asking.sheet()); }
+
+  /** Another app has given us something: { open: a file, files, text, html, make: "docx" or "xlsx" }. */
+  async given({ open, files = [], text, html, make }) {
+    if (make) await this.add(make);
+    else if (open) await this.open(open);
+    else if (files.length === 1) await this.open(files[0]);
+    else if (files.length) await this.forAI(files);
+    else if (text && !await this.asking.take(text, html)) {
+      if (!this.doc) { await this.add('docx'); await this.screen.put(text, html); } else menu('Yeh text kahan daalein', [['page', 'Khule document me', () => this.screen.put(text, html)], ['add', 'Naye page me', async () => { await this.add('docx'); await this.screen.put(text, html); }]]);
+    }
+  }
+
+  /** The user is back. */
+  async focus() {
+    await this.asking.look();
+    const { out } = this;
+    if (!out) return;
+    this.out = undefined;
+    const time = await phone('time', { name: this.store.path(out.d) });
+    if (!(time > out.time)) return;
+    Object.assign(out.d, { late: out.d.uri !== undefined, time });              // changed in Word
+    await this.store.list('docs');
+    if (this.doc === out.d) { this.doc = undefined; await this.show(out.d); this.tell(`${OFFICE[out.d.kind][1]} me kiye badlav aa gaye.`); } else this.fresh();
+  }
+
+  async back() {
+    const d = top();
+    if (d) { d.close(); return; }
+    if (!this.doc) { await phone('finish'); return; }
+    if (this.screen.back()) return;
+    await this.leave(); this.home();
+  }
+
+  // ---------- copies from before the setting ----------
+  keep(bytes) { const { doc: d } = this; if (d) this.store.keep(d, this.called(d), bytes).catch((e) => console.error(e)); }
+  copies() {
+    const { copies } = this.store, own = this.doc ? copies.filter((c) => c.id === this.doc.id) : [], all = own.length ? own : copies;
+    if (!all.length) { this.tell('Abhi koi purani copy nahi hai.'); return; }
+    menu('Set hone se pehle ki copy', all.map((c) => ['old', c.name, async () => { const bytes = await load(c.file); await this.add(c.kind, bytes, { name: c.name + ' (purani copy)' }); }, when(c.time)]));
+  }
+
+  // ---------- templates ----------
+  design(name) { return this.store.design(name); }
+
+  /** The templates to choose from; of the document that is open, else for new ones. */
+  templateList(done = () => {}) {
+    const { store } = this, { templates } = store, now = this.screen?.paper?.form ?? store.settings.template;
+    const pick = async (name) => { store.change({ template: name }); done(); if (this.screen?.paper) await this.screen.paper.choose(name); this.fresh(); };
+    return h('div', { class: 'list' }, ['', ...templates.keys()].map((name) => { const e = row(name === now ? 'check' : 'letter', name || 'Default (standard page)', () => pick(name), name ? 'Isme mila: ' + templates.get(name).found : 'A4, Times New Roman 12, line spacing 1.5', name && tool('trash', `${name} hatao`, async () => { if (await sure(`Template '${name}' hata dein?`, 'Haan, hatao')) { await this.forget(name); e.remove(); } })); e.setAttribute('aria-current', String(name === now)); return e; }));
+  }
+
+  async forget(name) {
+    const { store, screen } = this;
+    await store.forget(name);
+    if (store.settings.template === name) store.change({ template: '' });
+    if (screen?.paper?.form === name) await screen.paper.choose('');
+    this.tell(`Template '${name}' hata diya.`); this.fresh();
+  }
+
+  /** A template from a Word file. */
+  async learn() { const [f] = await phone('pick', { types: ['*/*'] }) ?? []; if (f) await this.learnt(await this.read(f).catch(() => undefined), bare(f.name)); }
+
+  async learnt(bytes, name) {
+    if (!bytes || kindOf(bytes) !== 'docx') { this.tell(`'${name}' Word (.docx) file nahi hai ya us par password hai.`); return; }
+    this.tell('Template ban raha hai...');
+    try {
+      const { t, known } = await this.store.learn(bytes, name.trim().slice(0, 60) || 'Template');
+      this.store.change({ template: t.name });
+      if (this.screen?.paper?.bare) await this.screen.paper.choose(t.name);
+      this.tell(`Template '${t.name}' ${known ? 'pehle se tha, ab is file jaisa ho gaya' : 'jud gaya'}. Isme mila: ${t.found}. Ab naye page isi format me set honge.`); this.fresh();
+      return t;
+    } catch (e) { this.failed('Template nahi bana')(e); }
+  }
+
+  /** A template from the letter that is open. */
+  async learnHere() {
+    const { screen, doc: d } = this, bytes = await screen.save(), t = bytes && await this.learnt(bytes, this.called(d));
+    if (t) await screen.paper.adopt(t.name);
+  }
+
+  /** A new letter from the copy of the template's file. */
+  async letter(name) {
+    try {
+      const file = await WordFile.open(await load(`templates/${name}.docx`)), first = file.sections[0] ?? file.last, box = h('div');
+      file.vars.set(MARK, name);
+      for (const side of ['header', 'footer']) file.vars.set(`${MARK}${side[0].toUpperCase()}${side.slice(1)}s`, prints(first, side, file));
+      file.varied = true;
+      box.innerHTML = [...file.text()].flat().join('');
+      await this.add('docx', await write(file, box), { name: `${name} - naya letter` });
+      this.tell(`Template '${name}' ka naya letter khul gaya. Isme apna text likhein.`);
+    } catch (e) { this.failed('Naya letter nahi bana')(e); }
+  }
+
+  // ---------- settings ----------
+  /** A change in the settings of the page: the open document follows it. */
+  margins() {
+    const { store, screen } = this, { settings } = store, name = screen?.paper?.form ?? settings.template, of = store.templates.get(name) ?? settings, cm = (side, text) => {
+      const e = h('input', { type: 'number', inputmode: 'decimal', step: '0.25', min: '0.5', max: '10', value: String(Math.round(of[side] * 100) / 100), onchange: () => { const n = Math.round(Math.min(10, Math.max(0.5, +e.value || 2.54)) * 100) / 100; e.value = String(n); set({ [side]: n }); } });
+      return field(text, e);
+    };
+    const set = async (what) => {
+      if (of === settings) store.change(what); else { Object.assign(of, what); await store.shapes(); }
+      if (screen?.paper) { screen.paper.design = await this.design(screen.paper.form); if (screen.paper.ours) { screen.paper.pages(); this.tell('Nayi margin lag gayi.'); } }
+    };
+    return [h('p', { class: 'label' }, name ? `Margin (cm), template '${name}'` : 'Margin (cm)'), h('div', { class: 'four' }, cm('top', 'Upar'), cm('bottom', 'Neeche'), cm('left', 'Baayein'), cm('right', 'Daayein')),
+      toggle('Neeche page number lagao', settings.numbers, async (on) => { store.change({ numbers: on }); if (screen?.paper?.ours) { screen.paper.design = await this.design(screen.paper.form); screen.paper.pages(); } }, 'Page 1 of 3')];
+  }
+
+  /** How the open page is set. */
+  pages() {
+    const { store, screen } = this, { settings } = store, wide = screen.pages.fluid;
+    const d = sheet('Page', button('Abhi set karo', () => { d.close(); screen.set(); }, { class: 'main', icon: 'set' }), toggle('Likhte aur paste karte hi apne aap set karo', settings.auto, (on) => store.change({ auto: on })), this.margins(),
+      h('p', { class: 'label' }, 'Letter ka format'), this.templateList(() => d.close()), row('add', 'Word file se template jodo', () => { d.close(); this.learn(); }), row('letter', 'Khule document se template banao', () => { d.close(); this.learnHere(); }),
+      h('hr'), row(wide ? 'page' : 'phone', wide ? 'Page dikhao' : 'Phone jitna chauda dikhao', () => { d.close(); screen.view(!wide); }), row('old', 'Purani copy kholo', () => { d.close(); this.copies(); }, 'Set hone se pehle wala document'));
+  }
+
+  settings(at) {
+    const { store, screen } = this, { settings } = store, change = (key) => (on) => { store.change({ [key]: on }); screen?.paper?.check(); };
+    const name = h('input', { value: settings.aiName, maxlength: 24, autocomplete: 'off', placeholder: 'Jaise: Perplexity', oninput: () => { store.change({ aiName: name.value.trim() }); this.fresh(); } });
+    const link = h('input', { value: settings.aiLink, inputmode: 'url', autocapitalize: 'off', autocomplete: 'off', placeholder: 'example.com/?q={sawal}', oninput: () => store.change({ aiLink: link.value.trim() }) });
+    const own = h('div', { class: 'own' }, field('Naam', name), field('Website link', link, 'Website link se hi sawal leti ho to link aise likhein: example.com/?q={sawal}'), button('Phone ka app chuno', async () => { const a = await this.asking.apps(); if (a) { name.value = a.name.slice(0, 24); link.value = 'app:' + a.app; store.change({ aiName: name.value, aiLink: link.value }); this.fresh(); } }, { icon: 'phone' }));
+    const show = (id) => { own.hidden = id !== OWNAI; }, part = (id, title, ...kids) => h('section', { id: 'set-' + id }, h('h3', {}, title), kids);
+    show(settings.ai);
+    const font = async () => { const [f] = await phone('pick', { types: ['*/*'] }) ?? []; if (!f) return; const n = await store.font(await this.read(f), f.name.replace(/[^\w.-]+/g, '_')).catch(() => undefined); this.tell(n ? `Font '${n}' jud gaya. Is font wali files ab sahi dikhengi.` : `'${f.name}' font file (.ttf) nahi hai.`); if (n) screen?.ed?.measure?.(); };
+    const d = sheet('Settings',
+      part('page', 'Page', toggle('Likhte aur paste karte hi apne aap set karo', settings.auto, change('auto')), this.margins(), h('p', { class: 'label' }, 'Letter ka format'), this.templateList(), row('add', 'Word file se template jodo', () => { d.close(); this.learn(); }, 'Aapka purana letter: uska letterhead, margin aur format')),
+      part('ai', 'AI: jawab kaun de', this.asking.chooser(show), own, h('p', { class: 'label' }, 'Sawal kahan khule'), choice([['auto', 'Apne aap'], ['app', 'AI ka app'], ['web', 'Browser']], settings.way, (way) => store.change({ way }), 'Sawal kahan khule'), h('p', { class: 'hint' }, 'AI me aapka apna account chalta hai. Google Drive bhi wahin jodi jati hai.')),
+      part('proof', 'Grammar aur spelling', toggle('Likhte hi galtiyan jaancho', settings.proof, change('proof'), 'English, Hindi, Hinglish. Internet ke bina')),
+      part('more', 'Aur', row('font', 'Font jodo (.ttf)', font, 'Jaise Kruti Dev, agar aapke paas uski file hai'), row('old', 'Purani copy kholo', () => { d.close(); this.copies(); }), row('help', 'Kaise chalayein', () => { d.close(); this.help(); })),
+      h('p', { class: 'hint' }, `Page Setter ${this.info.version}. Aapki files isi phone me rehti hain.`));
+    if (at) d.querySelector('#set-' + at)?.scrollIntoView();
+  }
+
+  help() {
+    const { settings } = this.store, own = ownWord(settings), part = (title, ...all) => [h('h3', {}, title), h('ol', {}, all.map((t) => h('li', {}, t)))];
+    sheet('Kaise chalayein',
+      part('Page set karna', '"Naya Word page" dabayein aur likhein ya paste karein. Margin, heading, line aur paragraph ki doori apne aap set hoti hai.', 'Pasand na aaye to Undo dabayein.', 'Purani file kholne par kuch nahi badalta. "Set karo" dabayein, ya nayi line likhein: tab poori file set hogi, aur pehle uski copy rakhi jayegi.'),
+      part('AI se poochna', `Nayi line par likhein: /ai Diwali par nibandh likho, aur Enter dabayein. Seedha bhi: /gpt /claude /gemini${own ? ' /' + own : ''}`, 'AI khulega. Sawal bhejein, aur jawab ke neeche Copy dabayein.', 'Page Setter par wapas aayein: jawab page me aakar set ho jata hai.'),
+      part('Table bharna (Google Drive ya file se)', 'Table me upar heading likhein: HRMS ID, Name, PF No. ... Har row me sirf ID likhein.', 'Table me tap karke "Table me data bharo" dabayein.', 'AI ke jawab ke neeche Copy dabayein aur wapas aayein. Sirf khali khane bharte hain. Asli file se milaan kar lein.'),
+      part('PDF, photo ya file se sawal', 'AI > "File jodo" dabakar file chunein.', 'Sawal likhein. File sawal ke saath AI ko jati hai.'),
+      part('Letter ka format (template)', 'Page > "Word file se template jodo" dabakar apna purana letter chunein.', 'Ab naye page usi format me set honge. Wapas chahiye to "Default" chunein.'),
+      part('Galtiyan', '"Galtiyan" dabayein: spelling aur grammar ki list khulegi.', 'Jo theek karni hain unhe tick karke "Tick wali theek karo" dabayein.'),
+      part('Excel', '"Naya Excel sheet" dabayein ya .xlsx file kholein.', 'Khane me likhein: ai: is bill ka total kitna hai. Jawab paas ke khane me aata hai.'));
+  }
+}
+
+const app = new App();
+app.start().catch((e) => { console.error(e); document.body.classList.add('ready'); app.tell('App shuru nahi hua: ' + e.message); });

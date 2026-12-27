@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Page Setter</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="style.css">
+<script>
+// What this app needs came to Android System WebView in 2022. An older one can be updated, on all phones that this app can be installed on.
+if (!window.CompressionStream || !window.Highlight || !CSS.supports('selector(:has(a))')) addEventListener('DOMContentLoaded', function () { document.getElementById('old').hidden = false; });
+else document.write('<script type="module" src="app.js"><\/script>');
+</script>
+</head>
+<body>
+<section id="home" class="screen">
+  <header class="bar"><h1>Page Setter</h1><button type="button" class="tool" id="help"></button><button type="button" class="tool" id="settings"></button></header>
+  <div class="scroll">
+    <div id="doors"></div>
+    <div id="chosen"></div>
+    <h2>Aapki files</h2>
+    <div id="docs"></div>
+  </div>
+</section>
+<section id="paper" class="screen" hidden>
+  <header class="bar"><button type="button" class="tool" id="back"></button><button type="button" id="name"><strong></strong><small></small></button><button type="button" class="tool" id="undo"></button><button type="button" class="tool" id="redo"></button><button type="button" class="tool" id="more"></button></header>
+  <section id="waiting" aria-live="polite" hidden></section>
+  <form id="finder" hidden></form>
+  <div id="middle">
+    <div id="word" hidden>
+      <main id="main"><div id="room"><div id="stage"><div id="sheets"></div><div id="flow"><div id="gaps" aria-hidden="true"></div><div id="doc" class="w" contenteditable="true" spellcheck="false" autocapitalize="sentences" role="textbox" aria-multiline="true" aria-label="Page"></div></div><div id="edges"></div><div id="probe" class="w" aria-hidden="true"></div></div></div></main>
+      <div class="tools" id="cells" hidden></div>
+      <div class="tools" id="strip"></div>
+      <nav id="tabs"></nav>
+    </div>
+    <aside id="side" hidden></aside>
+  </div>
+</section>
+<div id="news" role="status" hidden></div>
+<section id="old" hidden><h1>Page Setter</h1><p>Is phone ka "Android System WebView" purana hai, isliye app nahi chal sakta. Use Play Store se update karein, phir Page Setter dobara kholein.</p><button type="button" class="button main" onclick="Phone.call(1, 'browse', JSON.stringify({ url: 'market://details?id=com.google.android.webview' }))">Update karo</button></section>
+</body>
+</html>

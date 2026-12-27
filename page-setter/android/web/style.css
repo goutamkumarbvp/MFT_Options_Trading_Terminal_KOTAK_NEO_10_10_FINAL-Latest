@@ -32,7 +32,7 @@
 .w td > table { margin-bottom: 0; }
 
 /* ---------- the pages ---------- */
-#main { overflow: auto; background: #dfe3e8; }
+#main { overflow: auto; }
 #room { position: relative; margin: 0 auto; }
 #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 #sheets, #edges { position: absolute; inset: 0; pointer-events: none; }
@@ -46,7 +46,23 @@
 #gaps i { float: left; clear: left; width: 0; }
 #gaps b { float: left; clear: left; width: 100%; pointer-events: none; }
 #doc { outline: 0; }
+.fluid#main { background: #fff; }
+.fluid #stage { position: static; }
+.fluid :is(#sheets, #edges) { display: none; }
+.fluid .w table { --k: 56px; overflow-x: auto; }
+.fluid .w [data-tall], .fluid .w :is([data-e]) { display: block; width: auto; }
 #probe { position: absolute; left: 0; top: 0; width: 100%; visibility: hidden; contain: layout; pointer-events: none; }
 .note { font: 10pt/1.15 "Times New Roman", serif; }
 .notes { box-sizing: border-box; padding-top: 6px; }
 .notes::before { content: ""; position: absolute; left: 0; top: 2px; width: 144pt; border-top: 1px solid #000; }
+
+/* ---------- on paper ---------- */
+#print { position: absolute; left: -9999px; top: 0; }
+@media print {
+  @page { margin: 0; }
+  html, body { height: auto; overflow: visible; background: #fff; }
+  body > :not(#print) { display: none !important; }
+  #print { position: static; }
+  #print section { position: relative; overflow: hidden; break-after: page; break-inside: avoid; }
+  #print section:last-child { break-after: auto; }
+}

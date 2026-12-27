@@ -106,7 +106,7 @@ export class Setter {
   /** A section; with one given, that takes its place. */
   section(n, z) {
     const { file } = this;
-    if (z && n === undefined) file.last = z; else if (z) file.sections = file.sections.with(n, z);
+    if (z && n === undefined) file.last = z; else if (z) file.sections = file.sections.map((s, i) => i === n ? z : s);
     return n === undefined ? file.last : file.sections[n];
   }
 

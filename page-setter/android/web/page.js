@@ -11,6 +11,7 @@ const make = (tag, name) => { const e = document.createElement(tag); if (name) e
 
 export class Pages {
   boxes = new WeakMap(); pages = []; shown = new Map(); scale = 1; notes = new Map();
+  fluid = false;                                                                // the text is as wide as the screen, and has no pages
 
   /** main: what scrolls; in it stage, and there sheets, flow (gaps and doc) and edges, one above the other. */
   constructor(main) {
@@ -23,6 +24,14 @@ export class Pages {
     this.file = file; this.pages = [];
     this.gaps.textContent = '';
     this.paper();
+  }
+
+  /** Shows the text on pages, or as wide as the screen. measure() of the editor has to follow. */
+  view(fluid) {
+    this.fluid = fluid;
+    this.main.classList.toggle('fluid', fluid);
+    this.stage.style.transform = this.room.style.width = this.room.style.height = this.doc.style.minHeight = '';
+    if (fluid) this.scale = 1;
   }
 
   // ---------- the paper ----------
@@ -38,9 +47,9 @@ export class Pages {
       const top = Math.max(s.top * CM * PX, s.head * CM * PX + most(head)), bottom = Math.max(s.bottom * CM * PX, s.foot * CM * PX + most(foot));
       return { s, head, foot, text, wide: s.wide * PX, high: s.high * PX, at: (this.wide - s.wide * PX) / 2, top, bottom, left: s.left * CM * PX, right: s.right * CM * PX, room: Math.max(100, s.high * PX - top - bottom), fresh: s.kind !== 'continuous' };
     });
-    const main = this.sections.at(-1), side = (z) => `--l:${z.at + z.left}px;--r:${this.wide - z.at - z.wide + z.right}px;--high:${z.room}px`;
-    this.flow.style.paddingTop = this.sections[0].top + 'px';
-    this.stage.style.width = this.wide + 'px';
+    const main = this.sections.at(-1), side = (z) => this.fluid ? '--l:16px;--r:16px;--high:80vh' : `--l:${z.at + z.left}px;--r:${this.wide - z.at - z.wide + z.right}px;--high:${z.room}px`;
+    this.flow.style.paddingTop = this.fluid ? '16px' : this.sections[0].top + 'px';
+    this.stage.style.width = this.fluid ? '' : this.wide + 'px';
     this.doc.style.cssText = this.probe.style.cssText = side(main);
     this.rules ??= document.head.appendChild(make('style'));
     this.rules.textContent = this.sections.map((z, i) => side(z) === side(main) ? '' : `[data-z="${i}"]{${side(z)}}`).join('');
@@ -125,6 +134,7 @@ export class Pages {
     const list = this.list = [...this.doc.children], order = list.filter((e) => e.dataset.sect !== undefined);
     if (order.map((e) => e.dataset.sect).join() !== this.order) this.paper(order);
     if (this.sections.length > 1) this.mark(list);
+    if (this.fluid) { this.gaps.textContent = ''; this.pages = []; return true; }
     if (this.pages.length) { let n = 0; for (const e of list) if (!this.boxes.has(e) && ++n > 40) { this.gaps.textContent = ''; this.pages = []; break; } }        // much is new: it is measured faster without pages
     const pages = [];
     for (let at = { i: 0, k: 0 }; at; at = pages.at(-1).then) pages.push(this.fill(at, pages.length > 0));
@@ -255,7 +265,7 @@ export class Pages {
 
   /** Draws the sheets that can be seen, with header and footer. */
   draw(all) {
-    if (!this.pages.length || this.fluid) return;
+    if (!this.pages.length) return;
     const view = this.main.getBoundingClientRect(), y = (view.top - this.room.getBoundingClientRect().top) / this.scale, high = view.height / this.scale, a = this.pages.indexOf(this.pageAt(y - high / 2)), b = this.pages.indexOf(this.pageAt(y + high * 1.5));
     if (!all && a === this.a && b === this.b) return;
     this.a = a; this.b = b;

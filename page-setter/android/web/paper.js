@@ -87,6 +87,9 @@ export class Paper {
     else this.host.tell(this.called + " chun liya. Is file par lagane ke liye 'Abhi set karo' dabayein.");
   }
 
+  /** This document has become a template: it stands as that one wants it. */
+  async adopt(name) { this.form = name; this.gone = undefined; this.ours = true; this.off = false; this.design = await this.host.design(name); this.file.vars.set(MARK, name); this.file.varied = true; this.host.changed(); }
+
   /** Only the margins and page numbers, after the user has changed them. */
   pages() { if (!this.file.locked) this.ed.act(() => this.setter().pages(), 'set'); }
 
@@ -191,7 +194,8 @@ export class Paper {
     const last = ed.steps[ed.at - 1];
     this.step = last?.kind === 'whole' ? last : undefined;
     Object.assign(this, { ours: true, off: false, gone: undefined, all: false, said: undefined }); this.fresh.clear();
-    host.tell((this.form === '' ? 'Poora document set ho gaya: ' : `Poora document template '${this.form}' se set ho gaya: `) + ed.pages.pages.length + ' page' + (s.headings ? `, ${s.headings} heading` : '') + (s.dropped ? `, ${s.dropped} khali line hati` : '') + '.' + this.missing(s));
+    const told = [!ed.pages.fluid && `${ed.pages.pages.length} page`, s.headings > 0 && `${s.headings} heading`, s.dropped > 0 && `${s.dropped} khali line hati`].filter(Boolean).join(', ');
+    host.tell(`Poora document ${this.form === '' ? '' : `template '${this.form}' se `}set ho gaya${told && ': ' + told}.` + this.missing(s));
   }
 
   /** A step back or forth. When the setting of the whole document is taken back, it is not done again without being asked. */
