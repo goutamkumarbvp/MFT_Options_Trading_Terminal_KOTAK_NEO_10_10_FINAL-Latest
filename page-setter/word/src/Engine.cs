@@ -74,7 +74,7 @@ namespace PageSetter
         public string Near = "";                                                // and the text right before the cursor
         public int From = -1, To;                                               // text that changed and is not set yet
         public int Settle = Engine.Bits;                                        // how long it has to be quiet before new text is set
-        public long Read, Next;                                                 // when to look at the text again for mistakes, but not before Next
+        public long Read, Next, Took = long.MaxValue;                           // when to look at the text again for mistakes, but not before Next, as that took so long last time
         public int Input;                                                       // when the user had last touched anything at that time
         public string Title;                                                    // its name without the folder
         public bool Ours, Pasted, Drawn;                                        // Ours: this document is already in standard; Drawn: something changed in the table the cursor is in
@@ -114,7 +114,9 @@ namespace PageSetter
         /// <summary>Milliseconds, whatever happens to the clock of the computer.</summary>
         public static long Time { get { return clock.ElapsedMilliseconds; } }
 
-        public Standard S = Standard.Load();
+        volatile Standard standard = Standard.Load();
+        Standard used;                                                          // the one of the last look
+        public Standard S { get { return standard; } set { standard = value; wake.Set(); } }
         public volatile string Light = "off", State = "Word dhoondh raha hoon...", Name = "", News = "";    // for the window
         public volatile string Form;                                            // the template of the document in front
         public event ThreadStart Changed;
@@ -359,6 +361,7 @@ namespace PageSetter
             int touch = Native.Input;
             bool touched = touch != input && Native.Elsewhere() == IntPtr.Zero;     // in Word, or in our window
             began = Time; input = touch; next = Environment.TickCount - touch > 30000 ? 1000 : 500;        // a plugin may still be at work on what the user has asked it for
+            Standard given = S;                                                 // the user may change it meanwhile
             Watch();
             lock (orders) now = orders.Count > 0 ? orders.Peek() : null;        // one that comes meanwhile waits for the next look: the user may have gone from Word to Excel for it
             Copied();
@@ -375,7 +378,7 @@ namespace PageSetter
             }
             W win = Native.Word(w.Window);
             if (win == null) { next = 300; Close(w.Window); Wait("busy", "Word khula hai, document nahi", "Word me 'Blank document' chunein, ya Ctrl+N dabayein, ya koi file kholein."); return; }
-            if (!touched && Calm(win, w.Window)) return;
+            if (!touched && used == given && Calm(win, w.Window)) return;
             w.App = win.Obj("Application");
             if (w.Window != joined)
             {
@@ -436,6 +439,7 @@ namespace PageSetter
             catch (NotNow) { throw; }
             catch (Exception e) { Disk.Log(e); Idle("Is document ki jaanch nahi ho payi."); d.Read = Time + 60000; }
             if (d.From < 0) soon = 0;                                           // what the user has pressed is done
+            used = given;
         }
 
         /// <summary>Whether nothing is to be done, as the user has not touched anything since the last look: nothing is due, and the text is as it was. An AI plugin in Word can write at any time, so that is asked.</summary>
@@ -826,7 +830,8 @@ namespace PageSetter
                     if (w.Doc.Yes("TrackRevisions") || w.Doc.Obj("Revisions").Int("Count") > 0) Idle("Track Changes chalu hai, isliye jaanch ruki hai.");      // what is deleted is still in the text
                     else { more = Checker.Give(d.Name, Checker.Text(w.Doc.Obj("Content"))); Raise(); }
                     d.Input = input;
-                    d.Next = Time + 20 * (Time - from);
+                    long took = Time - from;
+                    d.Next = Time + 20 * Math.Min(took, d.Took); d.Took = took; // Word may have been busy with something else this once
                     d.Read = more ? d.Next + 2000 : Time + 30000;               // once more after a new text: then the last word is finished too
                 }
                 next = Math.Min(next, d.Due - Time);
@@ -866,7 +871,7 @@ namespace PageSetter
             });
             Checker.Corrected(done);
             Remember(w, w.Seen, size);
-            w.Seen.Quiet = Rest;                                                // the new list at once
+            w.Seen.Quiet = Rest; w.Seen.Next = next = 0;                        // the new list at once
             Tell(done.Count + (done.Count == 1 ? " galti theek ho gayi." : " galtiyan theek ho gayi.") + (left > 0 ? " " + left + " nahi badli ja saki, shayad unka vaakya badal gaya hai." : "") + (done.Count > 0 ? " Wapas chahiye to Word me Ctrl+Z dabayein" + (done.Count == 1 || w.App.Has("UndoRecord") ? "." : ", har galti ke liye ek baar.") : ""));
         }
 

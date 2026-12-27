@@ -100,8 +100,8 @@ def ready(n=12):
     while calls.get('Window.Selection get 0', 0) < n and time.time() - t < 25: yield 0.1
 
 def settled(looks=2):
-    """Waits until Page Setter has finished what it is doing and looked again: an answer comes in first, the page is set after that."""
-    n = calls.get('Window.Selection get 0', 0) + looks; t = time.time()
+    """Waits until Page Setter has finished what it is doing and looked again: an answer comes in first, the page is set after that. After a key it looks many times a second."""
+    n = calls.get('Window.Selection get 0', 0) + looks; t = time.time(); yield 0.6
     while calls.get('Window.Selection get 0', 0) < n and time.time() - t < 9: yield 0.05
 
 def front():
@@ -133,12 +133,17 @@ def still(x, y):
     """Brings the mouse there. While a window is being opened, Wine can put it back to where it was before."""
     n = 0; t = time.time()
     while n < 6 and time.time() - t < 3:
-        if win32api.GetCursorPos() == (x, y): n += 1; time.sleep(0.05)
+        if win32api.GetCursorPos() == (x, y): n += 1; aside(lambda: time.sleep(0.05))
         else: win32api.SetCursorPos((x, y)); n = 0
 def at(x, y, on=0):
-    """A click. On: the window that should get it. Windows lets no program put another one's window before the one in use, except for a moment above all."""
-    still(x, y); h = win32gui.GetAncestor(win32gui.WindowFromPoint((x, y)), 2); on = on and win32gui.GetAncestor(on, 2)
-    if on and h != on: print('covered:', (x, y), win32gui.GetWindowText(h), win32gui.GetWindowRect(h), 'is before', win32gui.GetWindowText(on), win32gui.GetWindowRect(on), flush=True); aside(lambda: [win32gui.SetWindowPos(on, z, 0, 0, 0, 0, 0x13) for z in (-1, -2)])
+    """A click. On: the window that should get it. Wine has an order of its windows, and so has the X server: when the mouse comes to a place where they differ,
+    a window that was behind can come before the one that was just brought to the front. This one must be back before the click. Windows has only one order."""
+    on = on and win32gui.GetAncestor(on, 2)
+    for i in range(4):
+        still(x, y); h = win32gui.GetAncestor(win32gui.WindowFromPoint((x, y)), 2)
+        if not on or h == on: break
+        print('covered:', (x, y), win32gui.GetWindowText(h), win32gui.GetWindowRect(h), 'is before', win32gui.GetWindowText(on), win32gui.GetWindowRect(on), flush=True)
+        aside(lambda: [win32gui.SetWindowPos(on, z, 0, 0, 0, 0, 0x13) for z in (-1, -2)])          # Windows lets no program put another one's window before the one in use, except for a moment above all
     win32api.mouse_event(2, 0, 0, 0, 0); aside(lambda: time.sleep(0.06)); win32api.mouse_event(4, 0, 0, 0, 0)          # a click of no length at all is sometimes lost
 def into(label, x):
     """Clicks into the field under its label, and waits until its window has the keyboard."""

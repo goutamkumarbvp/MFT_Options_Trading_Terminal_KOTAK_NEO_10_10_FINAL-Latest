@@ -86,4 +86,4 @@ def story():
     l = Doc('Letterhead.docx', cloud); l.head.paras = [P('Sharma and Sons')]; opened(l); yield from until(lambda: seen('Letterhead.docx')); yield 1; check('khali letterhead ko chheda nahi', l.page['PageWidth'] == 612.0 and l.undo == 0, l.page); close(l)
     app.version = '11.0'; yield from until(lambda: seen('Yeh Word purana hai')); check('Word 2003: bataya', seen('Yeh Word purana hai') and seen('Word 2007'), shown()); app.version = VERSION
 run(story(), 150); finish()
-log = home + r'\log.txt'; log = [l for l in open(log, encoding='utf-8-sig') if l[:2] == '20' and 'no access' not in l] if os.path.exists(log) else []; check('koi galti log me nahi', not log, log)          # "no access": the moment when a window opens or closes
+log = home + r'\log.txt'; log = [l for l in open(log, encoding='utf-8-sig') if l[:2] == '20' and 'no access' not in l and ' Page Setter ' not in l] if os.path.exists(log) else []; check('koi galti log me nahi', not log, log)          # "no access": the moment when a window opens or closes

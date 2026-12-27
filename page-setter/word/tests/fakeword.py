@@ -1,6 +1,6 @@
 """A stand-in for Word 2007 and every later version, in its own process, with Word's window classes and COM objects.
 Strict: a name that this version of Word does not have is refused, and so is a wrong number of arguments."""
-import copy, ctypes, json, os, pickle, re, subprocess, sys, threading, time, zipfile, weakref
+import collections, copy, ctypes, json, os, pickle, re, subprocess, sys, threading, time, zipfile, weakref
 import pythoncom, win32gui, win32con, win32api, win32event, winerror
 from ctypes import wintypes
 from win32com.server.policy import DynamicPolicy
