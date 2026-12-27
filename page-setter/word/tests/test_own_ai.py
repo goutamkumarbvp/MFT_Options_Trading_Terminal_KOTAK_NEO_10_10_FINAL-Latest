@@ -29,5 +29,5 @@ def story():
     check('program ka jawab aaya', x.get('Suraj ek tara hai.') and x.get('Garam', {}).get('list') and not any('/ai suraj' in i for i in t), t); uniform(d, 'apna program')
     # an address that does not open: the line stays, nothing waits
     yield from until(lambda: not win32gui.FindWindow(None, 'Meri AI')); yield 0.3
-    yield from fill(LINK, 'C:\\nahi hai\\ai.exe'); yield from again(); yield from u.line('/ai suraj phir se'); yield from until(lambda: seen('nahi khula')); check('galat address: bataya', seen('Meri AI nahi khula') and not d.main.marks and '/ai suraj phir se' in texts(), news())
+    yield from fill(LINK, 'C:\\nahi hai\\ai.exe'); yield from again(); yield from u.line('/ai suraj phir se'); yield from until(lambda: seen('nahi khula') and not d.main.marks); check('galat address: bataya', seen('Meri AI nahi khula') and not d.main.marks and '/ai suraj phir se' in texts(), news())
 run(story(), 85); finish()

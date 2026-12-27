@@ -11,7 +11,7 @@ TITLE = 'AI ke liye file chunein'
 def pick(*files):
     """Files, in Windows' own dialog."""
     click('File jodo'); yield from until(lambda: win32gui.FindWindow('#32770', TITLE)); yield 0.8
-    h = win32gui.FindWindow('#32770', TITLE); win32gui.SendMessage(next(c[1] for c in controls(h) if win32gui.GetClassName(c[1]) == 'Edit'), win32con.WM_SETTEXT, 0, ' '.join('"%s"' % f for f in files) if len(files) > 1 else files[0]); click('&Open', of=h)
+    h = win32gui.FindWindow('#32770', TITLE); send(next(c[1] for c in controls(h) if win32gui.GetClassName(c[1]) == 'Edit'), win32con.WM_SETTEXT, 0, ' '.join('"%s"' % f for f in files) if len(files) > 1 else files[0]); click('&Open', of=h)
     yield from until(lambda: not win32gui.FindWindow('#32770', TITLE)); yield 0.5
 def texts(d): return [p['text'] for p in d.dump()]
 def drop(*files):

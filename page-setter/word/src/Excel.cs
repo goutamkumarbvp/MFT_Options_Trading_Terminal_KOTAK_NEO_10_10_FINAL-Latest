@@ -238,9 +238,11 @@ namespace PageSetter
         /// <summary>Writes one value: a plain number as a number, anything else exactly as it is.</summary>
         static void Put(W at, string value)
         {
-            if (!number.IsMatch(value)) { at.Set("Value2", (words.IsMatch(value) ? "" : "'") + value.Replace('\v', '\n')); return; }       // with the mark it stays as it is; else Excel would take 01-04-2015 for the 4th of January, and what begins with = for a formula
+            string format = at.Str("NumberFormat");
+            bool text = format == "@" || words.IsMatch(value);                  // a cell for text keeps all as it comes, also the mark
+            if (text || !number.IsMatch(value)) { at.Set("Value2", (text ? "" : "'") + value.Replace('\v', '\n')); return; }       // with the mark it stays as it is; else Excel would take 01-04-2015 for the 4th of January, and what begins with = for a formula
             at.Set("Value2", double.Parse(value.Replace(",", ""), CultureInfo.InvariantCulture));
-            if (value.IndexOf(',') > 0 && at.Str("NumberFormat") == "General") at.Set("NumberFormat", value.IndexOf('.') > 0 ? "#,##0.00" : "#,##0");
+            if (value.IndexOf(',') > 0 && format == "General") at.Set("NumberFormat", value.IndexOf('.') > 0 ? "#,##0.00" : "#,##0");
         }
 
         /// <summary>Makes a column wide enough for these cells of it, up to this many letters, but never narrower than it was.</summary>

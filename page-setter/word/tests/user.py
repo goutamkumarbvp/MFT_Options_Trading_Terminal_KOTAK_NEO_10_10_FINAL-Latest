@@ -116,7 +116,7 @@ def window(joined='Word se juda hai'):
 def panel(): return win32gui.FindWindow(None, 'Page Setter')
 def controls(of=None, up=False):
     """[text, window, place, whether it is visible] of all that is in a window. Up: it comes before the others first, as with a click on its icon, but is not used yet."""
-    if up: win32gui.BringWindowToTop(of or panel())
+    if up: bring(of or panel(), False)
     out = []; win32gui.EnumChildWindows(of or panel(), lambda h, l: out.append((win32gui.GetWindowText(h), h, win32gui.GetWindowRect(h), win32gui.IsWindowVisible(h))) or True, None); return out
 def seen(text, of=None): return any(v and text in t for t, h, r, v in controls(of))
 def still(x, y):
@@ -145,11 +145,11 @@ def rows():
     lv = next(h for t, h, r, v in controls(found()) if 'SysListView32' in win32gui.GetClassName(h) or 'SYSLISTVIEW32' in win32gui.GetClassName(h).upper())
     import win32process
     p = ctypes.c_void_p(k.OpenProcess(0x38, 0, win32process.GetWindowThreadProcessId(lv)[1])); there = k.VirtualAllocEx(p, None, 4096, 0x1000, 4); out = []
-    for i in range(win32gui.SendMessage(lv, 0x1004, 0, 0)):                      # LVM_GETITEMCOUNT
-        row = [win32gui.SendMessage(lv, 0x102C, i, 0xF000) >> 12 == 2]          # LVM_GETITEMSTATE
+    for i in range(send(lv, 0x1004, 0, 0)):                                      # LVM_GETITEMCOUNT
+        row = [send(lv, 0x102C, i, 0xF000) >> 12 == 2]                          # LVM_GETITEMSTATE
         for c in range(3):
             item = (ctypes.c_uint64 * 9)(1 | i << 32, c, 0, there + 1024, 1000)  # LVITEM: mask and row, column, -, text, its size
-            k.WriteProcessMemory(p, ctypes.c_void_p(there), item, 72, None); win32gui.SendMessage(lv, 0x1073, i, there)          # LVM_GETITEMTEXTW
+            k.WriteProcessMemory(p, ctypes.c_void_p(there), item, 72, None); send(lv, 0x1073, i, there)                          # LVM_GETITEMTEXTW
             text = ctypes.create_unicode_buffer(1000); k.ReadProcessMemory(p, ctypes.c_void_p(there + 1024), text, 2000, None); row.append(text.value)
         out.append(row)
     k.VirtualFreeEx(p, ctypes.c_void_p(there), 0, 0x8000); k.CloseHandle(p)
@@ -166,10 +166,10 @@ def box(n=1, up=False): return sorted((r[0], h) for t, h, r, v in controls(up=up
 def lines(n=1):
     """What is in a list."""
     b = box(n); out = []
-    for i in range(win32gui.SendMessage(b, 0x146, 0, 0)):                       # CB_GETCOUNT, CB_GETLBTEXT
-        t = ctypes.create_unicode_buffer(300); win32gui.SendMessage(b, 0x148, i, t); out.append(t.value)
+    for i in range(send(b, 0x146, 0, 0)):                                       # CB_GETCOUNT, CB_GETLBTEXT
+        t = ctypes.create_unicode_buffer(300); send(b, 0x148, i, t); out.append(t.value)
     return out
-def chosen(n=1): return lines(n)[win32gui.SendMessage(box(n), 0x147, 0, 0)]    # CB_GETCURSEL
+def chosen(n=1): return lines(n)[send(box(n), 0x147, 0, 0)]                    # CB_GETCURSEL
 
 def choose(name, n=1):
     """Chooses a line in a list."""

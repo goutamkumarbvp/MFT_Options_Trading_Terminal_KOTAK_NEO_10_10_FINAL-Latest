@@ -1,6 +1,6 @@
 """A stand-in for Word 2007 and every later version, in its own process, with Word's window classes and COM objects.
 Strict: a name that this version of Word does not have is refused, and so is a wrong number of arguments."""
-import copy, ctypes, json, os, pickle, re, subprocess, sys, time, zipfile, weakref
+import copy, ctypes, json, os, pickle, re, subprocess, sys, threading, time, zipfile, weakref
 import pythoncom, win32gui, win32con, win32api, win32event, winerror
 from ctypes import wintypes
 from win32com.server.policy import DynamicPolicy
@@ -871,7 +871,7 @@ class App:
     def front(s, doc):
         s.over = None
         if doc.pane: win32gui.BringWindowToTop(doc.pane)
-        win32gui.BringWindowToTop(doc.hwnd); win32gui.SetForegroundWindow(doc.hwnd); s.last = doc      # Wine does not raise it by itself, as Windows does
+        bring(doc.hwnd); s.last = doc      # Wine does not raise it by itself, as Windows does
     def active(s):
         if s.over: return s.over
         h = win32gui.GetForegroundWindow(); return next((d for d in [s.last] + s.docs if d in s.docs and d.hwnd == h), s.last if s.last in s.docs else s.docs[0])
@@ -899,6 +899,14 @@ class Filter:
 app = App()
 Filter.start()
 
+
+def aside(work):
+    """Does what waits for a window of Page Setter in a second thread, while Word goes on answering: Mono stops all of a program that lets go of an object of Word, its window too, until Word has answered."""
+    out = []; t = threading.Thread(target=lambda: out.append(work())); t.start()
+    while t.is_alive(): win32event.MsgWaitForMultipleObjects([], 0, 4, win32event.QS_ALLINPUT); pythoncom.PumpWaitingMessages()
+    return out[0]
+def bring(h, focus=True): aside(lambda: ctypes.windll.user32.BringWindowToTop(h) and focus and ctypes.windll.user32.SetForegroundWindow(h))        # before all others
+def send(*a): return aside(lambda: win32gui.SendMessage(*a))
 
 def run(user, limit=100):
     """Runs the user's actions, a generator that yields how long to wait, while Word answers other programs."""

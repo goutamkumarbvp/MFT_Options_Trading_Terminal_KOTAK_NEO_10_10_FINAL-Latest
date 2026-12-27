@@ -115,7 +115,8 @@ class XlRange(Xl):
         if s.sheet.protected: refuse('The cell or chart you are trying to change is protected.')
         for c in s.all():
             xl.written.append((c, v)); s.sheet.marks.discard(c); s.sheet.shows.pop(c, None); d = type(v) is str and re.fullmatch(r'(\d{1,2})[-/](\d{1,2})(?:[-/](\d{4}))?', v)
-            if type(v) is str and v[:1] == "'": v = v[1:]; s.sheet.marks.add(c)
+            if s.sheet.looks.get(c) == '@': v = v if type(v) is str else f'{v:.15G}'          # a cell for text keeps all as it comes, also the mark
+            elif type(v) is str and v[:1] == "'": v = v[1:]; s.sheet.marks.add(c)
             elif type(v) is str and re.fullmatch(r'-?[\d,]*\d(\.\d+)?', v): v = float(v.replace(',', ''))
             elif d and int(d[1]) < 13 and int(d[2]) < 32: v = float((datetime.date(int(d[3] or 2026), int(d[1]), int(d[2])) - datetime.date(1899, 12, 30)).days); s.sheet.looks[c] = 'dd-mm-yyyy'
             elif type(v) is str and v.upper() in ('TRUE', 'FALSE'): v = v.upper() == 'TRUE'
@@ -207,7 +208,7 @@ class Excel:
     def front(s, book):
         s.now = book
         if book.pane: win32gui.BringWindowToTop(book.pane)
-        win32gui.BringWindowToTop(book.hwnd); win32gui.SetForegroundWindow(book.hwnd)
+        bring(book.hwnd)
     def close(s, book):
         s.books.remove(book); alone = not any(b.hwnd == book.hwnd for b in s.books); win32gui.DestroyWindow(book.hwnd if alone else book.pane)
     def getobject(s, h, m, w, l):
