@@ -3,7 +3,7 @@
 import { blockOf, isParagraph, offset, paragraphOf, spot, textOf } from './dom.js';
 import { ready } from './fonts.js';
 import { bullets, numbers } from './lists.js';
-import { PLAIN, altered, cut, edit, fill, hex, lookAt, read, seen } from './runs.js';
+import { LINK, PLAIN, altered, cut, edit, fill, hex, lookAt, pieces, read, seen } from './runs.js';
 import { addColumn, addRow, grid, newTable, removeColumn, removeRow } from './table.js';
 
 const PAUSE = 400, SOON = 280, STEPS = 200, HEAVY = 2e7;                        // ms without a letter that end a step, and until the pages are worked out; steps that are kept, and their letters
@@ -340,10 +340,8 @@ export class Editor {
   type(text, look) {
     const { place, file } = this;
     if (!place) return;
-    const at = place.one ? place.a : this.remove(place.a, place.z), all = read(at.p, file), like = look ?? lookAt(all, at.at), t = make('span');
-    t.className = 't'; t.append('\t');
-    const [a, z] = cut(all, at.at), now = text.split(/([\n\t])/).filter(Boolean).map((s) => s === '\n' ? { node: make('br'), look: like } : s === '\t' ? { node: t.cloneNode(true), look: like } : { text: s, look: like });
-    fill(at.p, [...a, ...now, ...z], like);
+    const at = place.one ? place.a : this.remove(place.a, place.z), all = read(at.p, file), like = look ?? lookAt(all, at.at), [a, z] = cut(all, at.at);
+    fill(at.p, [...a, ...pieces(text, like), ...z], like);
     this.select({ p: at.p, at: at.at + text.length });
   }
 
@@ -506,10 +504,10 @@ export class Editor {
 
   link(url) {
     this.act(() => {
-      const { place, file } = this, blue = { under: true, color: '0563C1' };
+      const { place, file } = this;
       if (!place) return;
-      if (place.one) { this.type(url, { ...altered(this.lookHere(), blue, this.base(place.a.p), file), a: url }); return; }
-      for (const [p, a, z] of this.parts(place)) edit(p, a, z, (all) => all.map((x) => ({ ...x, look: { ...altered(x.look, url ? blue : { under: false, color: 'auto' }, this.base(p), file), a: url } })), file);
+      if (place.one) { this.type(url, { ...altered(this.lookHere(), LINK, this.base(place.a.p), file), a: url }); return; }
+      for (const [p, a, z] of this.parts(place)) edit(p, a, z, (all) => all.map((x) => ({ ...x, look: { ...altered(x.look, url ? LINK : { under: false, color: 'auto' }, this.base(p), file), a: url } })), file);
       this.select(place.a, place.z);
     });
   }
@@ -587,7 +585,7 @@ export class Editor {
 
   table(rows, columns) {
     this.act(() => {
-      const t = newTable(Array.from({ length: rows }, () => []), Array(columns).fill(Math.round(9000 / columns)), this.file);
+      const t = newTable(Array(rows).fill([]), Array(columns).fill(Math.round(9000 / columns)), this.file);
       if (this.cell) this.cell.table.after(t); else this.insert([t]);
       this.select({ p: t.querySelector('p'), at: 0 });
     });

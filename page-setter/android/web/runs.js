@@ -1,6 +1,9 @@
 // The letters of a paragraph as pieces, each with one look. Whatever changes letters works on these, and writes them back in one form, so that the page never gets tangled.
 /** A look that adds nothing. r: the number of a format; b, i, u, s, up: what has a tag; a: where a link goes; x: the change of an author that it belongs to. */
 export const PLAIN = Object.freeze({ r: 0, b: false, i: false, u: false, s: false, up: '', a: '', x: '' });
+
+/** What makes a link of letters. */
+export const LINK = Object.freeze({ under: true, color: '0000FF' });
 const tags = { b: 'b', strong: 'b', i: 'i', em: 'i', u: 'u', s: 's', strike: 's' };
 
 /** The pieces of a paragraph: { text, look } or { node, look }. look, of the list itself: how letters would look in an empty one. */
@@ -39,6 +42,17 @@ function deeper(e, look, file) {
 
 /** "rgb(255, 0, 0)" as Word writes it; black is "auto". */
 export function hex(css) { const c = (css.match(/\d+/g) ?? []).slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('').toUpperCase(); return c === '000000' || c.length < 6 ? 'auto' : c; }
+
+/** Text as pieces: line ends and tabs are elements. */
+export function pieces(text, look) {
+  return text.split(/([\n\t])/).filter(Boolean).map((t) => {
+    if (t === '\n') return { node: document.createElement('br'), look };
+    if (t !== '\t') return { text: t, look };
+    const node = document.createElement('span');
+    node.className = 't'; node.append('\t');
+    return { node, look };
+  });
+}
 
 /** How many letters a piece is long. */
 const size = (x) => x.text !== undefined ? x.text.length : x.node.matches('.m,del') ? 0 : 1;

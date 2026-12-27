@@ -116,14 +116,24 @@ export function widths(rows) {
 
 const line = (s) => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`;
 
-/** A new table with lines, as wide as the text. cells: [[paragraphs]] */
-export function newTable(cells, wide, file) {
-  const t = make('table'), n = wide.length;
-  shape(t, file, { tblW: '<w:tblW w:w="5000" w:type="pct"/>', tblBorders: `<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(line).join('')}</w:tblBorders>`, tblLook: '<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>' }, wide);
-  cells.forEach((row, y) => {
-    const tr = t.appendChild(make('tbody')).appendChild(make('tr'));
-    if (y === 0 && cells.length > 1) tr.dataset.h = '';
-    for (let x = 0; x < n; x++) { const td = tr.appendChild(make('td')); td.style.border = '0.5pt solid #000'; td.append(...(row[x]?.length ? row[x] : [like(td).firstChild])); }
+/** A new table with lines, as wide as the text. rows: for each cell its paragraphs, or { inside, wide, high } when it goes over several places. */
+export function newTable(rows, columns, file) {
+  const t = make('table'), n = columns.length, taken = rows.map(() => Array(n).fill(false));
+  shape(t, file, { tblW: '<w:tblW w:w="5000" w:type="pct"/>', tblBorders: `<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(line).join('')}</w:tblBorders>`, tblLook: '<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>' }, columns);
+  rows.forEach((row, y) => {
+    const tr = t.appendChild(make('tbody')).appendChild(make('tr')), left = [...row];
+    if (y === 0 && rows.length > 1) tr.dataset.h = '';
+    for (let x = 0; x < n; x++) {
+      if (taken[y][x]) continue;
+      const c = left.shift() ?? [], inside = c.inside ?? c, td = tr.appendChild(make('td')), high = Math.min(c.high || 1, rows.length - y);
+      let wide = 1;
+      while (wide < c.wide && x + wide < n && !taken[y][x + wide]) wide++;
+      for (let i = 0; i < high; i++) taken[y + i].fill(true, x, x + wide);
+      td.style.border = '0.5pt solid #000';
+      span(td, 'row', high); span(td, 'col', wide);
+      td.append(...(inside.length ? inside : [like(td).firstChild]));
+    }
   });
+  group(t);
   return t;
 }
