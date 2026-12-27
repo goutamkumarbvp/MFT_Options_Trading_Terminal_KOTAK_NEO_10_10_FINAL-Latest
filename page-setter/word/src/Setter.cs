@@ -10,7 +10,7 @@ using System.Threading;
 namespace PageSetter
 {
     /// <summary>The user typed while a longer change was going on. Nothing is wrong: look again and go on.</summary>
-    class Moved : Exception { }
+    class Moved : NotNow { }
 
     /// <summary>Paragraphs that stand next to each other, for all that is set on them.</summary>
     sealed class Place
@@ -216,7 +216,7 @@ namespace PageSetter
                 if (doc == null) { if (on && undo.Str("CustomRecordName") == Name) undo.Do("EndCustomRecord"); }         // a plugin in Word may have one of its own: that is not ours to end
                 else if (!on && app.Obj("ActiveDocument").Str("FullName") == doc.Str("FullName")) undo.Do("StartCustomRecord", Name);       // each document has its own steps, and only those of the one in front can be put together
             }
-            catch (WordError e) { Engine.Log(e.ToString()); }
+            catch (WordError e) { Disk.Log(e); }
         }
 
         /// <summary>Word can show a file as a book, in Read Mode, and then refuses every change.</summary>
@@ -293,7 +293,7 @@ namespace PageSetter
             W paper = null;
             if (wanted && t != null && t.Letterhead)
                 try { paper = t.Open(app); }
-                catch (WordError e) { Engine.Log(e.ToString()); Lost = true; }
+                catch (WordError e) { Disk.Log(e); Lost = true; }
             try
             {
                 if (paper != null && app.Obj("ActiveDocument").Str("FullName") != doc.Str("FullName")) doc.Do("Activate");
@@ -386,8 +386,8 @@ namespace PageSetter
             int n = lines.Int("Count"), before = below ? to.Obj("Paragraphs").Int("Count") : 0, drawn = Drawn(from) + Drawn(to);
             if (below) { to.Do("InsertParagraphAfter"); to = header.Obj("Range").Obj("Paragraphs").Obj("Last").Obj("Range"); to.Obj("ParagraphFormat").Do("Reset"); }
             bool came = false;
-            try { to.Set("FormattedText", from.Obj("FormattedText")); came = Drawn(header.Obj("Range")) >= drawn; } catch (WordError e) { Engine.Log(e.ToString()); }
-            if (!came) try { to.Do("InsertXML", from.Str("WordOpenXML")); } catch (WordError e) { Engine.Log(e.ToString()); }       // drawings that float over the page
+            try { to.Set("FormattedText", from.Obj("FormattedText")); came = Drawn(header.Obj("Range")) >= drawn; } catch (WordError e) { Disk.Log(e); }
+            if (!came) try { to.Do("InsertXML", from.Str("WordOpenXML")); } catch (WordError e) { Disk.Log(e); }       // drawings that float over the page
             Lost |= Drawn(header.Obj("Range")) < drawn;
             for (int i = 0; i < 2 && header.Obj("Range").Obj("Paragraphs").Int("Count") > before + n; i++)       // the line that was there is still below it
             {
@@ -897,19 +897,17 @@ namespace PageSetter
         }
 
         // ---------- the copy kept before a whole document is changed ----------
-        /// <summary>Writes the document as it is now to a file Word can open. Returns its path.</summary>
+        /// <summary>Writes the document as it is now to a file Word can open. Returns its path, "" when there is no room for it.</summary>
         public string Backup()
         {
-            string dir = Path.Combine(Design.Home, "backup");
-            Directory.CreateDirectory(dir);
+            string dir = Path.Combine(Disk.Home, "backup"), name = Path.GetFileNameWithoutExtension(doc.Str("Name"));
+            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, ' ');
+            string path = Path.Combine(dir, (name.Length > 100 ? name.Remove(100) : name) + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss") + ".xml");
+            reader.Xml = doc.Obj("Content").Str("WordOpenXML");
+            if (!Disk.Write(path, reader.Xml)) return "";
             FileInfo[] old = new DirectoryInfo(dir).GetFiles("*.xml");
             Array.Sort(old, delegate(FileInfo a, FileInfo b) { return b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc); });
-            for (int i = 19; i < old.Length; i++) old[i].Delete();
-            string name = Path.GetFileNameWithoutExtension(doc.Str("Name"));
-            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, ' ');
-            string path = Path.Combine(dir, name + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss") + ".xml");
-            reader.Xml = doc.Obj("Content").Str("WordOpenXML");
-            File.WriteAllText(path, reader.Xml, new UTF8Encoding(false));
+            for (int i = 20; i < old.Length; i++) Disk.Delete(old[i].FullName);
             return path;
         }
     }

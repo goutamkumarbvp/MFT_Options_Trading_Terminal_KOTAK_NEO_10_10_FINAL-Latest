@@ -1,8 +1,8 @@
 """Page Setter on a real Windows, without Word: RUN-ALL.bat as a user starts it, the quick checks, then tests with the stand-in for Word.
-windows.py work [test]...     work: a folder for what comes out"""
+windows.py work [test[:data]]...     work: a folder for what comes out"""
 import ctypes, glob, io, os, re, shutil, subprocess, sys, time, urllib.request, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); WORD = os.path.dirname(HERE)
-OUT = os.path.abspath(sys.argv[1]); TESTS = sys.argv[2:] or 'new_page typing paste old_file documents grammar wide_table closed'.split()
+OUT = os.path.abspath(sys.argv[1]); TESTS = sys.argv[2:] or 'new_page typing paste old_file documents grammar wide_table closed window template own_ai:program speed trouble long'.split()
 HOME = os.path.expandvars(r'%LOCALAPPDATA%\PageSetter'); EXE = os.path.join(HOME, 'PageSetter.exe'); NET = os.path.expandvars(r'%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe')
 bad = []
 
@@ -51,13 +51,15 @@ lines = [x for x in text.splitlines() if 'FAIL' in x or 'error' in x or re.match
 if not ok: bad.append('quick checks')
 tell('notice' if ok else 'error', 'Quick checks', '\n'.join(lines) or text[-3000:])
 
-for t in TESTS:
+os.makedirs(r'C:\Meri AI', exist_ok=True); print(run([NET, '/nologo', '/target:winexe', r'/out:C:\Meri AI\meri-ai.exe', '/r:System.Windows.Forms.dll', os.path.join(HERE, 'OwnAi.cs')]).stdout.decode('utf-8', 'replace'))
+for name in TESTS:
+    script, _, data = name.partition(':'); t = name.replace(':', '_')
     for f in ('log.txt', 'settings.txt', 'chhode.txt', 'jawab.txt'):
         if os.path.exists(os.path.join(HOME, f)): os.remove(os.path.join(HOME, f))
     for f in ('backup', 'templates'): shutil.rmtree(os.path.join(HOME, f), True)
-    env = dict(os.environ, PS_OUT=OUT, PS_TEST=t, PS_DATA='', PS_WORD='16.0', PYTHONUTF8='1', PYTHONDONTWRITEBYTECODE='1')
+    env = dict(os.environ, PS_OUT=OUT, PS_TEST=t, PS_DATA=data, PS_WORD='16.0', PYTHONUTF8='1', PYTHONDONTWRITEBYTECODE='1')
     p = subprocess.Popen([EXE, 'quiet'], env=env); start = time.time()
-    try: r = run([sys.executable, os.path.join(HERE, f'test_{t}.py')], env=env, timeout=150); text = r.stdout.decode('utf-8', 'replace')
+    try: r = run([sys.executable, os.path.join(HERE, f'test_{script}.py')], env=env, timeout=150); text = r.stdout.decode('utf-8', 'replace')
     except subprocess.TimeoutExpired: text = 'FAIL no end'
     picture(t); subprocess.run([EXE, 'quit'], timeout=30)
     out = os.path.join(OUT, f'out-{t}.txt'); text += open(out, encoding='utf-8').read() if os.path.exists(out) else 'FAIL no result'

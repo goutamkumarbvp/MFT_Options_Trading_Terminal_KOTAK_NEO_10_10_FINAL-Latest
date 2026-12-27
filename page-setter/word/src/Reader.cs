@@ -185,7 +185,7 @@ namespace PageSetter
             {
                 if (ordinary == null)
                     try { ordinary = Plain(Xml ?? area.Str("WordOpenXML")); }
-                    catch (WordError e) { Engine.Log(e.ToString()); ordinary = false; }
+                    catch (WordError e) { Disk.Log(e); ordinary = false; }
                 return ordinary.Value;
             }
         }

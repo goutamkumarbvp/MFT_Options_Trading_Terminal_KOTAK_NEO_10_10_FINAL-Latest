@@ -30,7 +30,6 @@ namespace PageSetter
         public bool Headings = true, Numbers = true;                            // numbers: "Page 1 of 3", only where the footer is empty
 
         public const double Cm = 72 / 2.54;
-        public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PageSetter");
 
         /// <summary>The paper upright, in pt; how far header and footer are from its edge, in cm.</summary>
         public virtual double Wide { get { return 595.3; } }
@@ -57,7 +56,7 @@ namespace PageSetter
         protected static void Take(object o, string name, string value)
         {
             FieldInfo f = o.GetType().GetField(name, fields);
-            if (f != null) try { f.SetValue(o, Convert.ChangeType(value, f.FieldType, CultureInfo.InvariantCulture)); } catch (FormatException) { }
+            if (f != null) try { f.SetValue(o, Convert.ChangeType(value, f.FieldType, CultureInfo.InvariantCulture)); } catch (FormatException) { } catch (OverflowException) { }
         }
 
         protected static void Write(StringBuilder b, string before, object o)
@@ -69,7 +68,7 @@ namespace PageSetter
 
         protected static void Each(string file, Pair each)
         {
-            foreach (string line in File.ReadAllLines(file)) { int i = line.IndexOf('='); if (i > 0) each(line.Substring(0, i).Trim(), line.Substring(i + 1).Trim()); }
+            foreach (string line in Disk.Read(file)) { int i = line.IndexOf('='); if (i > 0) each(line.Substring(0, i).Trim(), line.Substring(i + 1).Trim()); }
         }
 
         /// <summary>Margins that Word can use, and that the window can show.</summary>
@@ -89,25 +88,26 @@ namespace PageSetter
         public string Template = "";                                            // the one chosen for new documents; "": this standard
         public string DriveFile = "";                                           // the name of the file in Google Drive with the data for tables, "" for any
 
-        static readonly string file = Path.Combine(Home, "settings.txt");
+        static readonly string file = Path.Combine(Disk.Home, "settings.txt");
 
         public static Standard Load()
         {
             Standard s = new Standard(), d = new Standard();
-            if (!File.Exists(file)) return s;
             Each(file, delegate(string name, string value) { Take(s, name, value); });
             s.Check(d);
             Check(ref s.Gap, 0, 72, d.Gap); Check(ref s.Lines, 0.8, 4, d.Lines); Check(ref s.Size, 6, 40, d.Size);
             return s;
         }
 
-        public void Save()
+        public bool Save()
         {
-            Directory.CreateDirectory(Home);
             StringBuilder b = new StringBuilder();
             Write(b, "", this);
-            File.WriteAllText(file, b.ToString(), Encoding.UTF8);
+            return Disk.Write(file, b.ToString());
         }
+
+        /// <summary>To change one: another thread may be using this.</summary>
+        public Standard Copy() { return (Standard)MemberwiseClone(); }
 
         /// <summary>The text size for a title, h1, h2, or anything else.</summary>
         public double Points(string role) { return Points(Size, role); }

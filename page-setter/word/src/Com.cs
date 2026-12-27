@@ -10,9 +10,11 @@ using DISPPARAMS = System.Runtime.InteropServices.ComTypes.DISPPARAMS;
 
 namespace PageSetter
 {
-    class WordBusy : Exception { public WordBusy() : base("Word abhi busy hai (koi menu ya dialog khula hai).") { } }
-    class WordGone : Exception { public WordGone() : base("Word band ho gaya.") { } }
-    class WordShut : Exception { }                                              // a file in Protected View: nobody can change it before "Enable Editing" is pressed
+    /// <summary>Nothing went wrong, but Word or the user is not ready for us: a later look goes on from here.</summary>
+    class NotNow : Exception { public NotNow() { } public NotNow(string m) : base(m) { } }
+    class WordBusy : NotNow { public WordBusy() : base("Word abhi busy hai (koi menu ya dialog khula hai).") { } }
+    class WordGone : NotNow { public WordGone() : base("Word band ho gaya.") { } }
+    class WordShut : NotNow { }                                                 // a file in Protected View: nobody can change it before "Enable Editing" is pressed
     class WordError : Exception { public WordError(string m) : base(m) { } }
 
     [ComImport, Guid("00020400-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

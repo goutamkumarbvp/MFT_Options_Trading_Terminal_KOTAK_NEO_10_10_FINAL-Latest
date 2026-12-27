@@ -29,7 +29,7 @@ namespace PageSetter
         sealed class Result { public string Text; public Mistake[] Found; }
 
         static readonly Mistake[] none = new Mistake[0];
-        static readonly string file = Path.Combine(Standard.Home, "chhode.txt");        // what the user does not want to see again, one in a line
+        static readonly string file = Path.Combine(Disk.Home, "chhode.txt");        // what the user does not want to see again, one in a line
         static readonly Regex contents = new Regex(@"\t\d+$|\S{800}"),          // a line of the table of contents, whose heading is checked, or something without spaces, such as code
             old = new Regex(@"(?<![A-Za-z])(?:gS|gSa|esa|vkSj|dks|dk|ds|dh|ugha|fd|Fkk|Fkh|jgk|jgs|Hkh)(?![A-Za-z])");        // Hindi in Kruti Dev, which is stored as English letters
 
@@ -45,7 +45,7 @@ namespace PageSetter
         public Checker(ThreadStart done)
         {
             this.done = done;
-            try { if (File.Exists(file)) foreach (string s in File.ReadAllLines(file)) skipped[Key(s)] = true; } catch (IOException e) { Engine.Log(e.ToString()); }
+            foreach (string s in Disk.Read(file)) skipped[Key(s)] = true;
             Thread t = new Thread(Run); t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal; t.Start();
         }
 
@@ -87,7 +87,7 @@ namespace PageSetter
         static List<Slip> Check(string paragraph)
         {
             try { if (!contents.IsMatch(paragraph)) return Grammar.Check(paragraph); }
-            catch (Exception e) { Engine.Log(e.ToString()); }                   // one strange paragraph must not end the check
+            catch (Exception e) { Disk.Log(e); }                   // one strange paragraph must not end the check
             return new List<Slip>();
         }
 
@@ -223,12 +223,11 @@ namespace PageSetter
         public void Skip(Mistake right)
         {
             skipped[Key(right.Slip.Wrong)] = true;
-            Directory.CreateDirectory(Standard.Home);
-            File.WriteAllLines(file, new List<string>(skipped.Keys).ToArray(), Encoding.UTF8);
+            Disk.Write(file, string.Join("\r\n", new List<string>(skipped.Keys).ToArray()));
             if (text != null) Sift();
         }
 
-        public void Unskip() { skipped.Clear(); File.Delete(file); if (text != null) Sift(); }
+        public void Unskip() { skipped.Clear(); Disk.Delete(file); if (text != null) Sift(); }
 
         /// <summary>
         /// Where mistakes are in the document, in their order; null for one that is not found. Links and other fields hide a part

@@ -22,7 +22,7 @@ namespace PageSetter
         readonly Dictionary<string, Look> looks = new Dictionary<string, Look>();
 
         public const string Place = "PageSetterTop";                            // the bookmark around that letterhead in the copy
-        static readonly string folder = Path.Combine(Home, "templates");
+        static readonly string folder = Path.Combine(Disk.Home, "templates");
 
         Template(string name) { Name = name; Numbers = false; }
 
@@ -68,15 +68,15 @@ namespace PageSetter
             return t;
         }
 
-        public void Save()
+        public bool Save()
         {
             StringBuilder b = new StringBuilder();
             Write(b, "", this);
             foreach (KeyValuePair<string, Look> k in looks) Write(b, k.Key + ".", k.Value);
-            File.WriteAllText(At(Name, ".txt"), b.ToString(), Encoding.UTF8);
+            return Disk.Write(At(Name, ".txt"), b.ToString());
         }
 
-        public static void Remove(string name) { foreach (string end in new string[] { ".txt", ".docx" }) File.Delete(At(name, end)); }
+        public static void Remove(string name) { foreach (string end in new string[] { ".txt", ".docx" }) Disk.Delete(At(name, end)); }
 
         /// <summary>A file name made of this text.</summary>
         public static string Named(string text)
@@ -176,7 +176,7 @@ namespace PageSetter
                 }
                 finally { doc.Do("Close", 0); }
             });
-            t.Save();
+            if (!t.Save()) throw new IOException("save nahi hua, disk bhari ho sakti hai.");
             return t;
         }
 

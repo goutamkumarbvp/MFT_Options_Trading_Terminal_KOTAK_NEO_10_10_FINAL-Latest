@@ -138,7 +138,7 @@ namespace PageSetter
             Is("the words in front", Letter.Label("Subject:  Leave") + " " + Letter.Label("Sub - Leave") + " " + Letter.Label("विषय: अवकाश") + " " + Letter.Label("Dear Sir,"), "10 5 6 0");
 
             // a template is a file next to a copy of the Word file
-            string home = Path.Combine(Design.Home, "templates"), one = Path.Combine(home, "Mera letter ~test~");
+            string home = Path.Combine(Disk.Home, "templates"), one = Path.Combine(home, "Mera letter ~test~");
             Directory.CreateDirectory(home);
             File.WriteAllText(one + ".docx", ""); File.WriteAllText(one + ".txt", "Left = 3.5\r\nTop = 99\r\nGap = 6\r\nApart = 14\r\nNumbers = True\r\nBlock = abc school|patna\r\nBlanks = 1\r\nbody.Font = Cambria\r\nbody.Size = 11\r\nbody.Align = 3\r\nsubject.Font = Cambria\r\nsubject.Align = 1\r\nsubject.Bold = -1\r\nsubject.Above = 20\r\nkuch = 5\r\n.x = 1\r\nbody.Rule = abc");
             Template mine = Template.Load("Mera letter ~test~"); mine.Right = 4.25; mine.Save(); mine = Template.Load(mine.Name);

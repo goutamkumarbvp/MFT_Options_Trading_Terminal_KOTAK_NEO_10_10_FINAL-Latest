@@ -2,6 +2,7 @@
 // passes questions to the AI and puts the answers in, and gives the text to the checker. Everything that touches Word or Excel happens on this one thread.
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -201,7 +202,7 @@ namespace PageSetter
         public string Add(Here w, string path)
         {
             W.Patience = 10000;
-            string copy = Path.Combine(Path.GetTempPath(), "PageSetter-" + Guid.NewGuid().ToString("N") + (path == null ? ".xml" : Path.GetExtension(path))), name = Path.GetFileNameWithoutExtension(path ?? w.Doc.Str("Name"));
+            string copy = Disk.Temp(path == null ? ".xml" : Path.GetExtension(path)), name = Path.GetFileNameWithoutExtension(path ?? w.Doc.Str("Name"));
             try
             {
                 if (path != null)
@@ -226,10 +227,13 @@ namespace PageSetter
                 Setter.Note(w.Doc, Setter.Mark, t.Name);
                 return t.Name;
             }
-            catch (IOException e) { Log(e.ToString()); Tell("File nahi khuli: " + e.Message); }
-            catch (UnauthorizedAccessException e) { Log(e.ToString()); Tell("File nahi khuli: " + e.Message); }
-            catch (WordError e) { Log(e.ToString()); Tell("Word yeh file nahi khol paya. File par password ho to pehle hatayein."); }
-            finally { try { File.Delete(copy); } catch (IOException) { } }
+            catch (WordError e) { Disk.Log(e); Tell("Word yeh file nahi khol paya. File par password ho to pehle hatayein."); }
+            catch (Exception e)
+            {
+                if (!Disk.Wrong(e)) throw;
+                Disk.Log(e); Tell("Template nahi bana: " + e.Message);
+            }
+            finally { Disk.Delete(copy); }
             return null;
         }
 
@@ -238,7 +242,7 @@ namespace PageSetter
         {
             Template t = Template.Load(Form);
             if (t == null) return;
-            string copy = Path.Combine(Path.GetTempPath(), "PageSetter-" + Guid.NewGuid().ToString("N") + ".docx");       // Word may hold on to the file it is made of
+            string copy = Disk.Temp(".docx");                                   // Word may hold on to the file it is made of
             try
             {
                 File.Copy(t.Paper, copy);
@@ -248,7 +252,7 @@ namespace PageSetter
                 Native.Front(window.Has("Hwnd") ? new IntPtr(window.Int("Hwnd")) : w.Window);
                 Tell("Template '" + t.Name + "' ka naya letter khul gaya. Isme apna text likhein.");
             }
-            finally { try { File.Delete(copy); } catch (IOException) { } }
+            finally { Disk.Delete(copy); }
         }
 
         /// <summary>Only the margins and page numbers, after the user has changed them.</summary>
@@ -263,7 +267,10 @@ namespace PageSetter
         /// <summary>The user has something to press in the AI, so our window should stay in sight.</summary>
         public volatile bool Guide;
 
-        public void Start() { Thread t = new Thread(Run); t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Start(); }
+        /// <summary>Whatever goes wrong, it goes on.</summary>
+        void Stay() { while (!stopped) try { Run(); } catch (Exception e) { Disk.Log(e); Thread.Sleep(1000); } }
+
+        public void Start() { Thread t = new Thread(Stay); t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Start(); }
         public void Stop() { stopped = true; wake.Set(); }
 
         /// <summary>Something the user asked for in the window. Done at the next look, when Word is ready.</summary>
@@ -281,7 +288,7 @@ namespace PageSetter
                 catch (Exception e)
                 {
                     next = 500;
-                    if (e.Message != wrong) Log(e.ToString());
+                    if (e.Message != wrong) Disk.Log(e);
                     wrong = e.Message;
                     if (++failed == 4) Show("busy", "Word jawab nahi de raha", "Word me koi dialog khula ho to band karein, upar peeli patti par 'Enable Editing' dikhe to dabayein. Phir bhi na jude to Word ko 'Run as administrator' ke bina kholein.");
                 }
@@ -345,18 +352,6 @@ namespace PageSetter
         /// <summary>Tells someone who has just asked for something in the window why it is not done.</summary>
         void Refuse(string why) { if (now == null) return; Tell(why); Done(); }
 
-        public static void Log(string text)
-        {
-            try
-            {
-                string file = Path.Combine(Standard.Home, "log.txt");
-                Directory.CreateDirectory(Standard.Home);
-                if (File.Exists(file) && new FileInfo(file).Length > 200000) File.Delete(file);
-                File.AppendAllText(file, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + text + "\r\n", Encoding.UTF8);
-            }
-            catch (IOException) { }
-        }
-
         // ---------- one look ----------
         void Look()
         {
@@ -384,7 +379,9 @@ namespace PageSetter
             w.App = win.Obj("Application");
             if (w.Window != joined)
             {
-                if (int.Parse(w.App.Str("Version").Split('.')[0]) < 12) { Wait("busy", "Yeh Word purana hai", "Page Setter Word 2007 aur usse naye Word ke saath chalta hai."); return; }
+                string version = w.App.Str("Version");
+                Disk.With = ", Word " + version;
+                if (int.Parse(version.Split('.')[0]) < 12) { Wait("busy", "Yeh Word purana hai", "Page Setter Word 2007 aur usse naye Word ke saath chalta hai."); return; }
                 if (w.App.Has("IsSandboxed") && w.App.Yes("IsSandboxed")) throw new WordShut();
                 joined = w.Window;
             }
@@ -433,9 +430,11 @@ namespace PageSetter
             if (Answers(w)) return;
             if (d.Gone != null && d.Ours && S.Auto && at.End < 2) { d.Gone = null; Empty(w); Remember(w, d, w.Doc.Obj("Content").Int("End")); return; }       // nothing was written with that template yet
             try { Live(w, at.Table); }
-            catch (WordError) { d.From = -1; d.Pasted = d.All = d.Typing = d.Drawn = false; throw; }        // Word refused something here: do not try the same for ever
+            catch (NotNow) { throw; }
+            catch (Exception) { d.From = -1; d.Pasted = d.All = d.Typing = d.Drawn = false; throw; }        // Word refused something here: do not try the same for ever
             try { Proof(w); }
-            catch (WordError e) { Log(e.ToString()); Idle("Is document ki jaanch nahi ho payi."); d.Read = Time + 60000; }
+            catch (NotNow) { throw; }
+            catch (Exception e) { Disk.Log(e); Idle("Is document ki jaanch nahi ho payi."); d.Read = Time + 60000; }
             if (d.From < 0) soon = 0;                                           // what the user has pressed is done
         }
 
@@ -573,8 +572,9 @@ namespace PageSetter
             W.Patience = 3000;
             try { now(w); }
             catch (WordBusy) { next = 200; if (++tries < 8) return true; Tell("Word busy hai. Khula hua dialog band karke dobara dabayein."); }
-            catch (Moved) { next = 200; if (++tries < 8) return true; }
-            catch (WordError e) { Log(e.ToString()); Tell("Word ne mana kiya: " + e.Message); }
+            catch (Moved) { next = 200; if (++tries < 8) return true; Tell("Word me abhi likha ja raha hai. Thoda rukkar dobara dabayein."); }
+            catch (NotNow) { throw; }
+            catch (Exception e) { Disk.Log(e); Tell((e is WordError ? "Word ne mana kiya: " : "Yeh nahi ho paya: ") + e.Message); }
             return Done();
         }
 
@@ -596,7 +596,7 @@ namespace PageSetter
             catch (WordBusy) { typed = true; next = 200; }                      // he is writing in the next cell already
             catch (WordGone) { }
             catch (WordShut) { }
-            catch (WordError e) { Log(e.ToString()); }
+            catch (Exception e) { Disk.Log(e); }
             return false;
         }
 
@@ -619,9 +619,9 @@ namespace PageSetter
             }
             catch (WordGone) { if (!order) return false; Tell("Excel band ho gaya."); }
             catch (WordShut) { Tell("Excel me upar peeli patti par 'Enable Editing' dabayein, phir dobara koshish karein."); }
-            catch (WordError e)
+            catch (Exception e)
             {
-                Log(e.ToString()); next = 300;
+                Disk.Log(e); next = 300;
                 if (!order && ++tries < 3) return true;
                 Tell("Excel ne mana kiya: " + e.Message + (order ? "" : ". Jawab AI me hai, wahan se copy karke Excel me Ctrl+V dabayein."));
                 if (!order) { tries = 0; Forget(null); }
@@ -792,8 +792,9 @@ namespace PageSetter
             int size = d.End;
             Setter s = By(w);
             s.Typing = d.Typing && d.Stop - d.Start == 1;
+            if (size > 60000) Tell("Lamba document hai, set ho raha hai...");
             bool track = w.Doc.Yes("TrackRevisions");
-            if (d.Copy == null) try { d.Copy = s.Backup(); } catch (WordError e) { Log(e.ToString()); d.Copy = ""; }
+            if (d.Copy == null) try { d.Copy = s.Backup(); } catch (WordError e) { Disk.Log(e); d.Copy = ""; }
             if (track) w.Doc.Set("TrackRevisions", false);
             try { s.Whole(w.Cursor, asked); }
             finally { if (track) w.Doc.Set("TrackRevisions", true); }
@@ -858,7 +859,7 @@ namespace PageSetter
                 {
                     if (places[i] == null) continue;
                     try { places[i].Set("Text", now[i].Slip.New); }
-                    catch (WordError e) { Log(e.ToString()); continue; }        // a part of the page that Word does not let anyone change
+                    catch (WordError e) { Disk.Log(e); continue; }        // a part of the page that Word does not let anyone change
                     size += now[i].Slip.New.Length - now[i].Slip.Old.Length; left--;
                     done.Insert(0, now[i]);
                 }
@@ -953,7 +954,7 @@ namespace PageSetter
         bool Ready(Ai to)
         {
             if (to.Home != "") return true;
-            Tell("Pehle is window me apne AI app ka address likhein, phir dobara Ctrl+Alt+G dabayein."); Program.Signal("Show");
+            Tell("Pehle is window me apne AI app ka address likhein, phir dobara Ctrl+Alt+G dabayein."); Program.Signal("Show", true);
             return false;
         }
 
@@ -999,7 +1000,7 @@ namespace PageSetter
         bool Start(Ai to, string address)
         {
             try { Ai.Open(address); return true; }
-            catch (Exception e) { Log(e.ToString()); Tell(to.Name + " nahi khula. Browser ya uska address dekh lein."); return false; }
+            catch (Exception e) { Disk.Log(e); Tell(to.Name + " nahi khula. Browser ya uska address dekh lein."); return false; }
         }
 
         // ---------- files ----------
@@ -1058,17 +1059,12 @@ namespace PageSetter
         {
             uint n = Native.ClipboardNumber;
             if (n == clip) return;
-            if (open != null)
-            {
-                string text, html;
-                if (!Native.Clipboard(out text, out html)) return;              // another program holds it: next time
-                if (open.IsAnswer(text, html, Native.ClipboardOwner()))
-                {
-                    open.Answer = text; open.Html = html;
-                    if (open.Files != null) { chat = Native.Elsewhere(); about = About(open); }
-                }
-            }
+            string text = null, html = null;
+            if (open != null && !Native.Clipboard(out text, out html)) return;  // another program holds it: next time
             clip = n;
+            if (open == null || !open.IsAnswer(text, html, Native.ClipboardOwner())) return;
+            open.Answer = text; open.Html = html;
+            if (open.Files != null) { chat = Native.Elsewhere(); about = About(open); }
         }
 
         /// <param name="w">Null when the open question is from Excel.</param>
@@ -1084,40 +1080,41 @@ namespace PageSetter
         bool Put(Here w)
         {
             W.Patience = 30000;                                                 // an answer must not get lost
-            string text = open.Answer, problem = null;
-            if (open.Read != null)
+            string text = open.Answer, file = Disk.Temp(".docx"), problem = null;
+            Here there = null;
+            try
             {
-                int n = Checker.Advise(open.Read, text);
-                string name = open.To.Name;
-                Forget(w);
-                Tell(n == 0 ? name + " ko koi galti nahi mili." : name + " ke " + n + " sujhaav galtiyon ki list me aa gaye.");
-                w.Front();
-                return true;
-            }
-            List<List<string[]>> data = open.Rows == null ? null : Tables();
-            if (data == null && open.Rows != null) return true;
-            List<Block> blocks = Blocks();
-            Here there = Here.With(Mark(open.Ticket));
-            if (there == null && !Here.Is(open.Document)) problem = "Sawal wala document band ho gaya";
-            else if (blocks.Count > 0)
-            {
-                string file = Path.Combine(Path.GetTempPath(), "PageSetter-" + Guid.NewGuid().ToString("N") + ".docx");
-                try { if (data == null || there == null || !Fill(there, data)) Insert(there ?? w, there != null, blocks, file); }
-                catch (WordError e)
+                if (open.Read != null)
                 {
-                    Log(e.ToString()); next = 300;
-                    if (++tries < 3) return true;
-                    problem = "Word ne jawab nahi liya";
+                    int n = Checker.Advise(open.Read, text);
+                    string name = open.To.Name;
+                    Forget(w);
+                    Tell(n == 0 ? name + " ko koi galti nahi mili." : name + " ke " + n + " sujhaav galtiyon ki list me aa gaye.");
+                    w.Front();
+                    return true;
                 }
-                finally { try { File.Delete(file); } catch (IOException) { } }
+                List<List<string[]>> data = open.Rows == null ? null : Tables();
+                if (data == null && open.Rows != null) return true;
+                List<Block> blocks = Blocks();
+                there = Here.With(Mark(open.Ticket));
+                if (there == null && !Here.Is(open.Document)) problem = "Sawal wala document band ho gaya";
+                else if (blocks.Count > 0 && (data == null || there == null || !Fill(there, data))) Insert(there ?? w, there != null, blocks, file);
             }
+            catch (NotNow) { throw; }
+            catch (Exception e)                                                 // whatever it is, this answer must not stand in the way of all that comes after it
+            {
+                Disk.Log(e); next = 300;
+                if (++tries < 3) return true;
+                problem = "Word ne jawab nahi liya";
+            }
+            finally { Disk.Delete(file); }
             tries = 0; open = null; Guide = false;
             if (problem != null)
             {
-                string note = Path.Combine(Standard.Home, "jawab.txt");
-                File.WriteAllText(note, text.Replace("\r\n", "\n").Replace("\n", "\r\n"), Encoding.UTF8);
-                Process.Start(note);
-                Tell(problem + ", isliye jawab Notepad me khol diya. Wahan se copy karke Word me paste karein.");
+                string note = Path.Combine(Disk.Home, "jawab.txt");
+                bool shown = Disk.Write(note, text.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+                try { if (shown) Process.Start(note); } catch (Win32Exception e) { Disk.Log(e); shown = false; }
+                Tell(problem + (shown ? ", isliye jawab Notepad me khol diya. Wahan se copy karke Word me paste karein." : ". Jawab abhi copy kiya hua hai: Word me jahan chahiye wahan Ctrl+V dabayein."));
             }
             Raise();
             (there ?? w).Front();
@@ -1235,8 +1232,8 @@ namespace PageSetter
             }
             catch (Exception e)
             {
-                if (!came || !(e is Moved || e is WordBusy || e is WordError)) throw;    // the user went on typing, or opened a dialog: the page is set at the next quiet moment
-                if (e is WordError) Log(e.ToString());
+                if (!came || e is WordGone || e is WordShut) throw;
+                if (!(e is NotNow)) Disk.Log(e);                                // else the user went on typing, or opened a dialog. The page is set at the next quiet moment
                 if (set) { d.All = !d.Ours; d.From = a; d.To = to; d.Pasted = true; d.Quiet = 0; }
             }
             Tell(open.To.Name + " ka jawab Word me aa gaya" + (set ? " aur page set ho gaya." : why == null ? "." : ". " + why + ", isliye page apne aap set nahi hua."));

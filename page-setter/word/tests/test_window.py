@@ -18,9 +18,10 @@ def story():
         if found(): close(found()); yield from until(lambda: not found())
         h = panel(); close(h); yield from until(lambda: not win32gui.IsWindow(h) or not win32gui.IsWindowVisible(h)); yield 1
         yield from window(); check(f'window band ki ({who}): Word se juda raha', panel() == h and seen('Word se juda hai'), (h, panel())); app.front(d); yield 0.5
+    # the message next to the clock is in Wine a window above all others, and while it is there, clicks go astray
+    for h in tops(): win32gui.GetClassName(h) == 'tooltips_class32' and ctypes.windll.user32.ShowWindowAsync(h, 0)
     # margins by hand: the left one 4 cm
-    r = next(c for c in controls(up=True) if c[0] == 'Baayein')[2]; at(r[0] + 14, r[3] + 12); yield 0.3
-    keys('4'); yield 0.3; app.front(d); yield from until(lambda: page(d, l=4 * 72 / 2.54), 5)
+    yield from into('Baayein', 14); keys('4'); yield 0.3; app.front(d); yield from until(lambda: page(d, l=4 * 72 / 2.54), 5)
     yield from until(lambda: seen('Nayi margin'), 4); check('manual margin: baayein 4 cm', page(d, l=4 * 72 / 2.54), d.page); check('khabar margin', seen('Nayi margin'), news())
     s = open(home + r'\settings.txt', encoding='utf-8-sig').read(); check('yaad rahega', 'Left = 4' in s, s)
     click('Neeche page number lagao', 8); yield from until(lambda: ''.join(p.text for p in d.foot.paras) == '', 5); check('page number hata', ''.join(p.text for p in d.foot.paras) == '', d.foot.paras[0].text)

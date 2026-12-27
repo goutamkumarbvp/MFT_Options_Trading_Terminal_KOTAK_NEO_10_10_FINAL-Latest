@@ -163,8 +163,9 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 - **Jawab Word ya Excel me nahi aaya:** AI me jawab ke neeche wala Copy button dabayein. Sawal bhejne ke 20 minute baad intezaar band ho jata hai.
 - **Excel me kuch nahi hota:** khane me likhna Enter se poora karein, khula dialog band karein. Sheet protected ho to Review > Unprotect Sheet.
 - **Table nahi bhari:** upar wali row me heading aur har row me ID honi chahiye. AI ne table ki jagah kuch aur likha ho to usse kahein ki file dekhkar wahi table bhar kar de, phir us jawab ke neeche Copy dabayein.
-- **Kuch aur:** `%LOCALAPPDATA%\PageSetter\log.txt` bhej dein.
-- **Hatana ho to:** "Computer ke saath chalu ho" ka tick hatayein, ghadi ke paas wale icon par right-click > **Band karo**, phir `%LOCALAPPDATA%\PageSetter` folder aur desktop icon delete karein.
+- **Page Setter achanak band ho jaye:** woh kuch pal me khud dobara chalu ho jata hai aur Word se jud jata hai.
+- **Kuch aur:** `%LOCALAPPDATA%\PageSetter\log.txt` bhej dein, aur window ke neeche likha version bata dein.
+- **Hatana ho to:** ghadi ke paas wale icon par right-click > **Computer se hatao...**, ya Windows ki Settings > Apps me **Page Setter** > Uninstall. Aapke Word document, template aur purani copies nahi hatengi.
 
 ## Code
 

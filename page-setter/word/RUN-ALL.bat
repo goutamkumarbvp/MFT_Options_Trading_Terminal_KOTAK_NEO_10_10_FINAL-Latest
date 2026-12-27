@@ -52,28 +52,21 @@ echo  1. Page Setter chalu ho raha hai...
 start "" "%place%\PageSetter.exe" new
 echo  2. Aapka AI khul raha hai (ChatGPT, Claude, Gemini ya apna)...
 start "" "%place%\PageSetter.exe" ai
-ping -n 4 127.0.0.1 >nul
-tasklist /fi "imagename eq PageSetter.exe" 2>nul | findstr /i "PageSetter.exe" >nul
-if errorlevel 1 (
+echo  3. Microsoft Word aa raha hai...
+start "" /wait "%place%\PageSetter.exe" word
+if errorlevel 2 (
   echo.
   echo  Page Setter chalu nahi hua. Antivirus ne roka ho to use allow karein, phir RUN-ALL.bat dobara chalayein.
   goto wait
 )
-
-rem Word last, so that it is in front. When it is open already, it stays as it is.
-start "" /wait "%place%\PageSetter.exe" word
-if errorlevel 2 goto done
 if errorlevel 1 (
   echo.
   echo  Microsoft Word nahi mila. Word khud kholein, Page Setter apne aap jud jayega.
   goto wait
 )
-echo  3. Microsoft Word khul raha hai...
-
-:done
 echo.
 echo  Sab chalu hai. Word me likhna shuru karein.
-ping -n 6 127.0.0.1 >nul
+ping -n 4 127.0.0.1 >nul
 exit /b 0
 
 :wait

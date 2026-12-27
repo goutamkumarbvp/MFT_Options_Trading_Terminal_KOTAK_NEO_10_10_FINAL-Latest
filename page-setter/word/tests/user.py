@@ -121,6 +121,9 @@ def window(joined='Word se juda hai'):
     subprocess.Popen([os.path.expandvars(r'%LOCALAPPDATA%\PageSetter\PageSetter.exe')], **NONE)
     yield from until(lambda: seen(joined)); yield 0.5
 def panel(): return win32gui.FindWindow(None, 'Page Setter')
+def tops():
+    """All windows that are to be seen."""
+    out = []; win32gui.EnumWindows(lambda h, l: out.append(h) if win32gui.IsWindowVisible(h) else None, None); return out
 def controls(of=None, up=False):
     """[text, window, place, whether it is visible] of all that is in a window. Up: it comes before the others first, as with a click on its icon, but is not used yet."""
     if up: bring(of or panel(), False)
@@ -136,7 +139,10 @@ def at(x, y, on=0):
     """A click. On: the window that should get it. Windows lets no program put another one's window before the one in use, except for a moment above all."""
     still(x, y); h = win32gui.GetAncestor(win32gui.WindowFromPoint((x, y)), 2); on = on and win32gui.GetAncestor(on, 2)
     if on and h != on: print('covered:', (x, y), win32gui.GetWindowText(h), win32gui.GetWindowRect(h), 'is before', win32gui.GetWindowText(on), win32gui.GetWindowRect(on), flush=True); aside(lambda: [win32gui.SetWindowPos(on, z, 0, 0, 0, 0, 0x13) for z in (-1, -2)])
-    win32api.mouse_event(2, 0, 0, 0, 0); win32api.mouse_event(4, 0, 0, 0, 0)
+    win32api.mouse_event(2, 0, 0, 0, 0); aside(lambda: time.sleep(0.06)); win32api.mouse_event(4, 0, 0, 0, 0)          # a click of no length at all is sometimes lost
+def into(label, x):
+    """Clicks into the field under its label, and waits until its window has the keyboard."""
+    t, h, r, v = next(c for c in controls(up=True) if c[0] == label and c[3]); at(r[0] + x, r[3] + 12, h); yield from until(lambda: win32gui.GetForegroundWindow() == panel(), 3); yield 0.2
 def click(text, dx=None, of=None):
     t, h, r, v = next(c for c in controls(of, True) if c[0] == text and c[3]); at(r[0] + (dx or (r[2] - r[0]) // 2), (r[1] + r[3]) // 2, h)
 def keys(s):
@@ -171,7 +177,7 @@ def wrong(): return [r[1] for r in rows()] if found() else []
 def press(text): click(next(t for t, h, r, v in controls(found()) if v and t.startswith(text)), of=found())
 def row(i, x=60):
     """Clicks on a row of the list, or with x = 10 on its box."""
-    r = win32gui.GetWindowRect(next(h for t, h, r, v in controls(found(), True) if 'SysHeader32' in win32gui.GetClassName(h))); at(r[0] + x, r[3] + 8 + 16 * i)
+    r = win32gui.GetWindowRect(next(h for t, h, r, v in controls(found(), True) if 'SysHeader32' in win32gui.GetClassName(h))); at(r[0] + x, r[3] + 8 + 16 * i, found())
 
 # ---------- its lists: of the templates (0), and of the AIs (1) ----------
 def box(n=1, up=False): return sorted((r[0], h) for t, h, r, v in controls(up=up) if v and 'COMBOBOX' in win32gui.GetClassName(h).upper())[n][1]
@@ -185,15 +191,15 @@ def chosen(n=1): return lines(n)[send(box(n), 0x147, 0, 0)]                    #
 
 def choose(name, n=1):
     """Chooses a line in a list."""
-    r = win32gui.GetWindowRect(box(n, True))
-    at(r[2] - 10, (r[1] + r[3]) // 2); yield 0.4
+    h = box(n, True); r = win32gui.GetWindowRect(h)
+    at(r[2] - 10, (r[1] + r[3]) // 2, h); yield 0.4
     all = lines(n); d = all.index(name) - all.index(chosen(n)); k = 0x28 if d > 0 else 0x26      # from where the list stands now
     for i in range(abs(d)): win32api.keybd_event(k, 0, 1, 0); win32api.keybd_event(k, 0, 3, 0); yield 0.2
     keys('\r'); yield 0.4
 
 def fill(label, text):
     """Pastes a text into the field under its label, in place of what is there."""
-    r = next(c for c in controls(up=True) if c[0] == label and c[3])[2]; at(r[0] + 20, r[3] + 12); yield 0.2
+    yield from into(label, 20)
     win32clipboard.OpenClipboard(); win32clipboard.EmptyClipboard(); win32clipboard.SetClipboardText(text, win32con.CF_UNICODETEXT); win32clipboard.CloseClipboard()
     for k, up in ((0x24, 0), (0x24, 2), (0x10, 0), (0x23, 0), (0x23, 2), (0x10, 2), (0x2E, 0), (0x2E, 2)) + (((0x11, 0), (0x56, 0), (0x56, 2), (0x11, 2)) if text else ()): win32api.keybd_event(k, 0, up | (1 if k in (0x24, 0x23, 0x2E) else 0), 0)
     yield 0.4
