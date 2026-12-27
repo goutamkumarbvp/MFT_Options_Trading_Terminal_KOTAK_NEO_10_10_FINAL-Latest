@@ -1,0 +1,52 @@
+/* ---------- text as Word has it: everything in .w ---------- */
+.w { color: #000; font-kerning: none; overflow-wrap: break-word; white-space: pre-wrap; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.w :where(p, h1, h2, h3) { --a: 0pt; --z: 0pt; box-sizing: border-box; margin: 0 calc(var(--r) + var(--z)) 0 calc(var(--l) + var(--a)); font-weight: inherit; }
+.w b { font-weight: bold; }
+.w i { font-style: italic; }
+.w :is(sup, sub) { font-size: 0.65em; line-height: 0; }
+.w sup { vertical-align: 0.45em; }
+.w sub { vertical-align: -0.2em; }
+.w a { color: inherit; text-decoration: none; }
+.w .m { display: none; }
+.w .t { white-space: pre; tab-size: 36pt; }
+.w .dots { position: relative; }
+.w .dots::after { content: "................................................................................................................................................................................................................................................"; position: absolute; inset: 0; overflow: hidden; }
+.w del { color: #b00020; }
+.w ins { color: #0a5; }
+.w img { display: inline-block; max-width: 100%; max-height: var(--high); vertical-align: baseline; object-fit: contain; }
+.w .box { display: inline-block; box-sizing: border-box; overflow: hidden; padding: 3.6pt 7.2pt; border: 1px solid #888; white-space: normal; text-indent: 0; text-align: left; vertical-align: baseline; }
+.w :is([data-e], p:has(> img[style*="float"], > .box[style*="float"])) { display: flow-root; width: calc(100% - var(--l) - var(--r) - var(--a) - var(--z)); }
+.w [data-tall] { display: block; width: auto; }
+.w [data-tall] > [style*="float"] { float: none !important; }
+.w p:has(> [style*="absolute"]) { position: relative; }
+.w [data-n]::before { content: attr(data-n); display: inline-block; box-sizing: border-box; text-indent: 0; white-space: pre; }
+
+.w table { --a: 0px; --z: 0px; display: block; margin: 0 var(--r) 8pt var(--l); border-spacing: 0; }
+.w tbody { display: block; }
+.w tr, .w tbody.g { display: grid; grid-template-columns: var(--c); box-sizing: border-box; width: min(100%, var(--w)); margin: -1px var(--z) 0 var(--a); }
+.w tbody.g { grid-auto-flow: row; }
+.w tbody.g > tr { display: contents; }
+.w tbody:first-child > tr:first-child, .w tbody.g:first-child { margin-top: 0; }
+.w td { --l: 0px; --r: 0px; display: block; box-sizing: border-box; min-width: 0; margin-left: -1px; padding: 0 5.4pt; }
+.w tbody.g > tr + tr > td { margin-top: -1px; }
+.w td > table { margin-bottom: 0; }
+
+/* ---------- the pages ---------- */
+#main { overflow: auto; background: #dfe3e8; }
+#room { position: relative; margin: 0 auto; }
+#stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#sheets, #edges { position: absolute; inset: 0; pointer-events: none; }
+.sheet, .edges { position: absolute; }
+.sheet { background: #fff; box-shadow: 0 1px 4px #0003; }
+#edges { z-index: 2; }
+.edge, .again, .notes { position: absolute; }
+.edge { --l: 0px; --r: 0px; }
+#flow { position: relative; z-index: 1; display: flow-root; }
+#gaps { height: 0; }
+#gaps i { float: left; clear: left; width: 0; }
+#gaps b { float: left; clear: left; width: 100%; pointer-events: none; }
+#doc { outline: 0; }
+#probe { position: absolute; left: 0; top: 0; width: 100%; visibility: hidden; contain: layout; pointer-events: none; }
+.note { font: 10pt/1.15 "Times New Roman", serif; }
+.notes { box-sizing: border-box; padding-top: 6px; }
+.notes::before { content: ""; position: absolute; left: 0; top: 2px; width: 144pt; border-top: 1px solid #000; }
