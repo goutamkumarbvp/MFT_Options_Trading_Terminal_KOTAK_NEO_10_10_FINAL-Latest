@@ -115,10 +115,6 @@ namespace PageSetter
             if (m != null) engine.Do(delegate(Here w) { engine.Checker.Skip(m); engine.Tell("'" + m.Slip.Wrong + "' ab galti nahi mana jayega."); });
         }
 
-        protected override void OnFormClosing(FormClosingEventArgs e)
-        {
-            if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); }
-            base.OnFormClosing(e);
-        }
+        protected override void OnFormClosing(FormClosingEventArgs e) { Keep(e); base.OnFormClosing(e); }
     }
 }

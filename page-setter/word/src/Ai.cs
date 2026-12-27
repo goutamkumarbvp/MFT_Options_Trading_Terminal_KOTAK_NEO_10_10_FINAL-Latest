@@ -129,10 +129,16 @@ namespace PageSetter
     {
         public string Ticket, Text, Document, Answer, Html;                     // Answer, Html: what was copied in the AI, not yet in Word
         public List<string> Read;                                               // the paragraphs to look through for mistakes, when that is the question
+        public List<string> Rows;                                               // the IDs whose data is wanted, when it is for a table
+        public string Sheet, Typed, Spot;                                       // when it is from Excel: file, sheet and cell, in three lines, what stood in that cell, and the cells of the answer
+        public string[] Files;                                                  // those that go to the AI with it, or null
+        public bool Given;                                                      // they are there: the question itself is what the user has to paste now
         public Ai To;
         public DateTime Since = DateTime.UtcNow;
 
         static readonly Regex ask = new Regex(@"^\s*/\s?([\p{L}\p{M}\p{N}]+)(?![\p{L}\p{M}\p{N}_])[\s:,-]*(\S[\s\S]*)$");
+
+        static readonly Regex colon = new Regex(@"^\s*(?!(?:ask|search)\s*:)([\p{L}\p{M}\p{N}]+)\s*[:：]\s*(\S[\s\S]*)$", RegexOptions.IgnoreCase);
 
         const string proof = "Correct the spelling and grammar in the numbered paragraphs below.";
 
@@ -146,15 +152,29 @@ namespace PageSetter
         }
 
         /// <summary>The question in a line like "/gemini Diwali par nibandh likho", or null.</summary>
-        public static Question In(string line, Standard s)
+        public static Question In(string line, Standard s) { return In(ask.Match(line.Replace('\v', '\n')), s); }
+
+        /// <summary>The question in a cell of Excel. There "/" opens the menu in place of being written, so it may also be "gemini: Diwali par nibandh likho".</summary>
+        public static Question InCell(string text, Standard s) { return In(text, s) ?? In(colon.Match(text), s); }
+
+        static Question In(Match m, Standard s)
         {
-            Match m = ask.Match(line.Replace('\v', '\n'));
             Ai to = m.Success ? Ai.Called(m.Groups[1].Value, s) : null;
             return to == null ? null : new Question(m.Groups[2].Value.Trim(), to);
         }
 
-        /// <summary>The question as the AI gets it. Without the last words some put a long answer in a file or a side page, where its Copy button is another one.</summary>
-        public string Full { get { return Read != null ? Text : Text + "\n\n(Reply in the language of the question. Write only the answer itself, right here in the chat, not in a file, canvas or artifact.)"; } }
+        /// <summary>The question as the AI gets it. Without these words some put a long answer in a file or a side page, where its Copy button is another one.</summary>
+        public string Full
+        {
+            get
+            {
+                return Read != null || Rows != null ? Text : Text + "\n\n(" + (Files == null ? "" : "Use the attached " + Named(Files) + " If you cannot read one of them, say so. ") + "Reply in the language of the question. Write only the answer itself, right here in the chat, not in a file, canvas or artifact." +
+                    (Sheet == null ? "" : " It goes into an Excel sheet: give lists and figures as a table with headings, anything else in short lines.") + ")";
+            }
+        }
+
+        /// <summary>The names of files, for the AI: 'file: "Bill.pdf".'</summary>
+        public static string Named(string[] files) { return (files.Length == 1 ? "file: \"" : "files: \"") + string.Join("\", \"", Array.ConvertAll<string, string>(files, Path.GetFileName)) + "\"."; }
 
         static readonly Regex sources = new Regex("chatgpt|claude|gemini|chrom|firefox|iexplore|brave|opera|vivaldi|ucbrowser|duckduckgo|waterfox|palemoon|maxthon|^(msedge|arc|browser|zen|atlas|comet|whale)$", RegexOptions.IgnoreCase);
         static string usual;
@@ -185,6 +205,7 @@ namespace PageSetter
             Match from = Regex.Match(html ?? "", @"^SourceURL:\s*https?://([^/\s:]+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
             if (!own && from.Success && !To.Owns(from.Groups[1].Value)) return false;       // copied from another page
             if (Read != null) return !text.Contains(proof) && Checker.IsOpinion(text);
+            if (Rows != null) return text.Trim() != "" && !text.Contains(Grid.Begin);
             string t = Flat(text), q = Flat(Full);
             return t != "" && !q.Contains(t) && !Regex.IsMatch(t, @"^https?://\S+$");
         }

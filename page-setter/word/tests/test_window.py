@@ -11,8 +11,15 @@ def story():
     click('Abhi set karo'); yield from until(lambda: seen('Poora document set ho gaya')); yield 0.2
     uniform(d, 'Abhi set karo'); check('khabar', seen('Poora document set ho gaya'), [c[0] for c in controls()])
     click('Purani copy kholo'); yield from until(lambda: app.opened, 4); check('purani copy khuli', len(app.opened) == 1 and 'Purani file' in app.opened[0] and os.path.exists(app.opened[0]), app.opened)
+    # both windows are only hidden when they are closed: by another program, which sends WM_CLOSE alone, and with the X
+    for who, close in (('doosra program', lambda h: win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0)), ('X', lambda h: win32gui.PostMessage(h, win32con.WM_SYSCOMMAND, win32con.SC_CLOSE, 0))):
+        click('Galtiyan dekho'); yield from until(found); close(found()); yield from until(lambda: not found()); yield 0.3
+        click('Galtiyan dekho'); yield from until(found, 4); check(f'galtiyon ki list band ki ({who}): phir khuli', bool(found()), front())
+        if found(): close(found()); yield from until(lambda: not found())
+        h = panel(); close(h); yield from until(lambda: not win32gui.IsWindow(h) or not win32gui.IsWindowVisible(h)); yield 1
+        yield from window(); check(f'window band ki ({who}): Word se juda raha', panel() == h and seen('Word se juda hai'), (h, panel())); app.front(d); yield 0.5
     # margins by hand: the left one 4 cm
-    r = next(c for c in controls() if c[0] == 'Baayein')[2]; at(r[0] + 14, r[3] + 12); yield 0.3
+    r = next(c for c in controls(up=True) if c[0] == 'Baayein')[2]; at(r[0] + 14, r[3] + 12); yield 0.3
     keys('4'); yield 0.3; app.front(d); yield from until(lambda: page(d, l=4 * 72 / 2.54), 5)
     yield from until(lambda: seen('Nayi margin'), 4); check('manual margin: baayein 4 cm', page(d, l=4 * 72 / 2.54), d.page); check('khabar margin', seen('Nayi margin'), news())
     s = open(home + r'\settings.txt', encoding='utf-8-sig').read(); check('yaad rahega', 'Left = 4' in s, s)

@@ -1,9 +1,10 @@
 // The small window, and the ways to start the program:
-//   PageSetter.exe         the window; it stays joined to Word ("quiet": only the small icon next to the clock, "new": also puts a shortcut on the desktop)
+//   PageSetter.exe         the window; it stays joined to Word and Excel ("quiet": only the small icon next to the clock, "new": also puts a shortcut on the desktop)
 //   PageSetter.exe ai      opens the page of the AI chosen in the window, for RUN-ALL.bat
 //   PageSetter.exe word    opens Word with an empty page, for RUN-ALL.bat; the exit code is 1 when there is no Word, 2 when it is open already
 //   PageSetter.exe quit    closes the running one, so that RUN-ALL.bat can replace it
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
@@ -97,18 +98,21 @@ namespace PageSetter
 
         readonly Engine engine = new Engine();
         readonly Findings findings;
-        readonly Label state = new Label(), name = new Label(), news = new Label(), how = new Label(), mistakes = new Label();
+        readonly Label state = new Label(), name = new Label(), news = new Label(), how = new Label(), mistakes = new Label(), files = new Label(), chip = new Label();
+        readonly ComboBox forms = new ComboBox();
+        readonly Button drop, letter;                                           // take the chosen template away; a new letter with it
         readonly CheckBox auto = new CheckBox(), proof = new CheckBox(), numbers = new CheckBox(), always = new CheckBox();
         readonly NumericUpDown[] sides = new NumericUpDown[4];
         readonly ComboBox ai = new ComboBox();
-        readonly TextBox ownName = new TextBox(), ownLink = new TextBox();
-        readonly TableLayoutPanel more = Rows(), own = Rows();
-        readonly Button cancel;
+        readonly TextBox ownName = new TextBox(), ownLink = new TextBox(), file = new TextBox();
+        readonly TableLayoutPanel more = Rows(), other = Rows(), own = Rows();       // more: what stands below the news, about the page; other: right of all that, about the AI
+        readonly Button cancel, turn, none;
         readonly NotifyIcon tray = new NotifyIcon();
         readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
         readonly EventWaitHandle show, quit;
         bool ready, leaving, told, quiet, key, guiding, wasHidden;
         int later, known;                                                       // known: the mistakes the user has been told about
+        string form;                                                            // the template of the document in front, as last heard from the engine
         DateTime warned;
 
         public Panel(EventWaitHandle show, EventWaitHandle quit, bool quiet) : base("Page Setter")
@@ -119,25 +123,29 @@ namespace PageSetter
             findings = new Findings(engine);
 
             // always in sight: is Word joined, what happened last, what to do next
-            TableLayoutPanel all = Rows();
-            all.Padding = Pad(14, 10, 14, 12);
+            TableLayoutPanel both = Rows(), all = Rows();
+            both.ColumnCount = 2; both.Padding = Pad(14, 10, 14, 12);
             state.Font = new Font(Font.FontFamily, 13f, FontStyle.Bold);
             name.AutoEllipsis = true; name.ForeColor = Gray; name.UseMnemonic = false;
             news.BackColor = Color.FromArgb(238, 243, 250); news.Padding = Pad(8, 6, 8, 6); news.UseMnemonic = false;
             name.MaximumSize = new Size(Px(350), 0);                            // one line, or as many as the advice needs
-            Put(all, state); Put(all, name); Put(all, news, 350, 84);
-            cancel = Push("Intezaar band karo", delegate { engine.Do(engine.Forget); });
-            all.Controls.Add(cancel);
+            news.MinimumSize = new Size(Px(350), Px(84)); news.MaximumSize = new Size(Px(350), 0);
+            Put(all, state); Put(all, name); Put(all, news);
+            chip.BorderStyle = BorderStyle.FixedSingle; chip.BackColor = Color.FromArgb(255, 249, 230); chip.Padding = Pad(8, 6, 8, 6); chip.Margin = Pad(3, 8, 3, 6); chip.MaximumSize = new Size(Px(350), 0); chip.UseMnemonic = false; chip.Cursor = Cursors.Hand;
+            chip.MouseDown += delegate { Drag(); };
+            Put(all, chip);
+            Put(all, Line(turn = Push("", delegate { engine.Do(engine.Turn); }), cancel = Push("Intezaar band karo", delegate { engine.Do(engine.Forget); })));
 
             auto.Text = "Likhte aur paste karte hi apne aap set karo";
             Put(more, auto);
             Put(more, Line(Push("Abhi set karo", delegate { engine.Do(engine.Whole); }), Push("Purani copy kholo", delegate { engine.Do(engine.OpenCopy); })));
 
-            Put(more, Title("Grammar aur spelling"));
-            proof.Text = "Likhte hi galtiyan jaancho";
-            Put(more, proof);
-            mistakes.AutoSize = true; mistakes.Margin = Pad(0, 5, 0, 0); mistakes.MaximumSize = new Size(Px(220), 0);
-            Put(more, Line(Push("Galtiyan dekho", delegate { List(); }), mistakes));
+            Put(more, Title("Template: letter ka format"));
+            forms.DropDownStyle = ComboBoxStyle.DropDownList; forms.Width = Px(250); forms.Margin = Pad(0, 2, 8, 5); forms.AccessibleName = "Template";
+            Put(more, Line(forms, drop = Push("Hatao", delegate { Drop(); })));
+            Put(more, letter = Push("Is template ka naya letter", delegate { engine.Do(engine.Letter); }));
+            letter.Margin = Pad(3, 0, 0, 4);
+            Put(more, Line(Push("Word file se jodo", delegate { Choose(); }), Push("Khule document se jodo", delegate { Add(null); })));
 
             Put(more, Title("Margin (cm)"));
             FlowLayoutPanel margins = Line();
@@ -151,26 +159,48 @@ namespace PageSetter
             numbers.Text = "Neeche page number lagao";
             Put(more, numbers);
 
-            Put(more, Title("AI: jawab kaun de"));
-            ai.DropDownStyle = ComboBoxStyle.DropDownList; ai.Items.AddRange(Ai.Names); ai.Width = Px(170); ai.Margin = Pad(0, 2, 8, 0); ai.AccessibleName = "AI";
-            Put(more, Line(ai, Push("AI kholo", delegate { if (!Program.OpenAi()) engine.Tell("AI nahi khula. Browser ya uska address dekh lein."); })));
-            ownName.MaxLength = 24;
-            Put(own, Line(Field("Naam", ownName, 100), Field("Website link ya .exe ka path", ownLink, 226)));
-            Label hint = new Label(); hint.Text = "Website link se hi sawal leti ho to link aise likhein:\nexample.com/?q={sawal}"; hint.ForeColor = Gray; hint.UseMnemonic = false; hint.MaximumSize = new Size(Px(350), 0); hint.Margin = Pad(3, 0, 3, 7);
-            Put(own, hint);
-            Put(more, own);
-            how.UseMnemonic = false; how.MaximumSize = new Size(Px(350), 0);
-            Put(more, how);
-            Put(more, Line(Push("Cursor wali line AI se poochho", delegate { engine.Do(engine.AskHere); })));
-
+            Put(more, Title("Grammar aur spelling"));
+            proof.Text = "Likhte hi galtiyan jaancho";
+            Put(more, proof);
+            mistakes.AutoSize = true; mistakes.Margin = Pad(0, 5, 0, 0); mistakes.MaximumSize = new Size(Px(220), 0);
+            Put(more, Line(Push("Galtiyan dekho", delegate { List(); }), mistakes));
             always.Text = "Computer ke saath chalu ho"; always.Margin = Pad(3, 10, 3, 0);
             Put(more, always);
             Put(all, more);
-            Controls.Add(all);
+
+            Label first = Title("AI: jawab kaun de");
+            first.Margin = Pad(3, 2, 3, 2);
+            Put(other, first);
+            ai.DropDownStyle = ComboBoxStyle.DropDownList; ai.Items.AddRange(Ai.Names); ai.Width = Px(170); ai.Margin = Pad(0, 2, 8, 0); ai.AccessibleName = "AI";
+            Put(other, Line(ai, Push("AI kholo", delegate { if (!Program.OpenAi()) engine.Tell("AI nahi khula. Browser ya uska address dekh lein."); })));
+            ownName.MaxLength = 24;
+            Put(own, Line(Field("Naam", ownName, 100), Field("Website link ya .exe ka path", ownLink, 226)));
+            Put(own, Hint("Website link se hi sawal leti ho to link aise likhein:\nexample.com/?q={sawal}"));
+            Put(other, own);
+            how.UseMnemonic = false; how.MaximumSize = new Size(Px(350), 0);
+            Put(other, how);
+            Put(other, Line(Push("Cursor wali line AI se poochho", delegate { engine.Do(engine.AskHere); })));
+
+            Put(other, Title("PDF, photo, file: AI padh kar jawab de"));
+            Put(other, Line(Push("File jodo", delegate { Attach(); }), none = Push("Hatao", delegate { engine.Files = new string[0]; engine.Tell("File hata di. Ab sawal bina file ke jayega."); })));
+            files.UseMnemonic = false; files.ForeColor = Gray; files.MaximumSize = new Size(Px(350), 0);
+            Put(other, files);
+            AllowDrop = true;
+            DragEnter += delegate(object o, DragEventArgs e) { if (!guiding && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
+            DragDrop += delegate(object o, DragEventArgs e) { Attach((string[])e.Data.GetData(DataFormats.FileDrop)); };
+
+            Put(other, Title("Table bharo: Google Drive ya file se"));
+            Put(other, Hint("Word ya Excel ki table me upar heading likhein (HRMS ID, Name, PF No...). Har row me ID likhein, baaki khane khali chhodein."));
+            Put(other, Line(Field("Drive ki file ka naam (zaroori nahi)", file, 200)));
+            Put(other, Line(Push("Table me data bharo", delegate { engine.Do(engine.Table); })));
+            other.Margin = Pad(24, 0, 0, 0);
+            both.Controls.Add(all); both.Controls.Add(other);
+            Controls.Add(both);
 
             Fill();
             auto.CheckedChanged += Changed; proof.CheckedChanged += Changed; numbers.CheckedChanged += Changed;
             ai.SelectedIndexChanged += Changed; ownName.TextChanged += Changed; ownLink.TextChanged += Changed;
+            forms.SelectedIndexChanged += Changed; file.TextChanged += Changed;
             foreach (NumericUpDown n in sides)
             {
                 NumericUpDown side = n;
@@ -190,13 +220,26 @@ namespace PageSetter
         }
 
         // ---------- settings ----------
+        const string Usual = "Default (standard page)";
+
+        /// <summary>The template that is chosen, "" for the standard.</summary>
+        string Form { get { return forms.SelectedIndex < 1 ? "" : (string)forms.SelectedItem; } }
+
+        /// <summary>Shows the settings, and the template of the document in front with its margins.</summary>
         void Fill()
         {
+            ready = false;
             Standard s = engine.S;
-            auto.Checked = s.Auto; proof.Checked = s.Proof; numbers.Checked = s.Numbers;
+            auto.Checked = s.Auto; proof.Checked = s.Proof; file.Text = s.DriveFile;
             ai.SelectedIndex = Math.Max(0, Array.IndexOf(Ai.Names, s.Ai)); ownName.Text = s.AiName; ownLink.Text = s.AiLink;
-            double[] v = { s.Top, s.Bottom, s.Left, s.Right };
-            for (int i = 0; i < 4; i++) sides[i].Value = (decimal)v[i];
+            string[] all = Template.Names();
+            form = engine.Form;
+            forms.Items.Clear(); forms.Items.Add(Usual); forms.Items.AddRange(all);
+            forms.SelectedIndex = Array.IndexOf(all, form) + 1;
+            Design d = (Design)Template.Load(Form) ?? s;
+            numbers.Checked = d.Numbers;
+            double[] v = { d.Top, d.Bottom, d.Left, d.Right };
+            for (int i = 0; i < 4; i++) sides[i].Value = Math.Round((decimal)v[i], 2);             // as Deactivate has them
             using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Run)) always.Checked = k != null && k.GetValue("PageSetter") != null;
             ready = true;
         }
@@ -205,13 +248,92 @@ namespace PageSetter
         {
             if (!ready) return;
             Standard s = Standard.Load();
-            s.Auto = auto.Checked; s.Proof = proof.Checked; s.Numbers = numbers.Checked;
+            s.Auto = auto.Checked; s.Proof = proof.Checked; s.DriveFile = file.Text.Trim();
             s.Ai = Ai.Names[ai.SelectedIndex]; s.AiName = ownName.Text.Trim(); s.AiLink = ownLink.Text.Trim();
-            s.Top = (double)sides[0].Value; s.Bottom = (double)sides[1].Value; s.Left = (double)sides[2].Value; s.Right = (double)sides[3].Value;
+            if (sender is NumericUpDown || sender == numbers)
+            {
+                Template t = Template.Load(Form);
+                Design d = (Design)t ?? s;
+                d.Top = (double)sides[0].Value; d.Bottom = (double)sides[1].Value; d.Left = (double)sides[2].Value; d.Right = (double)sides[3].Value;
+                d.Numbers = numbers.Checked;
+                if (t != null) t.Save();
+                later = 3;                                                      // the page follows when the user has stopped clicking
+            }
+            if (sender == forms) s.Template = Form;
             s.Save();
             engine.S = s;
-            if (sender is NumericUpDown || sender == numbers) later = 3;        // the page follows when the user has stopped clicking
+            if (sender == forms) { engine.Do(engine.Choose); engine.Form = Form; Fill(); }
             Fresh();
+        }
+
+        // ---------- templates ----------
+        void Choose()
+        {
+            using (OpenFileDialog d = new OpenFileDialog())
+            {
+                d.Title = "Template ke liye Word file chunein"; d.Filter = "Word file|*.docx;*.doc;*.dotx;*.dot;*.docm;*.dotm;*.rtf";
+                if (d.ShowDialog(this) == DialogResult.OK) Add(d.FileName);
+            }
+        }
+
+        /// <summary>Makes a template of a Word file, or without one of the open document, and chooses it.</summary>
+        void Add(string path)
+        {
+            engine.Tell("Template ban raha hai...");
+            engine.Do(delegate(Here w)
+            {
+                string made = engine.Add(w, path);
+                if (made != null) BeginInvoke(new MethodInvoker(delegate { engine.Form = made; Fill(); Changed(forms, EventArgs.Empty); }));
+            });
+        }
+
+        void Drop()
+        {
+            string gone = Form;
+            if (MessageBox.Show(this, "Template '" + gone + "' hatayein?\nJo letter isse bane hain, woh waise hi rahenge.", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            Template.Remove(gone);
+            Standard s = Standard.Load();
+            if (s.Template == gone) s.Template = "";
+            s.Save();
+            engine.S = s; engine.Form = "";
+            Fill();
+            engine.Tell("Template '" + gone + "' hata diya. Usse bane letter waise hi rahenge.");
+        }
+
+        // ---------- files for the AI ----------
+        void Attach()
+        {
+            using (OpenFileDialog d = new OpenFileDialog())
+            {
+                d.Title = "AI ke liye file chunein"; d.Multiselect = true;
+                d.Filter = "PDF, photo, Word, Excel...|*.pdf;*.jpg;*.jpeg;*.png;*.gif;*.webp;*.bmp;*.tif;*.tiff;*.heic;*.doc;*.docx;*.odt;*.rtf;*.txt;*.xls;*.xlsx;*.csv;*.ppt;*.pptx|Sabhi files|*.*";
+                if (d.ShowDialog(this) == DialogResult.OK) Attach(d.FileNames);
+            }
+        }
+
+        void Attach(string[] add)
+        {
+            const int most = 10;                                                // Gemini takes no more at once
+            List<string> all = new List<string>(engine.Files);
+            foreach (string f in add) if (File.Exists(f) && !all.Contains(f)) all.Add(f);       // not a folder
+            bool many = all.Count > most;
+            if (many) all.RemoveRange(most, all.Count - most);
+            engine.Files = all.ToArray();
+            engine.Tell(all.Count == 0 ? "Folder nahi, uske andar ki file chunein." : (many ? "Ek saath " + most + " file tak ja sakti hain, baaki nahi judi." : "File jud gayi.") + " Ab Word ya Excel me sawal likhein, jaise:\n/ai is file ka saaransh likho");
+        }
+
+        /// <summary>The names of the files, as many as there is room for.</summary>
+        static string Names(string[] files)
+        {
+            const int most = 3;
+            return string.Join(", ", Array.ConvertAll<string, string>(files, Path.GetFileName), 0, Math.Min(most, files.Length)) + (files.Length > most ? " aur " + (files.Length - most) + " file" : "");
+        }
+
+        /// <summary>Lets the user drag the files into the AI, where Ctrl+V does not take them.</summary>
+        void Drag()
+        {
+            Question q = engine.Open;
+            if (q != null && q.Files != null && DoDragDrop(new DataObject(DataFormats.FileDrop, q.Files), DragDropEffects.Copy) != DragDropEffects.None && !q.Given) engine.Do(engine.Turn);
         }
 
         // ---------- the window ----------
@@ -221,12 +343,23 @@ namespace PageSetter
             state.ForeColor = engine.Light == "on" ? Green : engine.Light == "busy" ? Amber : Gray;
             name.Text = engine.Name;
             news.Text = engine.News == "" ? "Word kholkar likhna shuru karein." : engine.News;
-            cancel.Visible = engine.Asking;
+            Question q = engine.Open;
+            cancel.Visible = q != null;
+            chip.Visible = turn.Visible = q != null && q.Files != null;
+            if (chip.Visible)
+            {
+                chip.Text = Names(q.Files) + "\nCtrl+V se file na jude to ise mouse se pakad kar AI ki chat me chhodein.";
+                turn.Text = q.Given ? "File dobara copy karo" : "Sawal copy karo";
+            }
+            none.Visible = engine.Files.Length > 0;
+            files.Text = none.Visible ? Names(engine.Files) + "\nHar sawal ke saath jayegi. Kaam ho jaye to 'Hatao' dabayein." : "Yahan mouse se kheench kar bhi chhod sakte hain. Phir Word ya Excel me sawal likhein.";
             mistakes.Text = engine.Checker.State;
             mistakes.ForeColor = engine.Checker.Found.Length > 0 ? Amber : Gray;
             if (findings.Visible) findings.Fresh();
+            if (engine.Form != form) Fill();                                    // the user has gone to a document with another template
+            drop.Visible = letter.Visible = Form != "";
             string word = Ai.OwnWord(engine.S);
-            how.Text = "Word me likhein:  /ai aapka sawal   aur Enter dabayein.\nSeedha bhi:  /gpt   /claude   /gemini" + (word == "" ? "" : "   /" + word) + "\nKisi bhi line par Ctrl+Alt+G bhi chalta hai.";
+            how.Text = "Word me likhein:  /ai aapka sawal   aur Enter dabayein.\nSeedha bhi:  /gpt   /claude   /gemini" + (word == "" ? "" : "   /" + word) + "\nExcel ke khane me:  ai: aapka sawal  (gpt: claude: gemini:)\nKisi bhi line ya khane par Ctrl+Alt+G bhi chalta hai.";
             own.Visible = Ai.Names[ai.SelectedIndex] == Ai.Own;
             if (engine.Guide != guiding) Guide(!guiding);
         }
@@ -235,7 +368,7 @@ namespace PageSetter
         void Guide(bool on)
         {
             guiding = on;
-            more.Visible = !on;
+            more.Visible = other.Visible = !on;
             if (on)
             {
                 wasHidden = !Visible;
@@ -252,10 +385,10 @@ namespace PageSetter
         {
             if (quit.WaitOne(0, false)) { Exit(); return; }
             if (show.WaitOne(0, false)) Open();
-            bool front = Native.WordInFront;                                    // Ctrl+Alt+G is ours only while the user is in Word
+            bool front = Native.InFront;                                        // Ctrl+Alt+G is ours only while the user is in Word or Excel
             if (front != key) { if (front) RegisterHotKey(Handle, 1, 3, 'G'); else UnregisterHotKey(Handle, 1); key = front; }
             Warn();
-            if (later > 0 && --later == 0) engine.Do(delegate(Here w) { new Setter(w.App, w.Doc, engine.S).Pages(); engine.Tell("Nayi margin lag gayi."); });
+            if (later > 0 && --later == 0) engine.Do(engine.Pages);
         }
 
         /// <summary>Tells about new mistakes when neither window is open, once in five minutes at most.</summary>
@@ -282,6 +415,7 @@ namespace PageSetter
             if (!IsHandleCreated)
             {
                 CreateHandle();
+                Native.Own = Handle;
                 Fresh();
                 Rectangle r = Screen.PrimaryScreen.WorkingArea;
                 Location = new Point(r.Right - PreferredSize.Width - Px(24), r.Top + Px(60));
@@ -306,9 +440,8 @@ namespace PageSetter
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (!leaving && e.CloseReason == CloseReason.UserClosing)           // closing the window must not cut the connection to Word
+            if (!leaving && Keep(e))                                            // closing the window must not cut the connection to Word
             {
-                e.Cancel = true; Hide();
                 if (!told) tray.ShowBalloonTip(6000, "Page Setter chalu hai", "Word se juda rahega. Poora band karne ke liye yahan right-click karke 'Band karo' chunein.", ToolTipIcon.Info);
                 told = true;
                 return;

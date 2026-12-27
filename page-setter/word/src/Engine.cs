@@ -1,5 +1,5 @@
 // Stays joined to Word: looks at the open document twice a second, sets what was just written or pasted,
-// passes questions to the AI and puts the answers in, and gives the text to the checker. Everything that touches Word happens on this one thread.
+// passes questions to the AI and puts the answers in, and gives the text to the checker. Everything that touches Word or Excel happens on this one thread.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -77,6 +77,9 @@ namespace PageSetter
         public bool Ours, Pasted, Drawn;                                        // Ours: this document is already in standard; Drawn: something changed in the table the cursor is in
         public bool All, Typing;                                                // All: the whole document is to be set; Typing: because of a new line, so the user may go on in the empty one
         public bool Whole, Off;                                                 // Whole: that has been done, and still stands; Off: the user has taken it back, so it is not done again without being asked
+        public string Style = "";                                               // how the text looked then, so that it is seen when the user takes it back
+        public string Form = "", Gone;                                          // Form: the name of the template it follows, "" for the standard; Gone: the one it was made with, when that is not here any more
+        public readonly List<string> Asked = new List<string>();                // the rows of its tables that the AI has been asked for
     }
 
     sealed class Engine
@@ -85,6 +88,7 @@ namespace PageSetter
 
         public Standard S = Standard.Load();
         public volatile string Light = "off", State = "Word dhoondh raha hoon...", Name = "", News = "";    // for the window
+        public volatile string Form;                                            // the template of the document in front
         public event ThreadStart Changed;
         public readonly Checker Checker;
 
@@ -93,15 +97,136 @@ namespace PageSetter
         readonly Queue<Order> orders = new Queue<Order>();
         readonly AutoResetEvent wake = new AutoResetEvent(false);
         volatile bool stopped;
-        Question open;
+        Order now;                                                              // the one that is to be done at this look
+        readonly List<string> rows = new List<string>(), cells = new List<string>();       // rows of a table in Excel, and cells with a question, that the AI has been asked for
+        string sheet;                                                           // where that table is
+        bool typed;                                                             // Enter was pressed in Excel
+        volatile Question open;
+        DateTime pasted;                                                        // when the user has pasted the files in the AI
+        IntPtr chat;                                                            // the window in which the AI has answered a question with files
+        string about;                                                           // which AI, and which files
+        string model, found = "";                                               // the document that has just become a template; what was found in the file of a new one
         uint clip;
-        int failed, tries, keys;
+        int failed, tries, keys, since;                                         // keys: pressed before the last look at Word; since: after it
         DateTime last = DateTime.UtcNow;                                        // the look before this one
         string wrong;
 
-        public Engine() { Checker = new Checker(delegate { wake.Set(); }); }
+        public Engine() { Checker = new Checker(delegate { wake.Set(); }); Form = Chosen(); }
 
-        public bool Asking { get { return open != null; } }
+        // ---------- the template of a document ----------
+        /// <summary>The template for new documents, "" for the standard.</summary>
+        string Chosen() { return Template.Exists(S.Template) ? S.Template : ""; }
+
+        /// <summary>What its pages follow. Read anew each time: the user may have changed the margins of the template, or taken it away.</summary>
+        Design Page(Seen d) { return (Design)Template.Load(d.Form) ?? S; }
+
+        Setter By(Here w) { return new Setter(w.App, w.Doc, Page(w.Seen)); }
+
+        /// <summary>A document keeps the template it was made with, whatever is chosen for new ones. True when it has one.</summary>
+        bool Follow(W doc, Seen d)
+        {
+            string note = Setter.Note(doc, Setter.Mark);
+            bool here = Template.Exists(note);
+            d.Form = here ? note : note == "" ? Chosen() : "";
+            d.Gone = here || note == "" || note == Setter.Usual ? null : note;
+            return here;
+        }
+
+        /// <summary>The open document follows the template that was chosen just now. A file that was written without Page Setter is not changed before the user says so.</summary>
+        public void Choose(Here w)
+        {
+            Seen d = w.Seen;
+            bool itself = model == d.Name;
+            model = null;
+            if (itself) return;                                                 // it looks like that already
+            d.Form = Chosen(); d.Gone = null;
+            if (w.Doc.Obj("Content").Int("End") < 2) { Empty(w); Remember(w, d, w.Doc.Obj("Content").Int("End")); }
+            else if (d.Ours || w.Doc.Str("Path") == "") Whole(w);
+            else Tell(Called(d) + " chun liya. Is file par lagane ke liye 'Abhi set karo' dabayein.");
+            if (found != "") Tell(found + News);
+            found = "";
+        }
+
+        static string Called(Seen d) { return d.Form == "" ? "Default format" : "Template '" + d.Form + "'"; }
+
+        /// <summary>Sets the page of an empty document.</summary>
+        void Empty(Here w)
+        {
+            Seen d = w.Seen;
+            W.Patience = 5000;
+            Setter s = By(w);
+            s.Prepare();
+            d.Ours = true; d.Off = false;
+            Tell((d.Form == "" ? "Naya page set hai." : Called(d) + " lag gaya.") + " Likhna shuru karein." + Missing(s));
+        }
+
+        static string Missing(Setter s)
+        {
+            return (s.Kept ? " Is document me aapka apna header ya footer hai, isliye wahan template ka nahi lagaya." : "") + (s.Lost ? " Letterhead ki photo nahi aa payi: 'Is template ka naya letter' dabayein, usme woh hoga." : "");
+        }
+
+        /// <summary>Makes a template of a Word file, or of the open document when there is no path. Returns its name, or null when that did not work.</summary>
+        public string Add(Here w, string path)
+        {
+            W.Patience = 10000;
+            string copy = Path.Combine(Path.GetTempPath(), "PageSetter-" + Guid.NewGuid().ToString("N") + (path == null ? ".xml" : Path.GetExtension(path))), name = Path.GetFileNameWithoutExtension(path ?? w.Doc.Str("Name"));
+            try
+            {
+                if (path != null)
+                    using (FileStream from = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), to = File.Create(copy))       // it may be open in Word
+                    {
+                        byte[] b = new byte[65536];
+                        for (int n; (n = from.Read(b, 0, b.Length)) > 0; ) to.Write(b, 0, n);
+                    }
+                else
+                {
+                    File.WriteAllText(copy, w.Doc.Str("WordOpenXML"), new UTF8Encoding(false));
+                    if (w.Doc.Str("Path") == "") name = Array.Find((w.Doc.Obj("Content").Str("Text") + "\rTemplate").Split('\r'), delegate(string line) { return line.Trim(' ', '\t', '\a', '\v', '\f') != ""; });
+                }
+                name = Template.Named(name);
+                bool had = Template.Exists(name);
+                Template t = Template.Make(w.App, copy, name);
+                if (w.App.Obj("ActiveDocument").Str("FullName") != w.Name) w.Doc.Do("Activate");
+                found = "Template '" + name + "' " + (had ? "pehle se tha, ab is file jaisa ho gaya" : "jud gaya") + ". Isme mila: " + t.Found + ". ";
+                if (path != null) return t.Name;
+                Tell(found); found = "";
+                model = w.Name; w.Seen.Form = t.Name; w.Seen.Gone = null; w.Seen.Ours = true; w.Seen.Off = w.Seen.All = false;
+                Setter.Note(w.Doc, Setter.Mark, t.Name);
+                return t.Name;
+            }
+            catch (IOException e) { Log(e.ToString()); Tell("File nahi khuli: " + e.Message); }
+            catch (UnauthorizedAccessException e) { Log(e.ToString()); Tell("File nahi khuli: " + e.Message); }
+            catch (WordError e) { Log(e.ToString()); Tell("Word yeh file nahi khol paya. File par password ho to pehle hatayein."); }
+            finally { try { File.Delete(copy); } catch (IOException) { } }
+            return null;
+        }
+
+        /// <summary>A new letter with all that is in the file of the template, also its sample text.</summary>
+        public void Letter(Here w)
+        {
+            Template t = Template.Load(Form);
+            if (t == null) return;
+            string copy = Path.Combine(Path.GetTempPath(), "PageSetter-" + Guid.NewGuid().ToString("N") + ".docx");       // Word may hold on to the file it is made of
+            try
+            {
+                File.Copy(t.Paper, copy);
+                W made = w.App.Obj("Documents").Obj("Add", copy), window = made.Obj("ActiveWindow");
+                Setter.Note(made, Setter.Mark, t.Name);
+                made.Do("Activate");
+                Native.Front(window.Has("Hwnd") ? new IntPtr(window.Int("Hwnd")) : w.Window);
+                Tell("Template '" + t.Name + "' ka naya letter khul gaya. Isme apna text likhein.");
+            }
+            finally { try { File.Delete(copy); } catch (IOException) { } }
+        }
+
+        /// <summary>Only the margins and page numbers, after the user has changed them.</summary>
+        public void Pages(Here w) { By(w).Pages(); Tell("Nayi margin lag gayi."); }
+
+        /// <summary>The question that has no answer yet, or null.</summary>
+        public Question Open { get { return open; } }
+
+        /// <summary>The files that go with every question, until the user takes them away.</summary>
+        public volatile string[] Files = new string[0];
 
         /// <summary>The user has something to press in the AI, so our window should stay in sight.</summary>
         public volatile bool Guide;
@@ -128,7 +253,7 @@ namespace PageSetter
                     if (++failed == 4) Show("busy", "Word jawab nahi de raha", "Word me koi dialog khula ho to band karein, upar peeli patti par 'Enable Editing' dikhe to dabayein. Phir bhi na jude to Word ko 'Run as administrator' ke bina kholein.");
                 }
                 finally { W.ReleaseAll(); }
-                wake.WaitOne(500, false);
+                for (int i = 0; i < 4 && !wake.WaitOne(125, false); i++) Watch();
             }
         }
 
@@ -142,7 +267,7 @@ namespace PageSetter
         void Wait(string light, string state, string what) { Rest("Jaanch ruki hai."); Show(light, state, what); Refuse(what); }
 
         /// <summary>Tells someone who has just asked for something in the window why it is not done.</summary>
-        void Refuse(string why) { lock (orders) { if (orders.Count == 0) return; orders.Clear(); } Tell(why); }
+        void Refuse(string why) { if (now == null) return; Tell(why); Done(); }
 
         public static void Log(string text)
         {
@@ -161,10 +286,20 @@ namespace PageSetter
         {
             double seconds = Math.Max(0.5, (DateTime.UtcNow - last).TotalSeconds);
             last = DateTime.UtcNow;
+            Watch();
+            lock (orders) now = orders.Count > 0 ? orders.Peek() : null;        // one that comes meanwhile waits for the next look: the user may have gone from Word to Excel for it
             Copied();
+            if (now == new Order(Turn)) { Turn(null); Done(); return; }
+            if (Cells() || Sheets()) return;
             Here w = new Here();
             w.Window = Native.WordWindow();
-            if (w.Window == IntPtr.Zero) { Close(IntPtr.Zero); Wait("off", "Word band hai", "Word kholein. Page Setter apne aap jud jayega."); return; }
+            if (w.Window == IntPtr.Zero)
+            {
+                Close(IntPtr.Zero);
+                if (Native.ExcelWindow() == IntPtr.Zero) Wait("off", "Word band hai", "Word kholein. Page Setter apne aap jud jayega.");
+                else Wait("on", "Excel khula hai", "Kisi khane me 'ai: aapka sawal' likhkar Enter dabayein, ya table me click karke 'Table me data bharo'. Page set karne ke liye Word kholein.");
+                return;
+            }
             W win = Native.Word(w.Window);
             if (win == null) { Close(w.Window); Wait("busy", "Word khula hai, document nahi", "Word me 'Blank document' chunein, ya Ctrl+N dabayein, ya koi file kholein."); return; }
             w.App = win.Obj("Application");
@@ -172,20 +307,20 @@ namespace PageSetter
             if (w.App.Has("IsSandboxed") && w.App.Yes("IsSandboxed")) throw new WordShut();
             w.Doc = win.Obj("Document"); w.Sel = win.Obj("Selection");
             if (Setter.Open) Setter.Close(w.App);
-            bool asked;
-            lock (orders) asked = orders.Count > 0;
-            if (asked) Setter.Editable(w.Doc);
+            if (now != null) Setter.Editable(w.Doc);
             Seen d = w.Seen = Find(w);
+            if (d.Form != "" && !Template.Exists(d.Form)) { d.Gone = d.Form; d.Form = ""; }        // the user has taken it away: what was written with it stays as it is
+            if (now == null && Form != d.Form) { Form = d.Form; Raise(); }           // else the user may have chosen another one just now
             Spot at = Where(w);
             w.Cursor = at.Cursor;
             bool locked = w.Doc.Int("ProtectionType") != -1;                    // after Where: what is written once the protection has gone must not be missed
             Show(locked ? "busy" : "on", locked ? "Document protected hai" : "Word se juda hai", w.Doc.Str("Name"));
 
-            int grown = at.End - d.End, now = Native.Keys(), pressed = now | keys;      // Word may show the effect of a key only at the next look
-            keys = now;
+            int grown = at.End - d.End;
+            int pressed = since | keys; keys = since; since = 0;                // Word may show the effect of a key only at the next look
             if ((d.Whole || d.Off) && (grown != 0 || (pressed & 1) != 0))       // the user may take back our setting of the whole document, at once or bit by bit, and bring it again
             {
-                d.Ours = new Setter(w.App, w.Doc, S).Stands();
+                d.Ours = Setter.Normal(w.Doc) == d.Style;
                 d.Off = !d.Ours;
                 if (d.Whole && d.Off) Tell("Setting wapas li gayi. Ab is document me apne aap kuch nahi badlega. Set karna ho to 'Abhi set karo' dabayein.");
                 d.Whole = d.Ours;
@@ -212,6 +347,7 @@ namespace PageSetter
             if (locked) { d.From = -1; Rest("Protected document ki jaanch nahi hoti."); Refuse("Yeh document protected hai. Word me Review > Restrict Editing (Word 2007 me Protect Document) > Stop Protection dabayein."); return; }
             if (Orders(w)) return;
             if (Answers(w)) return;
+            if (d.Gone != null && d.Ours && S.Auto && at.End < 2) { d.Gone = null; Empty(w); Remember(w, d, w.Doc.Obj("Content").Int("End")); return; }       // nothing was written with that template yet
             try { Live(w, at.Table); }
             catch (WordError) { d.From = -1; d.Pasted = d.All = d.Typing = d.Drawn = false; throw; }        // Word refused something here: do not try the same for ever
             try { Proof(w); }
@@ -293,17 +429,15 @@ namespace PageSetter
         Seen New(Here w)
         {
             int end = w.Doc.Obj("Content").Int("End");
-            Seen d = new Seen();
+            Seen d = w.Seen = new Seen();
             d.Name = w.Name; d.Window = w.Window;
             Setter.Close(w.App);
             bool file = w.Doc.Str("Path") != "";
-            if (S.Auto && end < (file ? 2 : 120) && w.Doc.Int("ProtectionType") == -1 && w.Doc.Obj("Paragraphs").Int("Count") == 1 && !(file && Letterhead(w.Doc)))
+            if (Follow(w.Doc, d)) d.Ours = true;                                // made from the template, or set by it before
+            else if (S.Auto && end < (file ? 2 : 120) && w.Doc.Int("ProtectionType") == -1 && w.Doc.Obj("Paragraphs").Int("Count") == 1 && !(file && Letterhead(w.Doc)))
             {
-                W.Patience = 5000;
-                new Setter(w.App, w.Doc, S).Prepare();
-                d.Ours = true;
+                Empty(w);
                 if (end > 1) { d.From = 0; d.To = end; }                        // typed before we came
-                Tell("Naya page set hai. Likhna shuru karein.");
             }
             else d.All = d.Typing = !file && end > 1;                           // written or pasted before we came, and never saved: new text, so it is set too
             Remember(w, d, end);
@@ -335,15 +469,122 @@ namespace PageSetter
 
         bool Orders(Here w)
         {
-            Order o;
-            lock (orders) { if (orders.Count == 0) return false; o = orders.Peek(); }
+            if (now == null) return false;
             W.Patience = 3000;
-            try { o(w); }
+            try { now(w); }
             catch (WordBusy) { if (++tries < 8) return true; Tell("Word busy hai. Khula hua dialog band karke dobara dabayein."); }
             catch (Moved) { if (++tries < 8) return true; }
             catch (WordError e) { Log(e.ToString()); Tell("Word ne mana kiya: " + e.Message); }
-            tries = 0;
-            lock (orders) { orders.Dequeue(); if (orders.Count > 0) wake.Set(); }
+            return Done();
+        }
+
+        /// <summary>Takes the order away that was just done.</summary>
+        bool Done() { tries = 0; now = null; lock (orders) { orders.Dequeue(); if (orders.Count > 0) wake.Set(); } return true; }
+
+        // ---------- Excel ----------
+        /// <summary>Asks the question in a cell when the user has finished it with Enter or Tab. Before that Excel is not looked at.</summary>
+        bool Cells()
+        {
+            if (!typed) return false;
+            typed = false;
+            try
+            {
+                Excel x = Excel.Finished(S, cells);
+                if (x != null) Ask(x, Question.InCell(x.Text, S));
+                return x != null;
+            }
+            catch (WordBusy) { typed = true; }                                  // he is writing in the next cell already
+            catch (WordGone) { }
+            catch (WordShut) { }
+            catch (WordError e) { Log(e.ToString()); }
+            return false;
+        }
+
+        /// <summary>What else has to do with Excel, whether Word is open or not: a wish while Excel was used last, and the answer to a question from there. False when there is nothing.</summary>
+        bool Sheets()
+        {
+            bool asked = open != null && open.Sheet != null, order = (now == new Order(Table) || now == new Order(AskHere)) && Native.ExcelWindow() != IntPtr.Zero || asked && now == new Order(Forget);
+            if (!order && !asked) return false;
+            W.Patience = 1000;
+            try
+            {
+                if (!order) return Answers(null);
+                now(null);
+            }
+            catch (WordBusy)
+            {
+                Tell((order ? "" : "Jawab aa gaya hai. ") + "Excel busy hai: khane me likhna Enter se poora karein, ya khula hua dialog band karein." + (tries > 9 ? " Phir dobara dabayein." : ""));
+                if (!order || ++tries < 11) return order;                       // it goes on by itself then
+            }
+            catch (WordGone) { if (!order) return false; Tell("Excel band ho gaya."); }
+            catch (WordShut) { Tell("Excel me upar peeli patti par 'Enable Editing' dabayein, phir dobara koshish karein."); }
+            catch (WordError e)
+            {
+                Log(e.ToString());
+                if (!order && ++tries < 3) return true;
+                Tell("Excel ne mana kiya: " + e.Message + (order ? "" : ". Jawab AI me hai, wahan se copy karke Excel me Ctrl+V dabayein."));
+                if (!order) { tries = 0; Forget(null); }
+            }
+            finally { W.Patience = 0; }
+            return !order || Done();
+        }
+
+        /// <summary>Asks for the data that is missing in the table around the chosen cell, or, when that has text, what stands in it.</summary>
+        /// <param name="table">Only for the data.</param>
+        void Cell(bool table)
+        {
+            Excel x = Excel.Here();
+            if (x == null) { Tell("Excel me koi sheet khuli nahi dikhi. File kholein aur khane par click karein."); return; }
+            Question q = table || x.Shut != null ? null : Question.InCell(x.Text, S);
+            if (q == null && x.Shut == null)
+            {
+                Excel t = x.Table();
+                if (!table && x.Text.Trim() != "" && (t.Grid.Problem != null || !t.Grid.Ids)) q = new Question(x.Text.Trim(), Ai.Chosen(S));
+                else if (t.Grid.Problem != null) { Tell(t.Grid.Problem); return; }
+                else
+                {
+                    if (sheet != t.Sheet) { sheet = t.Sheet; rows.Clear(); }
+                    x = t; q = Wanted(t.Grid, rows);
+                }
+            }
+            Ask(x, q);
+        }
+
+        void Ask(Excel x, Question q)
+        {
+            cells.Add(x.Key);
+            if (x.Shut != null) { Tell(x.Shut); return; }
+            q.Sheet = x.Place; q.Typed = x.Text;
+            if (!Ready(q.To)) return;
+            Forget(null);
+            Send(q);
+        }
+
+        /// <summary>Puts the answer into the sheet. False when it has to wait: its file is not open now, or there is no room for it.</summary>
+        bool Fill()
+        {
+            List<List<string[]>> data = open.Rows == null ? null : Tables();
+            if (data == null && open.Rows != null) return true;
+            Excel x = Excel.At(open.Sheet);
+            string[] at = open.Sheet.Split('\n');
+            string why = x == null ? "Excel me file '" + Path.GetFileName(at[0]) + "' ki sheet '" + at[1] + "' kholein, " + (data == null ? "jawab usme apne aap aa" : "data usme apne aap bhar") + " jayega." : x.Shut;
+            if (why == null)
+            {
+                W.Patience = 10000;                                             // not only a part of it
+                if (data == null) why = x.Answer(open, Blocks(), S);
+                else
+                {
+                    x = x.Table();
+                    List<KeyValuePair<Cell, string>> all = x.Grid.Fill(data, open.Rows);
+                    x.Write(all);
+                    rows.AddRange(open.Rows);
+                    Filled(x.Grid, all.Count, x.Grid.Open(rows).Count, " Bhare hue khane chune hue hain: file se milaan karein, galat hon to Delete dabayein.");
+                }
+            }
+            if (why != null) { Tell("Jawab aa gaya hai. " + why); return false; }
+            if (data == null) { cells.Remove(open.Sheet + "\n" + open.Typed); Tell(open.To.Name + " ka jawab Excel me aa gaya. Naye khane chune hue hain, na chahiye to Delete dabayein."); }
+            open = null; Guide = false; tries = 0;
+            Raise();
             return true;
         }
 
@@ -357,7 +598,7 @@ namespace PageSetter
                 if (d.Drawn && d.Quiet > 0)
                 {
                     W.Patience = 1000;
-                    if (S.Auto && d.Ours && Free(w)) new Setter(w.App, w.Doc, S).TableAt(w.Sel, d.Pasted);
+                    if (S.Auto && d.Ours && Free(w)) By(w).TableAt(w.Sel.Obj("Tables").Obj("Item", 1), d.Pasted);
                     d.Drawn = d.Pasted = false;
                 }
                 return;
@@ -389,7 +630,7 @@ namespace PageSetter
             }
             if (d.All && d.Quiet >= 2)
             {
-                if (S.Auto && Free(w)) Whole(w);                                // if the user goes on typing meanwhile, it is tried again
+                if (S.Auto && Free(w)) Whole(w, false);                         // if the user goes on typing meanwhile, it is tried again
                 d.All = d.Typing = false;
             }
         }
@@ -405,6 +646,7 @@ namespace PageSetter
         static string Barred(W doc, Seen d)
         {
             if (d != null && d.Off) return "Aapne setting wapas li thi";
+            if (d != null && d.Gone != null) return "Is letter ka template '" + d.Gone + "' ab nahi hai";
             if (doc.Yes("TrackRevisions")) return "Track Changes chalu hai";    // every change of ours would be marked as the user's
             try                                                                 // a file in OneDrive or SharePoint that others have open too: nothing may move under their hands
             {
@@ -420,7 +662,7 @@ namespace PageSetter
             W.Patience = 5000;
             from = Up(w.Doc, from);
             if (from > 0 && !pasted) from = Before(w.Doc, from).Int("Start");   // now it is known what follows the line before: is it a heading?
-            Setter s = new Setter(w.App, w.Doc, S);
+            Setter s = By(w);
             s.Typing = !pasted && w.Seen.Stop - w.Seen.Start == 1;
             s.Together(pasted, delegate { s.Part(from, to, w.Cursor, pasted); if (pasted) s.Above(from); });
             return s;
@@ -436,24 +678,27 @@ namespace PageSetter
             return place;
         }
 
+        /// <summary>The whole document, because the user has asked for it.</summary>
+        public void Whole(Here w) { Whole(w, true); }
+
         /// <summary>The whole document, after keeping a copy of it as it was.</summary>
-        public void Whole(Here w)
+        void Whole(Here w, bool asked)
         {
             W.Patience = 10000;
             Seen d = w.Seen;
             int size = d.End;
-            Setter s = new Setter(w.App, w.Doc, S);
+            Setter s = By(w);
             s.Typing = d.Typing && d.Stop - d.Start == 1;
             bool track = w.Doc.Yes("TrackRevisions");
             if (d.Copy == null) try { d.Copy = s.Backup(); } catch (WordError e) { Log(e.ToString()); d.Copy = ""; }
             if (track) w.Doc.Set("TrackRevisions", false);
-            try { s.Whole(w.Cursor); }
+            try { s.Whole(w.Cursor, asked); }
             finally { if (track) w.Doc.Set("TrackRevisions", true); }
             LastCopy = d.Copy; d.Copy = null;
-            d.Ours = d.Whole = true; d.Off = d.All = d.Typing = d.Pasted = false; d.From = -1;
+            d.Ours = d.Whole = true; d.Style = Setter.Normal(w.Doc); d.Gone = null; d.Off = d.All = d.Typing = d.Pasted = false; d.From = -1;
             Remember(w, d, size - s.Removed);
-            Tell("Poora document set ho gaya: " + w.Doc.Int("ComputeStatistics", 2) + " page" + (s.Headings > 0 ? ", " + s.Headings + " heading" : "") + (s.Dropped > 0 ? ", " + s.Dropped + " khali line hati" : "") + "." +
-                (LastCopy == "" ? " Pehle jaisa chahiye to Ctrl+Z dabayein." : ""));
+            Tell((d.Form == "" ? "Poora document set ho gaya: " : "Poora document template '" + d.Form + "' se set ho gaya: ") + w.Doc.Int("ComputeStatistics", 2) + " page" + (s.Headings > 0 ? ", " + s.Headings + " heading" : "") + (s.Dropped > 0 ? ", " + s.Dropped + " khali line hati" : "") + "." +
+                (LastCopy == "" ? " Pehle jaisa chahiye to Ctrl+Z dabayein." : "") + Missing(s));
         }
 
         /// <summary>The document as it was before the last time all of it was set.</summary>
@@ -493,7 +738,7 @@ namespace PageSetter
             W.Patience = 10000;
             int size = w.Seen.End, left = ticked.Count;
             List<Mistake> done = new List<Mistake>();
-            new Setter(w.App, w.Doc, S).Together(true, delegate
+            By(w).Together(true, delegate
             {
                 List<Mistake> now = Now(w, ticked);
                 W[] places = Checker.Places(w.Doc, now);
@@ -544,44 +789,136 @@ namespace PageSetter
         }
 
         /// <summary>Asks what is selected, or the line the cursor is in.</summary>
+        /// <param name="w">Null for a cell in Excel.</param>
         public void AskHere(Here w)
         {
+            if (w == null) { Cell(false); return; }
             if (w.Cursor < 0) { Tell("Sawal page ke text me likhein, header ya text box me nahi."); return; }
-            W r = w.Sel.Int("End") > w.Sel.Int("Start") ? w.Sel.Obj("Range") : w.Sel.Obj("Paragraphs").Obj("First").Obj("Range");
+            bool chosen = w.Sel.Int("End") > w.Sel.Int("Start");
+            W r = chosen ? w.Sel.Obj("Range") : w.Sel.Obj("Paragraphs").Obj("First").Obj("Range");
             string text = r.Str("Text").Replace('\r', '\n').Replace('\v', '\n').Replace("\a", "").Trim();
+            Question q = Question.In(text, S);
+            if (q == null && !chosen && w.Sel.Yes("Information", 12) && Data(w, w.Sel.Obj("Tables").Obj("Item", 1), true) == null) return;
             if (text == "") { Tell("Pehle Word me sawal likhein, phir usi line par rehkar poochhein."); return; }
-            Ask(w, r, Question.In(text, S) ?? new Question(text, Ai.Chosen(S)));
+            Ask(w, r, q ?? new Question(text, Ai.Chosen(S)));
             w.Seen.From = -1; Remember(w, w.Seen, w.Seen.End);
+        }
+
+        /// <summary>Asks for the data that is missing in the table the cursor is in, or in the only one there is.</summary>
+        /// <param name="w">Null for a table in Excel.</param>
+        public void Table(Here w)
+        {
+            if (w == null) { Cell(true); return; }
+            W all = w.Cursor < 0 ? w.Doc.Obj("Tables") : w.Sel.Obj("Tables");
+            if (all.Int("Count") == 0) all = w.Doc.Obj("Tables");
+            string why = all.Int("Count") == 1 ? Data(w, all.Obj("Item", 1), false) : "Word me us table ke andar click karein jisme data bharna hai, phir dabayein.";
+            if (why != null) Tell(why);
+        }
+
+        /// <summary>Returns why there is nothing to ask for in this table, or null when the question is on its way.</summary>
+        /// <param name="id">Only when its rows have an ID or number. A table of names, or of questions, may be meant in another way.</param>
+        string Data(Here w, W table, bool id)
+        {
+            Grid g = new Grid(Grid.Read(table));
+            if (g.Problem != null || id && !g.Ids) return g.Problem ?? "";
+            Ask(w, table.Obj("Range"), Wanted(g, w.Seen.Asked));
+            w.Seen.From = -1; Remember(w, w.Seen, w.Seen.End);
+            return null;
+        }
+
+        /// <summary>The question about the next rows of a table.</summary>
+        Question Wanted(Grid g, List<string> asked)
+        {
+            List<int> rows = g.Open(asked);
+            if (rows.Count == 0) { asked.Clear(); rows = g.Open(asked); }       // those that were not found, once more
+            Question q = new Question("", Ai.Chosen(S));
+            q.Rows = new List<string>();
+            q.Text = g.Ask(rows, Files.Length > 0 ? Files : null, S.DriveFile, q.Rows);
+            return q;
+        }
+
+        /// <summary>Whether this AI can be asked. The user's own one needs its address first.</summary>
+        bool Ready(Ai to)
+        {
+            if (to.Home != "") return true;
+            Tell("Pehle is window me apne AI app ka address likhein, phir dobara Ctrl+Alt+G dabayein."); Program.Signal("Show");
+            return false;
         }
 
         void Ask(Here w, W place, Question q)
         {
-            Ai to = q.To;
-            if (to.Home == "") { Tell("Pehle is window me apne AI app ka address likhein. Phir Word me usi line par Ctrl+Alt+G dabayein."); Program.Signal("Show"); return; }
-            if (Fonts.OldHindi(place.Obj("Font").Str("Name"))) { Tell("Yeh line Kruti Dev jaise purane font me hai, " + to.Name + " ise nahi padh sakta. Sawal Mangal (Unicode) Hindi ya English letters me likhein."); return; }
+            if (!Ready(q.To)) return;
+            if (Fonts.OldHindi(place.Obj("Font").Str("Name"))) { Tell("Yahan Kruti Dev jaisa purana font hai, " + q.To.Name + " ise nahi padh sakta. Mangal (Unicode) Hindi ya English letters me likhein."); return; }
             Forget(w);
             q.Ticket = DateTime.Now.ToString("HHmmssff"); q.Document = w.Doc.Str("FullName");
             w.Doc.Obj("Bookmarks").Do("Add", Mark(q.Ticket), place);
-            string link = to.Page(q.Full);
-            if ((link == null || !to.Fills) && !Copy(q.Full)) { Unmark(w.Doc, q.Ticket); Tell("Sawal copy nahi hua, clipboard kisi aur program ke paas hai. Usi line par Ctrl+Alt+G dabayein."); return; }
-            try { Ai.Open(link ?? to.Home); }
-            catch (Exception e)
-            {
-                Log(e.ToString());
-                Unmark(w.Doc, q.Ticket);
-                Tell(to.Name + " nahi khula. Browser ya uska address dekh lein.");
-                return;
-            }
-            clip = Native.ClipboardNumber;
-            open = q; Guide = true;
-            Tell("1. " + to.Name + " me " + (link == null ? "Ctrl+V, phir Enter dabayein." : to.Fills ? "Enter dabayein (agar sawal apne aap na jaye)." : "Enter dabayein. Sawal na dikhe to pehle Ctrl+V.") +
-                "\n2. Jawab poora hone par uske neeche Copy dabayein.\n3. " + (q.Read == null ? "Jawab apne aap Word me aa jayega." : "AI ke sujhaav galtiyon ki list me aa jayenge."));
+            if (!Send(q)) Unmark(w.Doc, q.Ticket);
         }
 
-        static bool Copy(string text)
+        /// <summary>Opens the AI with the question. False when that did not work.</summary>
+        bool Send(Question q)
         {
-            try { System.Windows.Forms.Clipboard.SetDataObject(text, true, 10, 100); return true; }
-            catch (ExternalException e) { Log(e.ToString()); return false; }
+            Ai to = q.To;
+            bool same = false;                                                  // the chat that has these files already
+            if (q.Read == null && Files.Length > 0)
+            {
+                q.Files = Files;
+                string gone = Array.Find(q.Files, delegate(string f) { return !File.Exists(f); });
+                if (gone != null)
+                {
+                    Files = Array.FindAll<string>(q.Files, File.Exists);
+                    Tell("File '" + Path.GetFileName(gone) + "' ab apni jagah par nahi hai, isliye hata di. Use phir se jodein, phir dobara Ctrl+Alt+G dabayein.");
+                    return false;
+                }
+                same = about == About(q) && Native.There(chat);
+            }
+            string link = q.Files == null ? to.Page(q.Full) : null;             // with a link the question might go off before the files are there
+            q.Given = same; pasted = DateTime.MinValue;
+            if ((link == null || !to.Fills) && !(q.Files == null || same ? Native.Copy(q.Full) : Native.Copy(q.Files))) { Tell("Sawal copy nahi hua, clipboard kisi aur program ke paas hai. Dobara Ctrl+Alt+G dabayein."); return false; }
+            if (same) Native.Front(chat); else { about = null; if (!Start(to, link ?? to.Home)) return false; }
+            clip = Native.ClipboardNumber;
+            open = q; Guide = true;
+            if (q.Files != null) Tell(same ? "1. " + to.Name + " ki usi chat me Ctrl+V, phir Enter dabayein. File wahan pehle se hai.\n2. Jawab poora hone par uske neeche Copy dabayein." : Steps(q));
+            else Tell("1. " + to.Name + " me " + (link == null ? "Ctrl+V, phir Enter dabayein." : to.Fills ? "Enter dabayein (agar sawal apne aap na jaye)." : "Enter dabayein. Sawal na dikhe to pehle Ctrl+V.") +
+                "\n2. Jawab poora hone par uske neeche Copy dabayein.\n3. " + (q.Rows != null ? "Data table ke khali khano me apne aap bhar jayega." : q.Read == null ? "Jawab apne aap " + (q.Sheet == null ? "Word" : "Excel") + " me aa jayega." : "AI ke sujhaav galtiyon ki list me aa jayenge."));
+            return true;
+        }
+
+        bool Start(Ai to, string address)
+        {
+            try { Ai.Open(address); return true; }
+            catch (Exception e) { Log(e.ToString()); Tell(to.Name + " nahi khula. Browser ya uska address dekh lein."); return false; }
+        }
+
+        // ---------- files ----------
+        static string About(Question q) { return q.To.Name + "\n" + string.Join("\n", q.Files); }
+
+        /// <summary>What the user has to do with the files, and then with the question.</summary>
+        static string Steps(Question q)
+        {
+            return q.Given ? "1. File jud gayi? Ab Ctrl+V dabayein: sawal aayega.\n2. File chadhne par Enter dabayein.\n3. Jawab poora hone par uske neeche Copy dabayein." :
+                "1. " + q.To.Name + " me Ctrl+V dabayein: file jud jayegi.\n2. Phir se Ctrl+V dabayein: ab sawal aayega.\n3. File chadhne par Enter dabayein.\n4. Jawab poora hone par uske neeche Copy dabayein.";
+        }
+
+        /// <summary>Sees what the user presses. When he has pasted the files in the AI, the question takes their place on the clipboard; the browser gets a second to read them.</summary>
+        void Watch()
+        {
+            int pressed = Native.Keys();
+            since |= pressed;
+            typed |= (pressed & 4) != 0 && Native.ExcelInFront;
+            if (open == null || open.Files == null || open.Given) return;
+            if ((pressed & 2) != 0 && Native.Elsewhere() != IntPtr.Zero) pasted = DateTime.UtcNow;
+            else if (pasted != DateTime.MinValue && (DateTime.UtcNow - pasted).TotalSeconds > 1) Turn(null);
+        }
+
+        /// <summary>Puts the other one on the clipboard: the question after the files, or the files once more.</summary>
+        public void Turn(Here w)
+        {
+            if (open == null || open.Files == null) return;
+            if (!(open.Given ? Native.Copy(open.Files) : Native.Copy(open.Full))) { Tell("Copy nahi hua, clipboard kisi aur program ke paas hai. Neeche wala button dobara dabayein."); return; }
+            if (open.Given && about != null) { about = null; Start(open.To, open.To.Home); }       // the old chat is not there any more
+            open.Given = !open.Given; pasted = DateTime.MinValue; clip = Native.ClipboardNumber;
+            Tell(Steps(open));
         }
 
         static string Mark(string ticket) { return "PageSetter" + ticket; }
@@ -594,7 +931,7 @@ namespace PageSetter
             if (open == null) return;
             string ticket = open.Ticket;
             open = null; Guide = false;
-            Here there = Here.With(Mark(ticket));
+            Here there = ticket == null ? null : Here.With(Mark(ticket));       // one from Excel has none
             if (there != null) Unmark(there.Doc, ticket);
             Raise();
         }
@@ -609,21 +946,26 @@ namespace PageSetter
             {
                 string text, html;
                 if (!Native.Clipboard(out text, out html)) return;              // another program holds it: next time
-                if (open.IsAnswer(text, html, Native.ClipboardOwner())) { open.Answer = text; open.Html = html; }
+                if (open.IsAnswer(text, html, Native.ClipboardOwner()))
+                {
+                    open.Answer = text; open.Html = html;
+                    if (open.Files != null) { chat = Native.Elsewhere(); about = About(open); }
+                }
             }
             clip = n;
         }
 
+        /// <param name="w">Null when the open question is from Excel.</param>
         bool Answers(Here w)
         {
-            if (open == null) return false;
-            if (open.Answer != null) { Put(w); return true; }
+            if (open == null || w != null && open.Sheet != null) return false;
+            if (open.Answer != null) return w == null ? Fill() : Put(w);
             if ((DateTime.UtcNow - open.Since).TotalMinutes > 20) { Forget(w); Tell("20 minute tak jawab nahi aaya. Sawal dobara poochhein."); }
             return false;
         }
 
         /// <summary>Puts the answer in its place, sets the page there and brings it to the front. When Word is not ready, the next look tries again.</summary>
-        void Put(Here w)
+        bool Put(Here w)
         {
             W.Patience = 30000;                                                 // an answer must not get lost
             string text = open.Answer, problem = null;
@@ -634,19 +976,21 @@ namespace PageSetter
                 Forget(w);
                 Tell(n == 0 ? name + " ko koi galti nahi mili." : name + " ke " + n + " sujhaav galtiyon ki list me aa gaye.");
                 w.Front();
-                return;
+                return true;
             }
-            List<Block> blocks = open.Html == null || Answer.IsMarkdown(text) ? Answer.Markdown(text) : Answer.Html(open.Html);
+            List<List<string[]>> data = open.Rows == null ? null : Tables();
+            if (data == null && open.Rows != null) return true;
+            List<Block> blocks = Blocks();
             Here there = Here.With(Mark(open.Ticket));
             if (there == null && !Here.Is(open.Document)) problem = "Sawal wala document band ho gaya";
             else if (blocks.Count > 0)
             {
                 string file = Path.Combine(Path.GetTempPath(), "PageSetter-" + Guid.NewGuid().ToString("N") + ".docx");
-                try { Insert(there ?? w, there != null, blocks, file); }
+                try { if (data == null || there == null || !Fill(there, data)) Insert(there ?? w, there != null, blocks, file); }
                 catch (WordError e)
                 {
                     Log(e.ToString());
-                    if (++tries < 3) return;
+                    if (++tries < 3) return true;
                     problem = "Word ne jawab nahi liya";
                 }
                 finally { try { File.Delete(file); } catch (IOException) { } }
@@ -661,7 +1005,76 @@ namespace PageSetter
             }
             Raise();
             (there ?? w).Front();
+            return true;
         }
+
+        List<Block> Blocks() { return open.Html == null || Answer.IsMarkdown(open.Answer) ? Answer.Markdown(open.Answer) : Answer.Html(open.Html); }
+
+        /// <summary>The tables in the answer. Null when it has none: then the question goes on waiting.</summary>
+        List<List<string[]>> Tables()
+        {
+            List<List<string[]>> all = Grid.Tables(open.Answer, open.Html);
+            if (all.Count > 0) return all;
+            open.Answer = null;
+            Tell(open.To.Name + " ke is jawab me table nahi hai. Usse kahein ki file dekhkar wahi table bhar kar de, phir us jawab ke neeche Copy dabayein.");
+            return null;
+        }
+
+        /// <summary>Puts data from an answer into the empty cells of the table it was asked for. False when there is no table any more.</summary>
+        bool Fill(Here w, List<List<string[]>> data)
+        {
+            W tables = w.Doc.Obj("Bookmarks").Obj("Item", Mark(open.Ticket)).Obj("Range").Obj("Tables");
+            if (tables.Int("Count") == 0) return false;
+            W table = tables.Obj("Item", 1);
+            Setter.Editable(w.Doc);
+            Seen d = Known(w);
+            Setter s = By(w);
+            Grid g = new Grid(Grid.Read(table));
+            List<KeyValuePair<Cell, string>> all = g.Fill(data, open.Rows);
+            int size = d.End;
+            s.Together(true, delegate
+            {
+                foreach (KeyValuePair<Cell, string> x in all)
+                {
+                    W cell = x.Key.At.Obj("Range");
+                    size += x.Value.Length - cell.Str("Text").TrimEnd('\r', '\a').Length;       // blanks may have stood there
+                    cell.Set("Text", x.Value);
+                }
+                if (all.Count > 0 && S.Auto && d.Ours && Barred(w.Doc, d) == null) s.TableAt(table, false);
+            });
+            Unmark(w.Doc, open.Ticket);
+            d.Asked.AddRange(open.Rows);
+            Cursor(w);
+            Remember(w, d, size);
+            Filled(g, all.Count, g.Open(d.Asked).Count, " Ek baar asli file se milaan kar lein.");
+            return true;
+        }
+
+        /// <summary>Tells what has come of the answer for a table.</summary>
+        /// <param name="left">The rows that have not been asked for yet.</param>
+        void Filled(Grid g, int n, int left, string last)
+        {
+            Tell(open.To.Name + (n == 0 ? " ke jawab me in khano ka data nahi mila." : " ke jawab se table me " + n + " khane bhar gaye.") + List(" Yeh nahi mile", g.Missing) + List(" Inke do alag data mile, isliye khali chhode", g.Doubt) +
+                (left > 0 ? " Baaki " + left + " row ke liye phir 'Table me data bharo' dabayein." : "") + (n > 0 ? last : ""));
+        }
+
+        static string List(string before, List<string> what)
+        {
+            bool many = what.Count > 4;
+            return what.Count == 0 ? "" : before + (many ? " (kul " + what.Count + "): " : ": ") + string.Join(", ", what.GetRange(0, many ? 4 : what.Count).ToArray()) + (many ? "..." : ".");
+        }
+
+        /// <summary>What is known about the document of an answer. It need not be the one in front.</summary>
+        Seen Known(Here w)
+        {
+            string name = w.Doc.Str("FullName");
+            Seen d = seen.Find(delegate(Seen x) { return x.Name == name; });
+            if (d == null) { d = new Seen(); d.Name = name; d.Window = w.Window; d.End = w.Doc.Obj("Content").Int("End"); Follow(w.Doc, d); seen.Add(d); }
+            return w.Seen = d;
+        }
+
+        /// <summary>Where the user is in that document.</summary>
+        static void Cursor(Here w) { w.Sel = w.Doc.Obj("ActiveWindow").Obj("Selection"); w.Cursor = w.Sel.Int("StoryType") == 1 ? w.Sel.Int("Start") : -1; }
 
         /// <param name="marked">Whether the place for this answer is still there. If not, it goes to the cursor.</param>
         void Insert(Here w, bool marked, List<Block> blocks, string file)
@@ -676,12 +1089,11 @@ namespace PageSetter
             bool instead = asked || line == "";                                 // the line with the question makes room for the answer; any other text stays, with the answer below it
             Answer.Docx(blocks, file, S, all == "" || asked && all == line, instead && a > 0 && doc.Obj("Range", a - 1, a).Yes("Information", 12));
 
-            string name = doc.Str("FullName");
-            Seen d = seen.Find(delegate(Seen x) { return x.Name == name; });
+            Seen d = Known(w);
             string why = S.Auto ? Barred(doc, d) : null;
             bool set = S.Auto && why == null, came = false;
             int to = 0;
-            Setter s = new Setter(w.App, doc, S);
+            Setter s = By(w);
             try
             {
                 s.Together(true, delegate                                       // one Ctrl+Z takes back the answer and the setting of it, and brings the question back
@@ -695,11 +1107,9 @@ namespace PageSetter
                     int size = doc.Obj("Content").Int("End");
                     to += size - before;
                     Unmark(doc, open.Ticket);
-                    if (d == null) { d = new Seen(); d.Name = name; d.Window = w.Window; seen.Add(d); }
-                    w.Seen = d; w.Sel = doc.Obj("ActiveWindow").Obj("Selection");
-                    w.Cursor = w.Sel.Int("StoryType") == 1 ? w.Sel.Int("Start") : -1;
+                    Cursor(w);
                     d.End = size;
-                    if (set && !d.Ours) { Whole(w); return; }
+                    if (set && !d.Ours) { Whole(w, false); return; }
                     int top = Up(doc, a);
                     if (!set) s.Tidy(a, to, w.Cursor);
                     else { s.Part(top, to, w.Cursor, false); if (instead) s.Above(top); }
@@ -711,7 +1121,7 @@ namespace PageSetter
             {
                 if (!came || !(e is Moved || e is WordBusy || e is WordError)) throw;    // the user went on typing, or opened a dialog: the page is set at the next quiet moment
                 if (e is WordError) Log(e.ToString());
-                if (d != null && set) { d.All = !d.Ours; d.From = a; d.To = to; d.Pasted = true; d.Quiet = 0; }
+                if (set) { d.All = !d.Ours; d.From = a; d.To = to; d.Pasted = true; d.Quiet = 0; }
             }
             Tell(open.To.Name + " ka jawab Word me aa gaya" + (set ? " aur page set ho gaya." : why == null ? "." : ". " + why + ", isliye page apne aap set nahi hua."));
         }

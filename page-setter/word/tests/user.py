@@ -80,6 +80,7 @@ def page(doc, t=72.0, b=72.0, l=72.0, r=72.0):
     return all(abs(x - y) < 0.1 for x, y in [(g['TopMargin'], t), (g['BottomMargin'], b), (g['LeftMargin'], l), (g['RightMargin'], r)]) and abs(g['PageWidth'] - 595.3) < 0.1 and abs(g['PageHeight'] - 841.9) < 0.1
 
 def finish():
+    win32gui.EnumWindows(lambda h, l: win32gui.GetClassName(h) != 'Chrome_WidgetWin_1' or win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0) or True, None)        # a page that is still open must not disturb the next test
     print(f'{len(good)} ok, {len(bad)} FAIL', bad, flush=True)
 
 def asked():
@@ -107,21 +108,31 @@ def until(cond, most=9):
     while not cond() and time.time() - t < most: yield 0.1
 
 # ---------- Page Setter's window ----------
-def window():
+NONE = dict.fromkeys(('stdin', 'stdout', 'stderr'), subprocess.DEVNULL)
+def window(joined='Word se juda hai'):
     """Opens it, as a double-click on its icon does."""
-    import subprocess; subprocess.Popen([os.path.expandvars(r'%LOCALAPPDATA%\PageSetter\PageSetter.exe')], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    yield from until(lambda: seen('Word se juda hai')); yield 0.5
+    subprocess.Popen([os.path.expandvars(r'%LOCALAPPDATA%\PageSetter\PageSetter.exe')], **NONE)
+    yield from until(lambda: seen(joined)); yield 0.5
 def panel(): return win32gui.FindWindow(None, 'Page Setter')
-def controls(of=None):
+def controls(of=None, up=False):
+    """[text, window, place, whether it is visible] of all that is in a window. Up: it comes before the others first, as with a click on its icon, but is not used yet."""
+    if up: win32gui.BringWindowToTop(of or panel())
     out = []; win32gui.EnumChildWindows(of or panel(), lambda h, l: out.append((win32gui.GetWindowText(h), h, win32gui.GetWindowRect(h), win32gui.IsWindowVisible(h))) or True, None); return out
 def seen(text, of=None): return any(v and text in t for t, h, r, v in controls(of))
-def at(x, y):
-    win32api.SetCursorPos((x, y)); win32api.mouse_event(2, 0, 0, 0, 0); win32api.mouse_event(4, 0, 0, 0, 0)
+def still(x, y):
+    """Brings the mouse there. While a window is being opened, Wine can put it back to where it was before."""
+    n = 0; t = time.time()
+    while n < 6 and time.time() - t < 3:
+        if win32api.GetCursorPos() == (x, y): n += 1; time.sleep(0.05)
+        else: win32api.SetCursorPos((x, y)); n = 0
+def at(x, y): still(x, y); win32api.mouse_event(2, 0, 0, 0, 0); win32api.mouse_event(4, 0, 0, 0, 0)
 def click(text, dx=None, of=None):
-    t, h, r, v = next(c for c in controls(of) if c[0] == text and c[3]); at(r[0] + (dx or (r[2] - r[0]) // 2), (r[1] + r[3]) // 2)
+    t, h, r, v = next(c for c in controls(of, True) if c[0] == text and c[3]); at(r[0] + (dx or (r[2] - r[0]) // 2), (r[1] + r[3]) // 2)
 def keys(s):
     for c in s: k = 0xBE if c == '.' else 9 if c == '\t' else ord(c); win32api.keybd_event(k, 0, 0, 0); win32api.keybd_event(k, 0, 2, 0)
-def news(): return max((t for t, h, r, v in controls() if v), key=len, default='')
+def news():
+    """What the window says: the second text below the state, which begins with a dot."""
+    c = [t for t, h, r, v in controls() if v]; return next((c[i + 2] for i, t in enumerate(c[:-2]) if t[:1] == '●'), '')
 
 # ---------- the list of mistakes ----------
 def found():
@@ -148,23 +159,37 @@ def wrong(): return [r[1] for r in rows()] if found() else []
 def press(text): click(next(t for t, h, r, v in controls(found()) if v and t.startswith(text)), of=found())
 def row(i, x=60):
     """Clicks on a row of the list, or with x = 10 on its box."""
-    r = win32gui.GetWindowRect(next(h for t, h, r, v in controls(found()) if 'SysHeader32' in win32gui.GetClassName(h))); at(r[0] + x, r[3] + 8 + 16 * i)
+    r = win32gui.GetWindowRect(next(h for t, h, r, v in controls(found(), True) if 'SysHeader32' in win32gui.GetClassName(h))); at(r[0] + x, r[3] + 8 + 16 * i)
 
-names = ['ChatGPT', 'Claude', 'Google Gemini', 'Apna AI app']
-def box(): return next(h for t, h, r, v in controls() if v and 'COMBOBOX' in win32gui.GetClassName(h).upper())
-def chosen(): return names[win32gui.SendMessage(box(), 0x147, 0, 0)]           # CB_GETCURSEL
+# ---------- its lists: of the templates (0), and of the AIs (1) ----------
+def box(n=1, up=False): return sorted((r[0], h) for t, h, r, v in controls(up=up) if v and 'COMBOBOX' in win32gui.GetClassName(h).upper())[n][1]
+def lines(n=1):
+    """What is in a list."""
+    b = box(n); out = []
+    for i in range(win32gui.SendMessage(b, 0x146, 0, 0)):                       # CB_GETCOUNT, CB_GETLBTEXT
+        t = ctypes.create_unicode_buffer(300); win32gui.SendMessage(b, 0x148, i, t); out.append(t.value)
+    return out
+def chosen(n=1): return lines(n)[win32gui.SendMessage(box(n), 0x147, 0, 0)]    # CB_GETCURSEL
 
-def choose(name):
-    """Chooses an AI in the list."""
-    r = win32gui.GetWindowRect(box())
+def choose(name, n=1):
+    """Chooses a line in a list."""
+    r = win32gui.GetWindowRect(box(n, True))
     at(r[2] - 10, (r[1] + r[3]) // 2); yield 0.4
-    n = names.index(name) - names.index(chosen()); k = 0x28 if n > 0 else 0x26  # from where the list stands now
-    for i in range(abs(n)): win32api.keybd_event(k, 0, 1, 0); win32api.keybd_event(k, 0, 3, 0); yield 0.2
+    all = lines(n); d = all.index(name) - all.index(chosen(n)); k = 0x28 if d > 0 else 0x26      # from where the list stands now
+    for i in range(abs(d)): win32api.keybd_event(k, 0, 1, 0); win32api.keybd_event(k, 0, 3, 0); yield 0.2
     keys('\r'); yield 0.4
 
 def fill(label, text):
     """Pastes a text into the field under its label, in place of what is there."""
-    r = next(c for c in controls() if c[0] == label and c[3])[2]; at(r[0] + 20, r[3] + 12); yield 0.2
+    r = next(c for c in controls(up=True) if c[0] == label and c[3])[2]; at(r[0] + 20, r[3] + 12); yield 0.2
     win32clipboard.OpenClipboard(); win32clipboard.EmptyClipboard(); win32clipboard.SetClipboardText(text, win32con.CF_UNICODETEXT); win32clipboard.CloseClipboard()
     for k, up in ((0x24, 0), (0x24, 2), (0x10, 0), (0x23, 0), (0x23, 2), (0x10, 2), (0x2E, 0), (0x2E, 2)) + (((0x11, 0), (0x56, 0), (0x56, 2), (0x11, 2)) if text else ()): win32api.keybd_event(k, 0, up | (1 if k in (0x24, 0x23, 0x2E) else 0), 0)
     yield 0.4
+
+# ---------- a table that gets its data from Google Drive through the AI ----------
+BUTTON = 'Table me data bharo'; FILE = 'Drive ki file ka naam (zaroori nahi)'
+def md(rows): return '\n'.join('| ' + ' | '.join(r) + ' |' for r in [rows[0], ['---'] * len(rows[0]), *rows[1:]])
+def html(rows): return '<table><thead><tr>' + ''.join(f'<th>{c}</th>' for c in rows[0]) + '</tr></thead><tbody>' + ''.join('<tr>' + ''.join(f'<td>{c}</td>' for c in r) + '</tr>' for r in rows[1:]) + '</tbody></table>'
+def copy(text, wait=1.0, **more): return dict(do='copy', text=text, wait=wait, **more)
+def answers(says): json.dump(says, open(os.path.join(OUT, 'answers-%s.json' % os.environ['PS_TEST']), 'w', encoding='utf-8'))              # for browser.py: {what is in the question: what the person does}
+def waiting(n): return until(lambda: len(asked()) > n, 12)
