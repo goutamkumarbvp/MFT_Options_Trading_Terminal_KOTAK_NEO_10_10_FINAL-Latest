@@ -15,7 +15,7 @@ def story():
     yield from ready(4)
     yield from u.paste(pasted())
     yield from settled(4)
-    show(d); check('ek Ctrl+Z me wapas', d.undo == 1 and not d.empty, (d.undo, d.empty))
+    show(d); check('ek Ctrl+Z me wapas', once(d), (d.undo, d.empty))
     uniform_ps = [p for p in d.dump()]
     x = {p['text']: p for p in uniform_ps}
     k = x.get('dfhVy vkSj fgUnh'); check('Kruti Dev waisa hi raha', k and k['font'] == 'Kruti Dev 010' and k['size'] == 16.0, k)
@@ -43,4 +43,13 @@ def story():
     # a short paste with Ctrl+V, in colour, in the middle of the text
     u.click(d.main.end - 1); yield from u.enter(); yield 0.7; u.key('ctrl', 'v'); yield from u.paste([P('Laal heading', f=dict(Name='Arial', Size=30.0, Color=0x0000FF))]); yield from until(lambda: any(p['text'] == 'Laal heading' and p['color'] == AUTO for p in d.dump()), 4)
     p = [p for p in d.dump() if p['text'] == 'Laal heading'][0]; check('chhota paste bhi set', (p['font'], p['size'], p['color']) == ('Times New Roman', 12.0, AUTO), p)
-run(story(), 60); finish()
+    # a title written by hand, its text pasted below; and what was above is left as it was
+    x = Doc('Document2'); app.show(x); v = User(x); yield from until(lambda: page(x)); yield 0.6
+    yield from v.line('Mera Lekh'); yield from v.enter(); yield 1; lamba = 'Yeh lamba paragraph doosri jagah se copy kiya gaya hai, aur upar wali line maine khud likhi thi, isliye woh is lekh ka naam hai.'
+    yield from v.paste([P(lamba, f=dict(Name='Verdana', Size=9.0)), P('Doosra paragraph.', f=dict(Name='Verdana', Size=9.0))]); yield from settled(4)
+    check('khud likhi line, neeche paste: title bani', [(p['style'], p['text']) for p in x.dump()][:2] == [('Title', 'Mera Lekh'), ('Normal', lamba)], x.dump()); uniform(x, 'title ke neeche paste')
+    # a table below a line that is its heading, and one more below that
+    def table(a): t = Table_(2); return [P(a + str(r) + str(c), cell=(t, r, c), f=dict(Name='Verdana', Size=9.0), mark='\a') for r in range(2) for c in (0, 1, -1)]
+    v.click(x.main.end - 1); yield from v.line('SALARY SHEET'); yield 1; yield from v.paste(table('pehli ')); yield from settled(4); check('table ke upar likhi line: heading bani', [p['style'] for p in x.dump() if p['text'] == 'SALARY SHEET'] == ['Heading 1'], x.dump()); yield from v.enter(); yield from v.enter(); yield 1; yield from v.paste(table('doosri ')); yield from settled(4)
+    show(x); check('do table alag rahi', tables(x) == 2, x.dump()); uniform(x, 'do table')
+run(story(), 85); finish()

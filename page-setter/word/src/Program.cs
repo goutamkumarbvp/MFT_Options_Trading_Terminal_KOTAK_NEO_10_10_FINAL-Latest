@@ -16,7 +16,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Page Setter")]
 [assembly: AssemblyProduct("Page Setter")]
-[assembly: AssemblyVersion("3.0.0.0")]
+[assembly: AssemblyVersion("4.0.0.0")]
 
 namespace PageSetter
 {
@@ -36,7 +36,7 @@ namespace PageSetter
             catch (Exception e) { Engine.Log(e.ToString()); return false; }
         }
 
-        /// <summary>Whether Word is running does not tell: Microsoft 365 loads it in advance, without a window. "/w" is a new page in place of the start screen.</summary>
+        /// <summary>Whether Word is running does not tell: Microsoft 365 loads it in advance, without a window. "/w" is a new page, also where Word would show its start screen.</summary>
         static int OpenWord()
         {
             if (Native.WordWindow() != IntPtr.Zero) return 2;

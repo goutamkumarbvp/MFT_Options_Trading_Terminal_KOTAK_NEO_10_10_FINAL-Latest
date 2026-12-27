@@ -158,10 +158,10 @@ namespace PageSetter
             for (int i = 0; i < ps.Count; i++)
             {
                 Para p = ps[i];
-                bool before = i > 0 && ps[i - 1].Table, behind = i + 1 < ps.Count && ps[i + 1].Table;
+                bool behind = i + 1 < ps.Count && ps[i + 1].Table;
                 if (p.Table) roles[i] = "table";
                 else if (p.Toc) roles[i] = "toc";
-                else if (p.Text.Trim() == "") roles[i] = p.Keep || before && behind || i == ps.Count - 1 && (i == 0 || before) ? "body" : "drop";   // Word needs one after a table
+                else if (p.Text.Trim() == "") roles[i] = p.Keep || ps.Count == 1 ? "body" : "drop";      // alone: made above the first line, to write there
                 else if (p.Role != "") roles[i] = p.Role;
                 else if (p.List) roles[i] = "list";
                 else roles[i] = find && !Fonts.OldHindi(p.Font) ? Guess(p.Text, after[i], behind, top && i == first, p.Bold) : "body";

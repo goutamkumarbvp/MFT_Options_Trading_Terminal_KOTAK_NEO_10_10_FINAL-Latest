@@ -52,6 +52,16 @@ namespace PageSetter
             Together(pasted, delegate { if (pasted && doc.Obj("Range", from, to).Obj("Tables").Int("Count") > 0) Page(); Paragraphs(from, to, cursor, from == 0, pasted); });
         }
 
+        /// <summary>The line above a paste or an answer: now it is known what follows it, so it may be a heading.</summary>
+        public void Above(int from)
+        {
+            if (from == 0) return;
+            W line = doc.Obj("Range", from - 1, from).Obj("Paragraphs").Obj("First"), next = line.Obj("Next");
+            if (next == null || next.Int("OutlineLevel") < 10) return;          // what came has a heading of its own
+            W a = line.Obj("Range"), b = next.Obj("Range");
+            if (!a.Yes("Information", 12) && b.Str("Text").Trim() != "") Paragraphs(a.Int("Start"), b.Int("End"), -1, a.Int("Start") == 0, false);
+        }
+
         /// <summary>Only margins and page numbers, after the user changed them.</summary>
         public void Pages() { Together(true, Page); }
 
@@ -90,7 +100,7 @@ namespace PageSetter
 
         static readonly List<KeyValuePair<int, string>> before = new List<KeyValuePair<int, string>>();         // length and text right before our last steps
 
-        /// <summary>Whether the text is again as it was before one of our last steps: the user has taken that back, with Ctrl+Z or with the arrow in Word's window.</summary>
+        /// <summary>Whether the text is again as it was before one of our last steps: the user has taken that back, with Ctrl+Z or with the arrow in Word's window, or has written the same once more.</summary>
         public static bool Back(W doc, int end) { return before.Exists(delegate(KeyValuePair<int, string> b) { return b.Key == end && b.Value == doc.Obj("Content").Str("Text"); }); }
 
         /// <summary>Whether the style of the text is still as Whole has left it.</summary>
@@ -108,9 +118,10 @@ namespace PageSetter
             Open = false;
         }
 
-        /// <summary>Lets Word begin to put everything in one step, or, without a document, end that. When it cannot, Ctrl+Z goes back in smaller steps.</summary>
+        /// <summary>Lets Word begin to put everything in one step, or, without a document, end that. When it cannot, as Word 2007, Ctrl+Z goes back in smaller steps.</summary>
         static void Step(W app, W doc)
         {
+            if (!app.Has("UndoRecord")) return;
             try
             {
                 W undo = app.Obj("UndoRecord");
@@ -257,7 +268,6 @@ namespace PageSetter
         {
             int size = Watch(from, ref to);
             List<Para> ps = Read(from, to);
-            below = from > 0 && doc.Obj("Range", from - 1, from).Yes("Information", 12);
             string title = null;
             for (int i = 0; top && i < ps.Count && i < 15; i++)                 // a logo or an empty line may stand above the title
                 try
@@ -267,11 +277,10 @@ namespace PageSetter
                     if (ps[i].P.Obj("Style").Str("NameLocal") == title) ps[i].Role = "title";
                 }
                 catch (WordError) { }
-            string[] roles = Plan.Roles(ps, s.Headings, top, top || pasted);
+            string[] roles = Roles(ps, size, cursor, s.Headings, top, top || pasted);
             for (int i = 0; i < ps.Count; i++)
             {
                 Para x = ps[i];
-                if (roles[i] == "drop" && (x.End >= size || Writing(ps, i, cursor))) roles[i] = "body";
                 if (roles[i] == "drop") Dropped++;
                 if (!Head(roles[i])) continue;
                 Headings++;
@@ -290,8 +299,19 @@ namespace PageSetter
             Same();
             foreach (W t in area.Obj("Tables").Each()) { Same(); Table(t, pasted); }
             Pictures(area);
+            Drop(ps, roles);
+        }
 
-            for (int i = ps.Count - 1; i >= 0; i--) if (roles[i] == "drop") Drop(ps[i]);
+        /// <summary>What each paragraph is. An empty one stays at the end of the document, where the user is about to write, and between two tables: with nothing between them, Word makes them one.</summary>
+        string[] Roles(List<Para> ps, int size, int cursor, bool find, bool top, bool level)
+        {
+            string[] roles = Plan.Roles(ps, find, top, level);
+            int end = ps[ps.Count - 1].End;
+            below = first > 0 && doc.Obj("Range", first - 1, first).Yes("Information", 12);
+            bool over = end < size && doc.Obj("Range", end, end).Yes("Information", 12);        // right behind this text is a table
+            for (int i = 0; i < ps.Count; i++)
+                if (roles[i] == "drop" && (ps[i].End >= size || Writing(ps, i, cursor) || (i + 1 < ps.Count ? ps[i + 1].Table : over) && AfterTable(ps, roles, i))) roles[i] = "body";
+            return roles;
         }
 
         /// <summary>Whether the user is about to write in this empty paragraph (or, while typing, in an empty one right below it).</summary>
@@ -310,8 +330,7 @@ namespace PageSetter
         {
             int size = Watch(from, ref to);
             List<Para> ps = Read(from, to);
-            for (int i = ps.Count - 1; i >= 0; i--)
-                if (!ps[i].Table && !ps[i].Keep && ps[i].Text.Trim() == "" && ps[i].End < size && !Writing(ps, i, cursor)) Drop(ps[i]);
+            Drop(ps, Roles(ps, size, cursor, false, false, false));
         }
 
         // Positions read before are right only while the text there has not changed. Word moves this range along with every
@@ -332,13 +351,17 @@ namespace PageSetter
         /// <summary>Letters taken away by our own work: all other changes in length are the user's.</summary>
         public int Removed;
 
-        void Drop(Para x)
+        void Drop(List<Para> ps, string[] roles)
         {
-            Same();
-            x.P.Obj("Range").Do("Delete");
-            int now = area.Int("End");
-            Removed += last - now;
-            last = now;
+            for (int i = ps.Count - 1; i >= 0; i--)
+            {
+                if (roles[i] != "drop") continue;
+                Same();
+                ps[i].P.Obj("Range").Do("Delete");
+                int now = area.Int("End");
+                Removed += last - now;
+                last = now;
+            }
         }
 
         /// <summary>Whether this comes right after a table, once the empty lines between are gone.</summary>

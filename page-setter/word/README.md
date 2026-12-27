@@ -1,11 +1,11 @@
-# Page Setter for Word: Word 2019 ya naya Word, Page Setter aur aapka AI ek saath
+# Page Setter for Word: Microsoft Word, Page Setter aur aapka AI ek saath
 
 - **Word + Page Setter:** Word me kuch bhi likhein ya paste karein, page apne aap set ho jata hai.
 - **Word + AI:** Word me `/ai aapka sawal` likhkar Enter dabayein. Jawab usi jagah Word me aata hai aur apne aap set hota hai.
 - **AI aap chunte hain:** ChatGPT, Claude, Google Gemini ya aapka apna AI app.
 - **Grammar aur spelling:** likhte hi galtiyan apne aap jaanchi jati hain, English, Hindi aur Hinglish me, bina internet ke.
 
-Windows computer ke Word 2019, 2021, 2024 aur Microsoft 365 ke liye. Word 2007 aur 2010, aur browser, Mac ya mobile wale Word par nahi chalta. API key, Codex ya Claude Desktop ki zaroorat nahi: AI aapke browser me, aapke apne account se chalta hai.
+Windows computer (Windows 7 ya naya) ke har Word ke liye: **Word 2007, 2010, 2013, 2016, 2019, 2021, 2024 aur Microsoft 365**. Browser, Mac ya mobile wale Word par nahi chalta. API key, Codex ya Claude Desktop ki zaroorat nahi: AI aapke browser me, aapke apne account se chalta hai.
 
 ## Ek baar ki setting
 
@@ -36,6 +36,7 @@ Bas Word me kaam karein.
 - **Word ke andar AI ka plugin** (add-in) laga ho, jaise ChatGPT ya Claude ka, to uska likha hua bhi apne aap set hota hai. Kabhi na ho to "Abhi set karo" dabayein.
 - Turant set karna ho to **"Abhi set karo"**.
 - **Wapas lena ho to Ctrl+Z:** Page Setter ka pichhla badlav ek saath wapas ho jata hai (AI ke jawab me kabhi do baar dabana pad sakta hai). Poori file ki setting wapas lene par us file me phir apne aap kuch nahi badalta, jab tak aap "Abhi set karo" na dabayein.
+- **Word 2007 me** har chhota badlav alag-alag wapas hota hai. Isliye wahan poora wapas lene ke liye Ctrl+Z kai baar dabayein, ya Word ki upar wali patti me Undo ke paas wale teer se sab ek saath chunein. Purani file ke liye "Purani copy kholo" sabse aasan hai.
 
 ## Grammar aur spelling
 
@@ -84,8 +85,8 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 
 ## Dhyan rakhein
 
-- Khali lines hat jati hain, taaki gap har jagah barabar rahe. Jahan khali jagah chahiye wahan **Shift+Enter**, naye page ke liye **Ctrl+Enter**.
-- **"Enable Editing":** e-mail ya internet se aayi file ko Word sirf padhne ke liye kholta hai. Upar peeli patti par "Enable Editing" dabane ke baad hi Page Setter us par kaam karta hai.
+- Khali lines hat jati hain, taaki gap har jagah barabar rahe. Sirf do table ke beech ek khali line rehti hai, warna Word dono ko ek table bana deta hai. Jahan khali jagah chahiye wahan **Shift+Enter**, naye page ke liye **Ctrl+Enter**.
+- **"Enable Editing":** e-mail ya internet se aayi file ko Word (2010 se) sirf padhne ke liye kholta hai. Upar peeli patti par "Enable Editing" dabane ke baad hi Page Setter us par kaam karta hai.
 - **Read Mode** me Word kuch badalne nahi deta. "Abhi set karo" dabane par, ya AI ka jawab aane par, Page Setter use band kar deta hai.
 - **OneDrive wali file** me AutoSave chalu ho to badlav usi samay save ho jate hain. Purani file pehle jaisi chahiye to "Purani copy kholo".
 - **Saath me likhne wale:** OneDrive ya SharePoint ka document kisi aur ke paas bhi khula ho to apne aap kuch nahi badalta. "Abhi set karo" tab bhi chalta hai.
@@ -104,6 +105,6 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 
 ## Code
 
-`src/` is the whole program (C# 3, .NET Framework 4, late-bound COM). `RUN-ALL.bat` compiles it, then starts it, the chosen AI and Word. Tests: see [tests](tests/README.md).
+`src/` is the whole program (C# 3, .NET Framework 3.5 or 4). It talks to Word through late-bound COM, and asks an older Word whether it has something before using it. `RUN-ALL.bat` compiles it, then starts it, the chosen AI and Word. Tests: see [tests](tests/README.md).
 
 The word lists `src/words-en.txt` and `src/words-hi.txt` are made from SCOWL, wordfreq (CC BY-SA 4.0) and codespell (CC BY-SA 3.0); their sources and licences are at the top of each file.

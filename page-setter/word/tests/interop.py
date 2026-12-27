@@ -1,4 +1,5 @@
-"""Reads Microsoft's Word interop assembly into {type: {member: {get,set,call,args,ret}}} and {enum: {name: value}}."""
+"""Reads Microsoft's Word interop assembly into {type: {member: {get,set,call,args,ret}}} and {enum: {name: value}}.
+interop.py Microsoft.Office.Interop.Word.dll out.json [WordApi.dll 14]    with the last two, without what came after that version"""
 import dnfile, json, sys, struct
 def sig_types(blob, pe):
     # method signature: [callconv][paramcount][ret][params...]; returns (n, ret, [params])
@@ -52,6 +53,19 @@ def load(path):
             e=m.setdefault(nm,{}); e[kind]={'n':n,'ret':ret,'params':ps,'names':opt}
         types[name]={'members':m,'bases':impl.get(idx,[])}
     return types,enums
+def later(path,version):
+    """(type, member) of all that came after this version of Word, as NetOffice's WordApi.dll says at each: [SupportByVersion("Word", 15, 16)]"""
+    T=dnfile.dnPE(path).net.mdtables; owner={}; out=set()
+    for t in T.TypeDef.rows:
+        for r in t.MethodList: owner['MethodDef',r.row_index]=str(t.TypeName)
+    for m in T.PropertyMap.rows:
+        for r in m.PropertyList: owner['Property',r.row_index]=str(m.Parent.row.TypeName)
+    for a in T.CustomAttribute.rows:
+        key=a.Parent.table.name,a.Parent.row_index; c=getattr(a.Type.row,'Class',None)
+        if key not in owner or not c or 'SupportByVersion' not in str(c.row.TypeName): continue
+        v=bytes(getattr(a.Value,'value',a.Value)); i=3+v[2]; n=int.from_bytes(v[i:i+4],'little')
+        if min(struct.unpack(f'<{n}d',v[i+4:i+4+8*n]))>version: out.add((owner[key],str(a.Parent.row.Name)))
+    return out
 if __name__=='__main__':
-    types,enums=load(sys.argv[1]); json.dump({'types':types,'enums':enums},open(sys.argv[2],'w'))
-    print(len(types),len(enums))
+    types,enums=load(sys.argv[1]); gone=[(t,m) for t,m in (later(sys.argv[3],float(sys.argv[4])) if len(sys.argv)>3 else ()) if types.get(t,{'members':{}})['members'].pop(m,None)]
+    json.dump({'types':types,'enums':enums},open(sys.argv[2],'w')); print(len(types),len(enums),len(gone))

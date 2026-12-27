@@ -27,7 +27,7 @@ def story():
     press('Chhode hue'); yield from until(lambda: len(wrong()) == 3); check('chhoda hua wapas', len(wrong()) == 3 and not os.path.exists(home + r'\chhode.txt'), wrong())
     # only the ticked ones are put right
     row(1, 10); yield 0.5; check('tick hata', [x[0] for x in rows()] == [True, False, True] and seen('Tick wali theek karo (2)', found()), rows())
-    n = d.undo; press('Tick wali'); yield from until(lambda: seen('2 galtiyan theek')); check('sirf tick wali theek hui', texts()[:2] == ['He goes to school every day.', 'Please recieve the zorblat quibblix, my friend.'], texts()); uniform(d, 'theek karne ke baad'); check('ek Ctrl+Z me wapas', d.undo == n + 1 and not d.empty, (n, d.undo, d.empty))
+    n = d.undo; press('Tick wali'); yield from until(lambda: seen('2 galtiyan theek')); check('sirf tick wali theek hui', texts()[:2] == ['He goes to school every day.', 'Please recieve the zorblat quibblix, my friend.'], texts()); uniform(d, 'theek karne ke baad'); check('ek Ctrl+Z me wapas (Word 2007 me har galti ke liye ek)', once(d, n) and seen('har galti ke liye ek baar') == (V == 12), (n, d.undo, d.empty, news()))
     yield from until(lambda: wrong() == ['recieve']); check('baaki list me, bina tick', [x[:2] for x in rows()] == [[False, 'recieve']], rows())
     row(0, 10); yield 0.4; press('Tick wali'); yield from until(lambda: seen('Koi galti nahi mili.')); check('sab theek', texts()[1] == 'Please receive the zorblat quibblix, my friend.' and seen('Koi galti nahi mili.'), texts())
     # behind a link, whose hidden part Word may or may not count; and text in Kruti Dev, which is no English

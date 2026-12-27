@@ -415,7 +415,8 @@ namespace PageSetter
         const string Rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", Type = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
 
         /// <param name="first">The document is empty, so a heading at the start is its title.</param>
-        public static void Docx(List<Block> all, string path, Standard s, bool first)
+        /// <param name="table">It comes right below a table.</param>
+        public static void Docx(List<Block> all, string path, Standard s, bool first, bool table)
         {
             if (first && all.Count > 1 && all[0].Kind == "h1")
             {
@@ -428,10 +429,9 @@ namespace PageSetter
             List<string> links = new List<string>();
             int[] open = null, last = null;                                     // the list being written: the kind (1 number, 2 bullet) and last number of each level
             int lists = 0;
-            bool table = false;
             foreach (Block b in all)
             {
-                if (b.Rows != null) { Table(b, body, links); table = true; continue; }
+                if (b.Rows != null) { if (table) body.Append("<w:p/>"); Table(b, body, links); table = true; continue; }       // with nothing between them, Word makes two tables one
                 string p = "";
                 if (b.Kind == "li")
                 {

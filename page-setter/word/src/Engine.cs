@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace PageSetter
@@ -15,35 +16,53 @@ namespace PageSetter
     {
         public IntPtr Window;
         public W App, Doc, Sel;
+        public string Name;
         public Seen Seen;
         public int Cursor;
+        bool behind;                                                            // its window shows another document now
 
         /// <summary>All that are open, the one used last first. More than one Word can be running, so each window is asked.</summary>
-        public static List<Here> All()
+        static List<Here> All()
         {
-            List<Here> all = new List<Here>();
+            List<Here> all = new List<Here>(), more = new List<Here>();
             foreach (IntPtr h in Native.WordWindows())
                 try
                 {
                     W win = Native.Word(h);
                     if (win == null) continue;
-                    Here w = new Here();
-                    w.Window = h; w.App = win.Obj("Application"); w.Doc = win.Obj("Document");
+                    Here w = One(h, win.Obj("Application"), win.Obj("Document"));
                     all.Add(w);
+                    if (win.Has("Hwnd")) continue;
+                    foreach (W doc in w.App.Obj("Documents").Each()) { Here b = One(h, w.App, doc); b.behind = true; more.Add(b); }        // Word 2007 and 2010 can keep several documents in one window
                 }
                 catch (WordShut) { }
+                catch (WordGone) { }                                            // that Word is just closing
                 catch (WordError) { }                                           // Word does not let us in there
+            foreach (Here b in more) if (!Is(all, b.Name)) all.Add(b);
             return all;
         }
 
-        public static bool Is(string name) { return All().Exists(delegate(Here w) { return w.Doc.Str("FullName") == name; }); }
+        static Here One(IntPtr h, W app, W doc) { Here w = new Here(); w.Window = h; w.App = app; w.Doc = doc; w.Name = doc.Str("FullName"); return w; }
+        static bool Is(List<Here> all, string name) { return all.Exists(delegate(Here w) { return w.Name == name; }); }
+        public static bool Is(string name) { return Is(All(), name); }
+
+        /// <summary>Tells of a name whether its document is still open. While another Word shows a dialog, that one cannot be asked, so any may be.</summary>
+        public static Predicate<string> Open()
+        {
+            List<Here> all;
+            try { all = All(); } catch (WordBusy) { return delegate { return true; }; }
+            return delegate(string name) { return Is(all, name); };
+        }
 
         /// <summary>The one with this bookmark.</summary>
         public static Here With(string mark) { return All().Find(delegate(Here w) { return w.Doc.Obj("Bookmarks").Yes("Exists", mark); }); }
+
+        /// <summary>Brings it before the user.</summary>
+        public void Front() { if (behind) Doc.Do("Activate"); Native.Front(Window); }
     }
 
     /// <summary>Where the user is in it.</summary>
-    struct Spot { public int End, Start, Stop, Cursor, Picked; public bool Table; }     // length of the text, the cursor's paragraph, the cursor (-1: in a header, footnote or text box), length of the selection
+    struct Spot { public int End, Start, Stop, Cursor, Picked; public bool Table; public string Near; }        // length of the text, the cursor's paragraph, the cursor (-1: in a header, footnote or text box), length of the selection, the text right before the cursor
 
     /// <summary>What is known about one open document.</summary>
     sealed class Seen
@@ -51,12 +70,13 @@ namespace PageSetter
         public string Name, Copy;                                               // Copy: how it was before the change of the whole document that is still going on
         public IntPtr Window;
         public int End, Start, Stop, Cursor, Picked, Count;                     // at the last look: length, the cursor's paragraph, the cursor, length of the selection, number of paragraphs
+        public string Near = "";                                                // and the text right before the cursor
         public int From = -1, To;                                               // text that changed and is not set yet
         public int Quiet;                                                       // looks without a change
         public DateTime Read;                                                   // when to look at the text again for mistakes
         public bool Ours, Pasted, Drawn;                                        // Ours: this document is already in standard; Drawn: something changed in the table the cursor is in
         public bool All, Typing;                                                // All: the whole document is to be set; Typing: because of a new line, so the user may go on in the empty one
-        public bool Whole, Off;                                                 // Whole: that has just been done, and nothing was written since; Off: the user has taken it back, so it is not done again without being asked
+        public bool Whole, Off;                                                 // Whole: that has been done, and still stands; Off: the user has taken it back, so it is not done again without being asked
     }
 
     sealed class Engine
@@ -69,6 +89,7 @@ namespace PageSetter
         public readonly Checker Checker;
 
         readonly List<Seen> seen = new List<Seen>();
+        Seen front;                                                             // the one of the last look
         readonly Queue<Order> orders = new Queue<Order>();
         readonly AutoResetEvent wake = new AutoResetEvent(false);
         volatile bool stopped;
@@ -98,7 +119,7 @@ namespace PageSetter
                 try { W.Patience = 0; Look(); failed = 0; wrong = null; }
                 catch (WordBusy) { }                                            // a menu or dialog is open in Word: next time
                 catch (Moved) { }                                               // the user went on typing: next time
-                catch (WordGone) { seen.Clear(); W.Closed(); }
+                catch (WordGone) { Close(IntPtr.Zero); }
                 catch (WordShut) { Wait("busy", "File sirf padhne ke liye khuli hai", "Word me upar peeli patti par 'Enable Editing' dabayein. Page Setter tabhi kaam kar payega."); }
                 catch (Exception e)
                 {
@@ -143,12 +164,12 @@ namespace PageSetter
             Copied();
             Here w = new Here();
             w.Window = Native.WordWindow();
-            if (w.Window == IntPtr.Zero) { seen.Clear(); W.Closed(); Wait("off", "Word band hai", "Word kholein. Page Setter apne aap jud jayega."); return; }
+            if (w.Window == IntPtr.Zero) { Close(IntPtr.Zero); Wait("off", "Word band hai", "Word kholein. Page Setter apne aap jud jayega."); return; }
             W win = Native.Word(w.Window);
-            if (win == null) { Wait("busy", "Word khula hai, document nahi", "Word me 'Blank document' chunein ya koi file kholein."); return; }
+            if (win == null) { Close(w.Window); Wait("busy", "Word khula hai, document nahi", "Word me 'Blank document' chunein, ya Ctrl+N dabayein, ya koi file kholein."); return; }
             w.App = win.Obj("Application");
-            if (int.Parse(w.App.Str("Version").Split('.')[0]) < 15) { Wait("busy", "Yeh Word purana hai", "Yeh Page Setter Word 2019 aur usse naye Word ke liye hai. Word 2007 ke liye pehle wali ZIP ka Page Setter chalayein."); return; }
-            if (w.App.Yes("IsSandboxed")) throw new WordShut();
+            if (int.Parse(w.App.Str("Version").Split('.')[0]) < 12) { Wait("busy", "Yeh Word purana hai", "Page Setter Word 2007 aur usse naye Word ke saath chalta hai."); return; }
+            if (w.App.Has("IsSandboxed") && w.App.Yes("IsSandboxed")) throw new WordShut();
             w.Doc = win.Obj("Document"); w.Sel = win.Obj("Selection");
             if (Setter.Open) Setter.Close(w.App);
             bool asked;
@@ -162,20 +183,20 @@ namespace PageSetter
 
             int grown = at.End - d.End, now = Native.Keys(), pressed = now | keys;      // Word may show the effect of a key only at the next look
             keys = now;
+            if ((d.Whole || d.Off) && (grown != 0 || (pressed & 1) != 0))       // the user may take back our setting of the whole document, at once or bit by bit, and bring it again
+            {
+                d.Ours = new Setter(w.App, w.Doc, S).Stands();
+                d.Off = !d.Ours;
+                if (d.Whole && d.Off) Tell("Setting wapas li gayi. Ab is document me apne aap kuch nahi badlega. Set karna ho to 'Abhi set karo' dabayein.");
+                d.Whole = d.Ours;
+            }
             if (grown == 0) d.Quiet++;
             else
             {
                 int fresh = grown + d.Picked;                                   // new letters: more than anyone types in the time, or Ctrl+V was pressed
                 bool key = fresh > 0 && (pressed & 2) != 0, pasted = key || fresh >= Math.Max(30, 25 * seconds);
                 d.Quiet = 0; d.Read = DateTime.MinValue;
-                if (d.Whole || d.Off)                                           // the user may take back our setting of the whole document, and bring it again
-                {
-                    d.Ours = new Setter(w.App, w.Doc, S).Stands();
-                    d.Off = !d.Ours;
-                    if (d.Whole && d.Off) Tell("Setting wapas li gayi. Ab is document me apne aap kuch nahi badlega. Set karna ho to 'Abhi set karo' dabayein.");
-                    d.Whole = false;
-                }
-                if (!key && (pressed & 1) != 0 || Setter.Back(w.Doc, at.End)) { d.From = -1; d.Pasted = d.Drawn = d.All = d.Typing = false; }       // the user takes something back: leave it so
+                if (!key && ((pressed & 1) != 0 || Setter.Back(w.Doc, at.End) && !Written(w.Doc, d, at, fresh))) { d.From = -1; d.Pasted = d.Drawn = d.All = d.Typing = false; }       // the user takes something back: leave it so
                 else if (at.Table) { d.Drawn = true; d.Pasted |= pasted; }
                 else if (at.Cursor >= 0)
                 {
@@ -188,7 +209,7 @@ namespace PageSetter
             }
             Note(d, at);
 
-            if (locked) { d.From = -1; Rest("Protected document ki jaanch nahi hoti."); Refuse("Yeh document protected hai. Word me Review > Restrict Editing > Stop Protection dabayein."); return; }
+            if (locked) { d.From = -1; Rest("Protected document ki jaanch nahi hoti."); Refuse("Yeh document protected hai. Word me Review > Restrict Editing (Word 2007 me Protect Document) > Stop Protection dabayein."); return; }
             if (Orders(w)) return;
             if (Answers(w)) return;
             try { Live(w, at.Table); }
@@ -199,34 +220,81 @@ namespace PageSetter
 
         static Spot Where(Here w)
         {
-            for (; ; )
+            for (int wrong = 0; ; )
             {
                 Spot s = new Spot();
-                s.End = w.Doc.Obj("Content").Int("End"); s.Cursor = -1;
-                if (w.Sel.Int("StoryType") == 1)
+                s.End = w.Doc.Obj("Content").Int("End"); s.Cursor = -1; s.Near = "";
+                try
                 {
-                    s.Cursor = w.Sel.Int("Start"); s.Picked = w.Sel.Int("End") - s.Cursor;
-                    W p = w.Sel.Obj("Paragraphs").Obj("First").Obj("Range");
-                    s.Start = p.Int("Start"); s.Stop = p.Int("End"); s.Table = w.Sel.Yes("Information", 12);
+                    if (w.Sel.Int("StoryType") == 1)
+                    {
+                        s.Cursor = w.Sel.Int("Start"); s.Picked = w.Sel.Int("End") - s.Cursor;
+                        W p = w.Sel.Obj("Paragraphs").Obj("First").Obj("Range");
+                        s.Start = p.Int("Start"); s.Stop = p.Int("End"); s.Table = w.Sel.Yes("Information", 12);
+                        s.Near = Text(w.Doc, s.Cursor, s.Cursor);
+                    }
+                    if (w.Doc.Obj("Content").Int("End") == s.End) return s;     // else something was written, pasted or taken out just now, and these do not belong together
                 }
-                if (w.Doc.Obj("Content").Int("End") == s.End) return s;         // else something was written or pasted just now, and these do not belong together
+                catch (WordError) { if (++wrong > 3) throw; }                   // the same: what was asked about is gone
             }
         }
 
-        static void Note(Seen d, Spot at) { d.End = at.End; d.Cursor = at.Cursor; d.Picked = at.Picked; if (at.Cursor >= 0) { d.Start = at.Start; d.Stop = at.Stop; } }
+        /// <summary>From a little before this place to there.</summary>
+        static string Text(W doc, int place, int to) { return to < 1 ? "" : doc.Obj("Range", Math.Max(0, place - 99), to).Str("Text"); }
 
-        /// <summary>What is known about this document. A new, empty one is set at once.</summary>
+        /// <summary>Whether what is new stands right behind what was before the cursor. Then the user has written or pasted it, even if the text was the same once before, and has not brought it back.</summary>
+        static bool Written(W doc, Seen d, Spot at, int fresh)
+        {
+            if (fresh < 1 || at.Cursor != d.Cursor + fresh) return false;
+            string text = Text(doc, d.Cursor, at.Cursor), near = Regex.Replace(d.Near, @"\S+\z", "");       // without the last word: Word may have corrected it when Enter was pressed
+            return text.StartsWith(near, StringComparison.Ordinal) && (d.Cursor > d.Start || text.Substring(near.Length).Trim('\r') != "");       // empty lines alone: we may have taken them out
+        }
+
+        static void Note(Seen d, Spot at) { d.End = at.End; d.Cursor = at.Cursor; d.Picked = at.Picked; d.Near = at.Near; if (at.Cursor >= 0) { d.Start = at.Start; d.Stop = at.Stop; } }
+
+        /// <summary>This window has no document any more, or, without one, Word is closed.</summary>
+        void Close(IntPtr window)
+        {
+            seen.RemoveAll(delegate(Seen s) { return window == IntPtr.Zero || s.Window == window; });
+            front = null;
+            if (window == IntPtr.Zero) W.Closed();
+        }
+
+        /// <summary>What is known about this document. When it is not the one of the last look, those that were closed are forgotten: they come again as they were saved.</summary>
         Seen Find(Here w)
         {
-            string name = w.Doc.Str("FullName");
-            foreach (Seen s in seen) if (s.Name == name) { s.Window = w.Window; return s; }
-            int end = w.Doc.Obj("Content").Int("End"), cursor = w.Sel.Int("Start");
-            foreach (Seen s in seen)                                            // saved under a new name, by the user or by Word itself: Microsoft 365 puts new documents into OneDrive, maybe right after a paste
-                if (s.Window == w.Window && (Math.Abs(end - s.End) < 30 || Math.Abs(cursor - s.Cursor - s.Picked - end + s.End) < 3) && !Here.Is(s.Name)) { s.Name = name; return s; }
-            seen.RemoveAll(delegate(Seen s) { return !Here.Is(s.Name); });
+            w.Name = w.Doc.Str("FullName");
+            if (front == null || front.Name != w.Name)
+            {
+                Predicate<string> open = Here.Open();
+                Seen d = seen.Find(delegate(Seen s) { return s.Name == w.Name; }) ?? Renamed(w, open);
+                seen.RemoveAll(delegate(Seen s) { return s != d && !open(s.Name); });
+                front = d ?? New(w);
+            }
+            front.Window = w.Window;
+            return front;
+        }
 
+        /// <summary>The one that was saved under this name now, by the user or by Word itself: Microsoft 365 puts new documents into OneDrive, maybe right after a paste.</summary>
+        Seen Renamed(Here w, Predicate<string> open)
+        {
+            int end = w.Doc.Obj("Content").Int("End"), cursor = w.Sel.Int("Start");
+            if (end < 2 || w.Doc.Str("Path") == "") return null;                // a new one, maybe in the window of one that was closed
+            Seen d = seen.Find(delegate(Seen s)
+            {
+                return s.Window == w.Window && (Math.Abs(end - s.End) < 30 || Math.Abs(cursor - s.Cursor - s.Picked - end + s.End) < 3) && !open(s.Name) &&
+                    s.Cursor < end && Text(w.Doc, s.Cursor, s.Cursor) == s.Near;
+            });
+            if (d != null) d.Name = w.Name;
+            return d;
+        }
+
+        /// <summary>One that was not open before. When it is empty, its page is set at once.</summary>
+        Seen New(Here w)
+        {
+            int end = w.Doc.Obj("Content").Int("End");
             Seen d = new Seen();
-            d.Name = name; d.Window = w.Window;
+            d.Name = w.Name; d.Window = w.Window;
             Setter.Close(w.App);
             bool file = w.Doc.Str("Path") != "";
             if (S.Auto && end < (file ? 2 : 120) && w.Doc.Int("ProtectionType") == -1 && w.Doc.Obj("Paragraphs").Int("Count") == 1 && !(file && Letterhead(w.Doc)))
@@ -350,17 +418,22 @@ namespace PageSetter
         Setter Part(Here w, int from, int to, bool pasted)
         {
             W.Patience = 5000;
-            while (from > 0)                                                    // now it is known what follows the line before: is it a heading? Empty lines between go too.
-            {
-                W p = w.Doc.Obj("Range", from - 1, from).Obj("Paragraphs").Obj("First").Obj("Range");
-                if (pasted && p.Str("Text") != "\r") break;
-                from = p.Int("Start");
-                if (p.Str("Text") != "\r") break;
-            }
+            from = Up(w.Doc, from);
+            if (from > 0 && !pasted) from = Before(w.Doc, from).Int("Start");   // now it is known what follows the line before: is it a heading?
             Setter s = new Setter(w.App, w.Doc, S);
             s.Typing = !pasted && w.Seen.Stop - w.Seen.Start == 1;
-            s.Part(from, to, w.Cursor, pasted);
+            s.Together(pasted, delegate { s.Part(from, to, w.Cursor, pasted); if (pasted) s.Above(from); });
             return s;
+        }
+
+        /// <summary>The line before this place.</summary>
+        static W Before(W doc, int place) { return doc.Obj("Range", place - 1, place).Obj("Paragraphs").Obj("First").Obj("Range"); }
+
+        /// <summary>This place, or where the empty lines right above it begin: they go too.</summary>
+        static int Up(W doc, int place)
+        {
+            for (W line; place > 0 && (line = Before(doc, place)).Str("Text") == "\r"; ) place = line.Int("Start");
+            return place;
         }
 
         /// <summary>The whole document, after keeping a copy of it as it was.</summary>
@@ -436,7 +509,7 @@ namespace PageSetter
             Checker.Corrected(done);
             Remember(w, w.Seen, size);
             w.Seen.Quiet = 3;                                                   // the new list at once
-            Tell(done.Count + (done.Count == 1 ? " galti theek ho gayi." : " galtiyan theek ho gayi.") + (left > 0 ? " " + left + " nahi badli ja saki, shayad unka vaakya badal gaya hai." : "") + (done.Count > 0 ? " Wapas chahiye to Word me Ctrl+Z dabayein." : ""));
+            Tell(done.Count + (done.Count == 1 ? " galti theek ho gayi." : " galtiyan theek ho gayi.") + (left > 0 ? " " + left + " nahi badli ja saki, shayad unka vaakya badal gaya hai." : "") + (done.Count > 0 ? " Wapas chahiye to Word me Ctrl+Z dabayein" + (done.Count == 1 || w.App.Has("UndoRecord") ? "." : ", har galti ke liye ek baar.") : ""));
         }
 
         /// <summary>Gives the text to the AI too: the paragraphs that are selected, else the next part of the document.</summary>
@@ -560,7 +633,7 @@ namespace PageSetter
                 string name = open.To.Name;
                 Forget(w);
                 Tell(n == 0 ? name + " ko koi galti nahi mili." : name + " ke " + n + " sujhaav galtiyon ki list me aa gaye.");
-                Native.Front(w.Window);
+                w.Front();
                 return;
             }
             List<Block> blocks = open.Html == null || Answer.IsMarkdown(text) ? Answer.Markdown(text) : Answer.Html(open.Html);
@@ -587,7 +660,7 @@ namespace PageSetter
                 Tell(problem + ", isliye jawab Notepad me khol diya. Wahan se copy karke Word me paste karein.");
             }
             Raise();
-            Native.Front((there ?? w).Window);
+            (there ?? w).Front();
         }
 
         /// <param name="marked">Whether the place for this answer is still there. If not, it goes to the cursor.</param>
@@ -600,7 +673,8 @@ namespace PageSetter
             if (!asked) p = r.Obj("Paragraphs").Obj("Last").Obj("Range");
             int a = p.Int("Start"), z = p.Int("End");
             string line = Line(p), all = doc.Obj("Content").Str("Text").Trim();
-            Answer.Docx(blocks, file, S, all == "" || asked && all == line);
+            bool instead = asked || line == "";                                 // the line with the question makes room for the answer; any other text stays, with the answer below it
+            Answer.Docx(blocks, file, S, all == "" || asked && all == line, instead && a > 0 && doc.Obj("Range", a - 1, a).Yes("Information", 12));
 
             string name = doc.Str("FullName");
             Seen d = seen.Find(delegate(Seen x) { return x.Name == name; });
@@ -612,8 +686,8 @@ namespace PageSetter
             {
                 s.Together(true, delegate                                       // one Ctrl+Z takes back the answer and the setting of it, and brings the question back
                 {
-                    if (asked || line == "") { if (z - 1 > a) doc.Obj("Range", a, z - 1).Do("Delete"); }       // the line with the question makes room for the answer
-                    else { doc.Obj("Range", z - 1, z - 1).Do("InsertAfter", "\r"); a = z; }                    // any other text stays, with the answer below it
+                    if (!instead) { doc.Obj("Range", z - 1, z - 1).Do("InsertAfter", "\r"); a = z; }
+                    else if (z - 1 > a) doc.Obj("Range", a, z - 1).Do("Delete");
                     int before = doc.Obj("Content").Int("End");
                     doc.Obj("Range", a, a).Do("InsertFile", file);
                     came = true; to = a + 1;                                    // whatever goes wrong from here on, it must not come in a second time
@@ -626,7 +700,9 @@ namespace PageSetter
                     w.Cursor = w.Sel.Int("StoryType") == 1 ? w.Sel.Int("Start") : -1;
                     d.End = size;
                     if (set && !d.Ours) { Whole(w); return; }
-                    if (set) s.Part(a, to, w.Cursor, false); else s.Tidy(a, to, w.Cursor);
+                    int top = Up(doc, a);
+                    if (!set) s.Tidy(a, to, w.Cursor);
+                    else { s.Part(top, to, w.Cursor, false); if (instead) s.Above(top); }
                     d.From = -1; d.Pasted = false;
                     Remember(w, d, size - s.Removed);
                 });

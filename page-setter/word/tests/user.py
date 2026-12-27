@@ -46,7 +46,7 @@ def check(what, ok, more=''):
     (good if ok else bad).append(what); print(('ok   ' if ok else 'FAIL ') + what + ('' if ok else '   ' + str(more)), flush=True)
 
 def uniform(doc, what):
-    """Every paragraph has the standard: one gap, one line spacing, one font; no empty lines except the last and the one with the cursor.
+    """Every paragraph has the standard: one gap, one line spacing, one font; no empty lines except the last, the one with the cursor and one between two tables.
     The first row of a table stays on the page of the second, unless it is long."""
     ps = doc.dump(); wrong = []
     pos = 0
@@ -61,13 +61,19 @@ def uniform(doc, what):
         if p['style'].startswith('TOC'): size = 12.0
         size = {'Title': 20.0, 'Heading 1': 16.0, 'Heading 2': 14.0}.get(p['style'], 12.0)
         if not p['text']:
-            if i < len(ps) - 1 and not cur: wrong.append(('empty', i))
+            if i < len(ps) - 1 and not cur and not (i and ps[i - 1]['cell'] and ps[i + 1]['cell']): wrong.append(('empty', i))
             continue
         if cur: continue
         gap = 8.0 if i and ps[i - 1]['cell'] else 0.0
         if (p['before'], p['after'], p['line'], p['size']) != (gap, 8.0, 18.0, size): wrong.append(p)
         if not fonts <= {'Times New Roman', 'Consolas'}: wrong.append((p, fonts))
     check(what + ': sab uniform', not wrong, wrong[:3])
+
+def tables(doc): return len({id(p.cell[0]) for p in doc.main.paras if p.cell})
+
+def once(doc, n=0):
+    """Whether all that came after step n is one step for Ctrl+Z. Word 2007 cannot put changes together: there each is a step of its own."""
+    return doc.undo > n if V == 12 else doc.undo == n + 1 and not doc.empty
 
 def page(doc, t=72.0, b=72.0, l=72.0, r=72.0):
     g = doc.page
