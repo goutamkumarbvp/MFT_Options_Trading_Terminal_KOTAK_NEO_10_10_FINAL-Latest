@@ -317,6 +317,7 @@ class Paragraph(Com):
         i = s.i() + n
         return Paragraph(s.st, s.st.paras[i]) if i < len(s.st.paras) else None
     def OutlineLevel(s): return s.st.doc.styles[s.p.style].get('level', 10)
+    def Alignment(s): return s.st.doc.form(s.p, 'Alignment')
     def Format(s): return s.Range().ParagraphFormat()
     def Style(s): return Style(s.st.doc, s.p.style)
     def set_Style(s, v):

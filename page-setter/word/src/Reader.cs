@@ -19,7 +19,7 @@ namespace PageSetter
         public W Range { get { return Doc.Obj("Range", Start, End); } }
 
         /// <summary>Word's object for it.</summary>
-        public W P { get { return p ?? (p = Range.Obj("Paragraphs").Obj("First")); } }
+        public W P { get { return p ?? (p = Range.Obj("Paragraphs").Obj("First")); } set { p = value; } }
 
         /// <summary>Whether all its letters are bold. Word is asked only about the few lines that would be a heading then.</summary>
         public bool Bold { get { if (Weight == Look.Any && Doc != null) Weight = Range.Obj("Font").Int("Bold"); return Weight == -1; } }
@@ -150,7 +150,19 @@ namespace PageSetter
                 int n = one ? Math.Min(1, r.Obj("ListFormat").Int("ListType")) : r.Obj("ListParagraphs").Int("Count");
                 if (n > 0 && n < j - i) left |= Item; else for (k = i; k < j; k++) ps[k].List = n > 0;
             }
-            if (left != 0) for (int step = j - i > 8 ? (j - i + 1) / 2 : 1; i < j; i += step) See(ps, i, Math.Min(j, i + step), left);
+            if (left == 0) return;
+            if (j - i > 8) { k = (i + j) / 2; See(ps, i, k, left); See(ps, k, j, left); return; }
+            for (W p = null; i < j; i++)                                        // a few: from one to the next
+            {
+                if ((left & (Level | Side)) != 0)
+                {
+                    ps[i].P = p = p == null ? ps[i].P : p.Obj("Next");
+                    if (p == null) throw new Moved();
+                    if ((left & Side) != 0) ps[i].Align = p.Int("Alignment");
+                    if ((left & Level) != 0 && (k = p.Int("OutlineLevel")) < 10) ps[i].Role = "h" + Math.Min(3, k);
+                }
+                if ((left & (Face | Item)) != 0) See(ps, i, i + 1, left & (Face | Item));
+            }
         }
 
         // ---------- fonts ----------
@@ -196,39 +208,39 @@ namespace PageSetter
         }
 
         /// <summary>The pieces of a paragraph that have one font each, with its name.</summary>
-        public List<KeyValuePair<string, W>> Pieces(Para x)
+        public List<KeyValuePair<string, Place>> Pieces(Para x, Place place)
         {
-            List<KeyValuePair<string, W>> all = new List<KeyValuePair<string, W>>();
+            List<KeyValuePair<string, Place>> all = new List<KeyValuePair<string, Place>>();
             string text = x.Text.Replace('\n', '\v') + "\r";
-            Pieces(x.Start, x.End, text.Length == x.End - x.Start ? text : null, all);
+            Pieces(x.Start, x.End, place, text.Length == x.End - x.Start ? text : null, all);
             return all;
         }
 
         /// <summary>The same for a table. When all its fonts are ordinary ones, it is one piece.</summary>
-        public List<KeyValuePair<string, W>> Pieces(W table)
+        public List<KeyValuePair<string, Place>> Pieces(Place table)
         {
-            List<KeyValuePair<string, W>> all = new List<KeyValuePair<string, W>>();
-            string name = table.Obj("Font").Str("Name"), text = table.Str("Text").Replace("\r\a", "\a");
-            int a = table.Int("Start"), b = table.Int("End");
-            if (name == "" && b - a > 300)
+            List<KeyValuePair<string, Place>> all = new List<KeyValuePair<string, Place>>();
+            string name = table.Font.Str("Name"), text = table.Text.Str("Text").Replace("\r\a", "\a");
+            if (name != "") { Fonts.Count(text, Written(name)); all.Add(new KeyValuePair<string, Place>(name, table)); return all; }
+            int a = table.Text.Int("Start"), b = table.Text.Int("End");
+            if (b - a > 60)
             {
-                if (area == null || b > area.Int("End")) Area(table);
+                if (area == null || b > area.Int("End")) Area(table.Text);
                 if (Ordinary) name = Fonts.Several;
             }
-            if (name == "") Pieces(a, b, text.Length == b - a ? text : null, all);
-            else { Fonts.Count(text, Written(name)); all.Add(new KeyValuePair<string, W>(name, table)); }
+            Pieces(a, b, table, text.Length == b - a ? text : null, all, name);
             return all;
         }
 
+        void Pieces(int a, int b, Place place, string text, List<KeyValuePair<string, Place>> all) { Pieces(a, b, place, text, all, place.Font.Str("Name")); }
+
         /// <param name="text">What stands there, or null when that does not show where each letter is.</param>
-        void Pieces(int a, int b, string text, List<KeyValuePair<string, W>> all)
+        void Pieces(int a, int b, Place place, string text, List<KeyValuePair<string, Place>> all, string name)
         {
-            W r = doc.Obj("Range", a, b);
-            string name = r.Obj("Font").Str("Name");
             if (name != "" || b - a < 2)
             {
-                Fonts.Count(text ?? r.Str("Text"), Written(name));
-                all.Add(new KeyValuePair<string, W>(name, r));
+                Fonts.Count(text ?? place.Text.Str("Text"), Written(name));
+                all.Add(new KeyValuePair<string, Place>(name, place));
                 return;
             }
             int half = 0;
@@ -239,7 +251,8 @@ namespace PageSetter
                 int word = text == null ? -1 : text.IndexOf(' ', half);
                 if (word > 0 && word < b - a - 1) half = word + 1;
             }
-            Pieces(a, a + half, text == null ? null : text.Substring(0, half), all); Pieces(a + half, b, text == null ? null : text.Substring(half), all);
+            Pieces(a, a + half, new Place(doc.Obj("Range", a, a + half)), text == null ? null : text.Substring(0, half), all);
+            Pieces(a + half, b, new Place(doc.Obj("Range", a + half, b)), text == null ? null : text.Substring(half), all);
         }
 
         /// <summary>Another font mostly begins where another kind of letter does: 1 is the end of a line, 2 are arrows, signs and emojis.</summary>

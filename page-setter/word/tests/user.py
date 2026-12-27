@@ -132,9 +132,13 @@ def still(x, y):
     while n < 6 and time.time() - t < 3:
         if win32api.GetCursorPos() == (x, y): n += 1; time.sleep(0.05)
         else: win32api.SetCursorPos((x, y)); n = 0
-def at(x, y): still(x, y); win32api.mouse_event(2, 0, 0, 0, 0); win32api.mouse_event(4, 0, 0, 0, 0)
+def at(x, y, on=0):
+    """A click. On: the window that should get it. Windows lets no program put another one's window before the one in use, except for a moment above all."""
+    still(x, y); h = win32gui.GetAncestor(win32gui.WindowFromPoint((x, y)), 2); on = on and win32gui.GetAncestor(on, 2)
+    if on and h != on: print('covered:', (x, y), win32gui.GetWindowText(h), win32gui.GetWindowRect(h), 'is before', win32gui.GetWindowText(on), win32gui.GetWindowRect(on), flush=True); aside(lambda: [win32gui.SetWindowPos(on, z, 0, 0, 0, 0, 0x13) for z in (-1, -2)])
+    win32api.mouse_event(2, 0, 0, 0, 0); win32api.mouse_event(4, 0, 0, 0, 0)
 def click(text, dx=None, of=None):
-    t, h, r, v = next(c for c in controls(of, True) if c[0] == text and c[3]); at(r[0] + (dx or (r[2] - r[0]) // 2), (r[1] + r[3]) // 2)
+    t, h, r, v = next(c for c in controls(of, True) if c[0] == text and c[3]); at(r[0] + (dx or (r[2] - r[0]) // 2), (r[1] + r[3]) // 2, h)
 def keys(s):
     for c in s: k = 0xBE if c == '.' else 9 if c == '\t' else ord(c); win32api.keybd_event(k, 0, 0, 0); win32api.keybd_event(k, 0, 2, 0)
 def news():

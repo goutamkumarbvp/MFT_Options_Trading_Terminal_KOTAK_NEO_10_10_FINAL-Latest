@@ -665,7 +665,7 @@ namespace PageSetter
                 if (looks[i] == null || ps[i].Font != "") continue;             // it has more than one font
                 Look k = looks[i];
                 string role = roles[i];
-                foreach (KeyValuePair<string, W> x in reader.Pieces(ps[i])) { string name = x.Key; W font = x.Value.Obj("Font"); all.Add(delegate { Font(font, name, k, role); }); }
+                foreach (KeyValuePair<string, Place> x in reader.Pieces(ps[i], all.At(i, i))) { string name = x.Key; W font = x.Value.Font; all.Add(delegate { Font(font, name, k, role); }); }
             }
             all.Add(
                 delegate(int i) { string name = ps[i].Font; Look k = looks[i]; return name == "" || t == null && Fonts.OldHindi(name) ? null : name + "|" + k.Font + "|" + k.Hindi + "|" + k.Size + "|" + k.SizeBi + (Plan.Head(roles[i]) ? roles[i] : ""); },
@@ -839,14 +839,15 @@ namespace PageSetter
 
         void Table(W table, bool pasted)
         {
-            W r = table.Obj("Range"), p = r.Obj("ParagraphFormat"), f = r.Obj("Font");
+            Place r = new Place(table.Obj("Range"));
+            W p = r.Lines, f = r.Font;
             Look k = s.Of("table").Copy();
             if (Columns(table) > 6) { k.Size *= 0.8; k.SizeBi *= 0.8; }
             k.Size = Math.Round(k.Size * 2) / 2; k.SizeBi = Math.Round(k.SizeBi * 2) / 2;
             Space(p, k, 0, 0);
             if (p.Int("Alignment") == 3) p.Set("Alignment", 0);
             Lead(table);
-            foreach (KeyValuePair<string, W> x in reader.Pieces(r)) Font(x.Value.Obj("Font"), x.Key, k, "table");
+            foreach (KeyValuePair<string, Place> x in reader.Pieces(r)) Font(x.Value.Font, x.Key, k, "table");
             if (pasted)
                 try
                 {

@@ -37,6 +37,10 @@ The work folder needs:
 - The names in Excel, made in the same way: `excel12.json`, `excel14.json` and `excel15.json`, with the dll of Microsoft.Office.Interop.Excel 12.0.4518.1014, 14.0.0 and 15.0.4420.1017.
 - Xvfb.
 
+## On a real Windows
+
+`windows.py` runs on GitHub's Windows with every pull request that changes something here (`.github/workflows/page-setter.yml`): `RUN-ALL.bat` as a user starts it, the quick checks with Windows' own compiler, then the tests that need no browser. There is no Word on it, so these run against the stand-in too. The results are shown at the pull request; logs and pictures of the screen are in the artifact of the run.
+
 ## The word lists
 
 `words.py` makes `src/words-en.txt` and `src/words-hi.txt` for the spelling checker. Where to get SCOWL, wordfreq and codespell, and the order of the arguments, is written at its top.
