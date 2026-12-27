@@ -52,7 +52,7 @@ def story():
     yield from v.line('/gemini nayi chat me poocho'); yield from waiting(n); check('usi chat me sawal', asked()[-1]['url'] == '' and asked()[-1]['files'] == [], asked()[-1])
 
     # a file that is not there any more
-    yield from until(lambda: 'Nayi chat ka jawab.' in texts(e)); yield from settled(4); os.remove(staff); n = len(asked()); app.front(e); yield 0.4; v.click(e.main.end - 1); yield from v.line('/gpt bina file'); yield from until(lambda: seen('ab apni jagah par nahi hai')); check('file hat chuki: bataya', seen("File 'Staff Data.xlsx' ab apni jagah par nahi hai") and len(asked()) == n and seen('Yahan mouse se kheench kar'), news())
+    yield from until(lambda: 'Nayi chat ka jawab.' in texts(e)); yield from settled(4); os.remove(staff); n = len(asked()); app.front(e); yield 0.4; v.click(e.main.end - 1); yield from v.line('/gpt bina file'); yield from until(lambda: seen('ab apni jagah par nahi hai') and seen('Yahan mouse se kheench kar')); check('file hat chuki: bataya', seen("File 'Staff Data.xlsx' ab apni jagah par nahi hai") and len(asked()) == n and seen('Yahan mouse se kheench kar'), news())
     v.click(e.main.end - 2); yield 0.4; User.key(None, 'ctrl', 'alt', 'g'); yield from waiting(n); check('phir bina file ke gaya', 'bina%20file' in asked()[-1]['url'] and asked()[-1]['files'] == [], asked()[-1])
 
 check('poora hua', run(story(), 200)); finish()
