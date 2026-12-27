@@ -183,7 +183,7 @@ namespace PageSetter
             string all = File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(Tests).Assembly.Location), "answer.md"));
             for (int i = 0; i < all.Length; i += 7) { Answer.Markdown(all.Substring(i)); Answer.Markdown(all.Substring(0, i)); Answer.Html(all.Substring(i)); }
             string file = Path.GetTempFileName();
-            Answer.Docx(Answer.Markdown(all), file, new Standard(), true);
+            Answer.Docx(Answer.Markdown(all), file, new Standard(), true, false);
             Is("docx", Encoding.ASCII.GetString(File.ReadAllBytes(file), 0, 2), "PK");
             File.Delete(file);
 

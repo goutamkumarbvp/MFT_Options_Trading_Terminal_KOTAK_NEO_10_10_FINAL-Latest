@@ -11,7 +11,7 @@ def story():
     yield 4
     check('sawal, link aur doosre page ki copy ko jawab nahi samjha', texts()[0].startswith('/gpt'), texts())
     yield from until(lambda: front() == 'OpusApp'); yield from settled()
-    show(d); check('jawab ek Ctrl+Z me wapas', d.undo == 1 + app.joins and not d.empty, (d.undo, d.empty))
+    show(d); check('jawab ek Ctrl+Z me wapas', once(d, app.joins), (d.undo, d.empty))
     t = texts(); x = {p['text']: p for p in d.dump()}
     check('poora jawab Word me aaya', t[0] == 'दिवाली पर निबंध' and 'मुख्य दिन' in t and 'मिठाई' in t and 'भाई दूज' in t and any('done' in s for s in t), t)
     check('/gpt line hat gayi', not any('/gpt' in s for s in t), t)
@@ -34,4 +34,13 @@ def story():
     u.put('/gpt ' + big); yield 2; yield from u.enter(); yield from until(lambda: 'Lambe sawal ka jawab yeh hai.' in texts()); yield from settled()
     a = asked()[-1]; check('lamba sawal clipboard se gaya', a['url'] == 'https://chatgpt.com/' and a['q'].startswith('lamba bahut'), (a['url'], a['q'][:60]))
     check('lambe sawal ka jawab aaya', 'Lambe sawal ka jawab yeh hai.' in texts(), texts()[-3:]); uniform(d, 'ant')
-run(story(), 75); finish()
+    # the answer stands below a line that was written before: now it is a title
+    x = Doc('Document2'); app.show(x); v = User(x); yield from until(lambda: page(x)); yield 0.6
+    yield from v.line('Mera Shehar'); yield from v.enter(); yield from v.enter(); yield 1; yield from v.line('/gpt shehar ke baare me ek paragraph'); yield from until(lambda: len(x.dump()[-2]['text']) > 80); yield from settled()
+    check('jawab ke upar likhi line: title bani, khali lines hati', [p['style'] for p in x.dump()] == ['Title', 'Normal', 'Normal'], x.dump()); uniform(x, 'title ke neeche jawab')
+    # an answer of two tables, and one more right below them: they do not become one
+    v.click(x.main.end - 1); yield 0.7; two = ['Shehar', 'Rajya', '', 'Jaipur', 'Rajasthan', '', '', 'Nadi', 'Lambai', '', 'Ganga', '2525 km', '', '']; t = [p['text'] for p in x.dump()][:2]
+    for n in (1, 2):
+        yield from v.line('/gpt taalika ' + str(n)); yield from until(lambda: tables(x) >= 2 * n); yield from settled()
+        check(f'do table ka jawab, baar {n}: sab alag', tables(x) == 2 * n and [p['text'] for p in x.dump()] == t + two * n, x.dump()); uniform(x, f'do table ka jawab, baar {n}')
+run(story(), 85); finish()

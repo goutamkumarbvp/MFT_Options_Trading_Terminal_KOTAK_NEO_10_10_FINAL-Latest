@@ -1,5 +1,5 @@
 // A thin late-bound layer over Word's object model. Names are looked up while the program runs, so one program works
-// with Word 2019, 2021, 2024 and Microsoft 365, in 32 and 64 bit, without Microsoft's interop files.
+// with Word 2007 and every later version, in 32 and 64 bit, without Microsoft's interop files.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -55,6 +55,9 @@ namespace PageSetter
         static double Num(object r) { return r is bool ? ((bool)r ? -1 : 0) : r is int ? (int)r : r is double ? (double)r : 0; }
         public bool Yes(string name, params object[] a) { return Num(name, a) != 0; }
 
+        /// <summary>Whether this Word has it at all: Word 2007 and 2010 lack some of what later ones have.</summary>
+        public bool Has(string name) { int id; return Ask(name, out id) >= 0; }
+
         /// <summary>The members of a collection.</summary>
         public IEnumerable<W> Each() { for (int i = 1, n = Int("Count"); i <= n; i++) yield return Obj("Item", i); }
 
@@ -102,14 +105,20 @@ namespace PageSetter
         int Id(string name)
         {
             string key = type + "." + name;
-            int id = 0;
+            int id;
             if (type != null && ids.TryGetValue(key, out id)) return id;
-            Guid none = Guid.Empty;
-            IntPtr s = Marshal.StringToCoTaskMemUni(name);
-            try { Check(Keep(delegate { return ((IDispatchRaw)raw).GetIDsOfNames(ref none, ref s, 1, Lcid, out id); }), IntPtr.Zero, key); }
-            finally { Marshal.FreeCoTaskMem(s); }
+            Check(Ask(name, out id), IntPtr.Zero, key);
             if (type != null) ids[key] = id;
             return id;
+        }
+
+        int Ask(string name, out int id)
+        {
+            Guid none = Guid.Empty;
+            int n = 0;
+            IntPtr s = Marshal.StringToCoTaskMemUni(name);
+            try { return Keep(delegate { return ((IDispatchRaw)raw).GetIDsOfNames(ref none, ref s, 1, Lcid, out n); }); }
+            finally { Marshal.FreeCoTaskMem(s); id = n; }
         }
 
         delegate int Work();
@@ -268,7 +277,7 @@ namespace PageSetter
                 try
                 {
                     W active = Take(p, "Application").Obj("ActiveWindow");
-                    if (active.Int("Hwnd") == (int)h.ToInt64()) return active;
+                    if (active.Has("Hwnd") ? active.Int("Hwnd") == (int)h.ToInt64() : Title(h).StartsWith(active.Str("Caption"))) return active;
                 }
                 catch (WordError) { }                                           // it has no document
             if (page == IntPtr.Zero) return null;                               // Word is open without a document

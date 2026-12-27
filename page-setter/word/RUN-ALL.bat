@@ -1,5 +1,5 @@
 @echo off
-rem Starts everything together: Page Setter, the AI chosen there (ChatGPT, Claude, Gemini or the user's own), and Microsoft Word (2019 or later).
+rem Starts everything together: Page Setter, the AI chosen there (ChatGPT, Claude, Gemini or the user's own), and Microsoft Word (2007 or later).
 rem Page Setter is built from the src folder by the C# compiler that is part of Windows, the first time and whenever src has changed.
 rem Nothing is downloaded. The program goes to %LOCALAPPDATA%\PageSetter.
 setlocal
@@ -22,7 +22,7 @@ if not errorlevel 1 goto run
 :build
 set "net=%WINDIR%\Microsoft.NET"
 set "csc="
-for %%d in ("%net%\Framework64\v4.0.30319" "%net%\Framework\v4.0.30319") do if not defined csc if exist "%%~d\csc.exe" set "csc=%%~d\csc.exe"
+for %%d in ("%net%\Framework64\v4.0.30319" "%net%\Framework\v4.0.30319" "%net%\Framework64\v3.5" "%net%\Framework\v3.5") do if not defined csc if exist "%%~d\csc.exe" set "csc=%%~d\csc.exe"
 if not defined csc (
   echo  Is computer par Microsoft .NET Framework nahi mila. Yahan se .NET Framework 4.8 install karein, phir RUN-ALL.bat dobara chalayein:
   echo  https://dotnet.microsoft.com/download/dotnet-framework/net48

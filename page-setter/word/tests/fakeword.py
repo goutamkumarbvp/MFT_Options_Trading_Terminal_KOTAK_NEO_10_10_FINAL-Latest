@@ -1,5 +1,5 @@
-"""A stand-in for Word 2019 and later, in its own process, with Word's window classes and COM objects.
-Strict: a name that Microsoft's interop file for Word 2013 and later does not have is refused, and so is a wrong number of arguments."""
+"""A stand-in for Word 2007 and every later version, in its own process, with Word's window classes and COM objects.
+Strict: a name that this version of Word does not have is refused, and so is a wrong number of arguments."""
 import copy, ctypes, json, os, re, subprocess, sys, time, zipfile, weakref
 import pythoncom, win32gui, win32con, win32api, win32event, winerror
 from ctypes import wintypes
@@ -11,12 +11,13 @@ import lxml.etree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ['PS_OUT']                                                       # the work folder
-LIST = json.load(open(os.path.join(OUT, 'word15.json')))['types']
+VERSION = os.environ.get('PS_WORD') or '16.0'; V = int(float(VERSION))           # 12.0 = Word 2007, 14.0 = 2010, 15.0 = 2013, 16.0 = 2016 and every later one
+NEWEST, LIST = (json.load(open(os.path.join(OUT, f'word{v}.json')))['types'] for v in (15, min(V, 15)))
 PIA = {'Application': '_Application', 'Document': '_Document', 'Font': '_Font', 'ParagraphFormat': '_ParagraphFormat'}
 UNDEF = 9999999
 AUTO = -16777216
 calls = {}
-NAMES = dict(enumerate(sorted({m for t in LIST.values() for m in t['members']}), 1000)); NUMBERS = {name: n for n, name in NAMES.items()}          # the same in every Word, as those of its type library
+NAMES = dict(enumerate(sorted({m for t in NEWEST.values() for m in t['members']}), 1000)); NUMBERS = {name: n for n, name in NAMES.items()}          # the same in every Word, as those of its type library
 R4 = lambda v: VARIANT(pythoncom.VT_R4, float(v))
 
 
@@ -132,7 +133,7 @@ class Story:
         if head: new[0].chars = head + new[0].chars
         p.chars = tail
         if last_joins: p.chars = new[-1].chars + p.chars; new = new[:-1]
-        s.paras[i:i] = new
+        s.paras[i:i] = new; s.meld()
     def delete(s, a, b):
         b = min(b, s.end)
         if b == s.end:                                                          # the last mark stays
@@ -151,7 +152,15 @@ class Story:
             x, y = s.paras[i], s.paras[j]
             if k == 0: y.chars = y.chars[m:]; del s.paras[i:j]                  # whole paragraphs go; the one behind keeps its look
             else: y.chars = x.chars[:k] + y.chars[m:]; y.style, y.d, y.lst = x.style, x.d, x.lst; del s.paras[i:j]
+            s.meld()
         s.shift(a, b - a, 0)
+    def meld(s):
+        """Two tables with nothing between them are one."""
+        for x, y in zip(s.paras, s.paras[1:]):
+            if x.cell and y.cell and x.cell[0] is not y.cell[0]:
+                t, old, n = x.cell[0], y.cell[0], x.cell[1] + 1
+                for p in s.paras:
+                    if p.cell and p.cell[0] is old: p.cell = (t, p.cell[1] + n, p.cell[2])
     def tables(s, a, b):
         out = []
         for i in s.pars(a, b):
@@ -166,15 +175,17 @@ PARA0 = dict(Alignment=0, SpaceBefore=0.0, SpaceAfter=8.0, SpaceBeforeAuto=0, Sp
 
 
 def styles(new=False):
-    """The styles of a new document in Word 2019 and 2021, or in Microsoft 365 since it writes in Aptos."""
-    def head(n, size, before, color): return dict(name=f'Heading {n}', font=dict(Name=face, Size=size, SizeBi=size, Color=color), para=dict(SpaceBefore=before, SpaceAfter=4.0 if new else 0.0, KeepWithNext=-1), next=-1, level=n)
-    face = 'Aptos Display' if new else 'Calibri Light'
+    """The styles of a new document in Word 2007 and 2010, in Word 2013 to 2021, or in Microsoft 365 since it writes in Aptos."""
+    old = V < 15
+    def head(n, size, before, color): return dict(name=f'Heading {n}', font=dict(Name=face, Size=size, SizeBi=size, Color=color, **(dict(Bold=-1, BoldBi=-1) if old else {})), para=dict(SpaceBefore=before, SpaceAfter=4.0 if new else 0.0, KeepWithNext=-1), next=-1, level=n)
+    face = 'Cambria' if old else 'Aptos Display' if new else 'Calibri Light'
     return {
-        -1: dict(name='Normal', font=dict(Name='Aptos', Size=12.0, SizeBi=12.0) if new else {}, para=dict(Line=13.9) if new else {}, next=-1),
-        -63: dict(name='Title', font=dict(Name=face, Size=28.0, SizeBi=28.0, Spacing=-0.5), para=dict(SpaceAfter=4.0 if new else 0.0, Rule=5, Line=12.0), next=-1, tight=True),
-        -2: head(1, 20.0, 18.0, 0x61470F) if new else head(1, 16.0, 12.0, 0x96542F),
-        -3: head(2, 16.0, 8.0, 0x61470F) if new else head(2, 13.0, 2.0, 0x96542F),
-        -4: head(3, 14.0, 8.0, 0x61470F) if new else head(3, 12.0, 2.0, 0x63371F),
+        -1: dict(name='Normal', font=dict(Name='Aptos', Size=12.0, SizeBi=12.0) if new else {}, para=dict(SpaceAfter=10.0, Line=13.8) if old else dict(Line=13.9) if new else {}, next=-1),
+        -63: dict(name='Title', font=dict(Name=face, Size=26.0, SizeBi=26.0, Spacing=0.25, Color=0x5D3617), para=dict(SpaceAfter=15.0, Rule=5, Line=12.0), next=-1, tight=True, border=1) if old else
+             dict(name='Title', font=dict(Name=face, Size=28.0, SizeBi=28.0, Spacing=-0.5), para=dict(SpaceAfter=4.0 if new else 0.0, Rule=5, Line=12.0), next=-1, tight=True),
+        -2: head(1, 14.0, 24.0, 0x916F36) if old else head(1, 20.0, 18.0, 0x61470F) if new else head(1, 16.0, 12.0, 0x96542F),
+        -3: head(2, 13.0, 10.0, 0x916F36) if old else head(2, 16.0, 8.0, 0x61470F) if new else head(2, 13.0, 2.0, 0x96542F),
+        -4: head(3, 11.0, 10.0, 0x916F36) if old else head(3, 14.0, 8.0, 0x61470F) if new else head(3, 12.0, 2.0, 0x63371F),
         -20: dict(name='TOC 1', font={}, para=dict(SpaceAfter=5.0), next=-1),
         -21: dict(name='TOC 2', font={}, para=dict(SpaceAfter=5.0, LeftIndent=11.0), next=-1),
         -180: dict(name='List Paragraph', font={}, para=dict(LeftIndent=36.0), next=-180, tight=True),
@@ -267,7 +278,7 @@ class Coll(Com):
 class Paragraph(Com):
     T = 'Paragraph'
     def __init__(s, story, p): s.st = story; s.p = p
-    def i(s): return s.st.paras.index(s.p)
+    def i(s): return s.st.paras.index(s.p) if s.p in s.st.paras else fail('Object has been deleted.')
     def Range(s): a = s.st.start(s.i()); return Range(s.st, a, a + len(s.p))
     def Next(s, n=1):
         i = s.i() + n
@@ -502,6 +513,7 @@ class Window(Com):
     def Document(s): return s.d.obj()
     def Selection(s): return s.d.sel
     def Hwnd(s): return s.d.hwnd
+    def Caption(s): return s.d.name
     def View(s): return View(s.d)
 
 
@@ -551,6 +563,7 @@ class Document(Com):
     def Styles(s): return Styles(s.d)
     def Bookmarks(s): return Bookmarks(s.d.main)
     def ActiveWindow(s): return Window(s.d)
+    def Activate(s): app.front(s.d)
     def CoAuthoring(s):
         if '://' not in s.d.path: fail('This command is not available.')
         return CoAuthoring(s.d)
@@ -705,21 +718,24 @@ while win32gui.IsWindow(up): win32gui.PumpWaitingMessages(); time.sleep(0.05)"""
 
 class App:
     def __init__(s):
-        s.docs = []; s.opened = []; s.updating = True; s.version = '16.0'; s.joins = False; s.codes = False; s.hooks = []; s.keep = {}
+        s.docs = []; s.opened = []; s.updating = True; s.version = VERSION; s.joins = False; s.codes = False; s.hooks = []; s.keep = {}
     def before(s, ob, name, kind, args):
         for h in list(s.hooks): h(ob, name, kind, args)
     def windows(s):
         wc = win32gui.WNDCLASS(); wc.lpszClassName = 'OpusApp'; wc.hbrBackground = win32con.COLOR_WINDOW + 1; wc.lpfnWndProc = {}; win32gui.RegisterClass(wc)
         wc = win32gui.WNDCLASS(); wc.lpszClassName = '_WwG'; wc.hbrBackground = win32con.COLOR_WINDOW + 1; wc.lpfnWndProc = {0x3D: s.getobject}; win32gui.RegisterClass(wc)
-    def show(s, doc):
-        doc.hwnd = s.frame(doc.name + ('  [Protected View]' if doc.shut == 'title' else '') + ' - Word')
+    def show(s, doc, within=None):
+        """In a window of its own, or, as Word 2007 and 2010 can do it, in that of another document, which is then behind it."""
+        doc.hwnd = within.hwnd if within else s.frame(doc.name + (('  [Protected View]' if V > 14 else ' (Protected View)') if doc.shut == 'title' else '') + (' - Word' if V > 14 else ' - Microsoft Word'))
         if doc.shut == 'process': doc.pane = 0; subprocess.Popen([sys.executable, '-c', PANE, str(doc.hwnd)])
         else: doc.pane = win32gui.CreateWindow(doc.drawn, '', win32con.WS_CHILD | win32con.WS_VISIBLE, 0, 40, 740, 560, doc.hwnd, 0, 0, None)
         s.docs.insert(0, doc); s.front(doc)
     def register(s): pythoncom.RegisterActiveObject(wrap(Application(), usePolicy=Strict), '{000209FF-0000-0000-C000-000000000046}', 0)        # as Word does when it loses the focus
     def frame(s, title): return win32gui.CreateWindow('OpusApp', title, win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE, 40, 60, 760, 640, 0, 0, 0, None)
-    def front(s, doc): win32gui.SetForegroundWindow(doc.hwnd); s.last = doc
-    def active(s): h = win32gui.GetForegroundWindow(); return next((d for d in s.docs if d.hwnd == h), s.last if s.last in s.docs else s.docs[0])
+    def front(s, doc):
+        if doc.pane: win32gui.BringWindowToTop(doc.pane)
+        win32gui.SetForegroundWindow(doc.hwnd); s.last = doc
+    def active(s): h = win32gui.GetForegroundWindow(); return next((d for d in [s.last] + s.docs if d in s.docs and d.hwnd == h), s.last if s.last in s.docs else s.docs[0])
     def getobject(s, h, m, w, l):
         if l & 0xFFFFFFFF != 0xFFFFFFF0: return 0
         doc = next(d for d in s.docs if d.pane == h)
@@ -754,6 +770,7 @@ def run(user, limit=100):
         win32event.MsgWaitForMultipleObjects([], 0, 4, win32event.QS_ALLINPUT)
         pythoncom.PumpWaitingMessages()
         if time.time() >= due:
-            try: due = time.time() + (next(user) or 0)
+            try: wait = next(user) or 0
             except StopIteration: return True
+            due = time.time() + wait                                            # counted from now: what the user has just done may have taken a while
     return False

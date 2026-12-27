@@ -1,11 +1,13 @@
 #!/bin/bash
-# run.sh [test[:data]]...  Runs RUN-ALL.bat as a user does, which builds Page Setter and opens Word (the stand-in for Word 2019), then the
-# tests with that program, up to three at a time, each in its own test Windows. PS_WORK is the work folder described in README.md.
+# run.sh [test[:data][@version]]...  Runs RUN-ALL.bat as a user does, which builds Page Setter and opens Word (the stand-in), then the tests
+# with that program, up to three at a time, each in its own test Windows. PS_WORK is the work folder described in README.md. VERSION is the
+# Word that the stand-in plays, unless a test names another: 12.0 (Word 2007, and RUN-ALL.bat on a computer with only .NET 3.5), 14.0
+# (Word 2010), 15.0 (Word 2013), or 16.0 (Word 2016 and every later one).
 W=$(realpath "${PS_WORK:?set PS_WORK to the work folder}"); HERE=$(dirname "$(realpath "$0")"); WORD=$(realpath "$HERE/.."); export LC_ALL=C.UTF-8
-[ $# -gt 0 ] || set -- new_page new_page:365 paste old_file ask ask:joins typing documents answers new_word two_words ai own_ai grammar review window wide_table
+VERSION=${VERSION:-16.0}; [ $# -gt 0 ] || set -- new_page $([ $VERSION = 16.0 ] && echo new_page:365) paste old_file ask ask:joins again closed typing documents answers new_word two_words ai own_ai grammar review window wide_table
 dos() { echo "Z:$1" | tr / '\\'; }
 win() { local n=$1 e=(); shift; while [[ $1 == *=* ]]; do e+=("$1"); shift; done
-  env -i HOME="$HOME" PATH=/usr/bin:/bin WINEPREFIX="$W/wp$n" WINEDEBUG=-all DISPLAY=:$((90 + n)) PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 "${e[@]}" /usr/lib/wine/wine64 "$@"; }
+  env -i HOME="$HOME" PATH=/usr/bin:/bin WINEPREFIX="$W/wp$n" WINEDEBUG=-all DISPLAY=:$((90 + n)) PS_WORD=$VERSION PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 "${e[@]}" /usr/lib/wine/wine64 "$@"; }
 python() { sed -n 's/^home = //p' "$W/wp$1/drive_c/ps/env/pyvenv.cfg" | tr -d '\r'; }
 home() { local d; for d in "$W/wp$1"/drive_c/users/*/AppData/Local; do echo "$d/PageSetter"; done; }
 
@@ -22,6 +24,9 @@ if [ -z "$NOBUILD" ]; then
   echo "class P { static void Main(string[] a) { if (a.Length == 1 && a[0] == \"/w\") System.Diagnostics.Process.Start(@\"$(python 1)\\python.exe\", @\"$(dos "$HERE/test_run_all.py")\").WaitForExit(); else System.Threading.Thread.Sleep(90000); } }" >"$W/winword.cs"
   mcs -out:"$o/WINWORD.EXE" "$W/winword.cs"; win 1 reg.exe add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\winword.exe' /ve /d "$word" /f >/dev/null 2>&1
   win 1 "$word" -Embedding >/dev/null 2>&1 </dev/null &
+  net=("$W"/wp1/drive_c/windows/Microsoft.NET/Framework*)                        # an old computer: Windows 7 comes with .NET 3.5, but not with .NET 4
+  whole() { local f; for f in "${net[@]}"; do [ -f "$f/csc4.exe" ] && mv "$f/csc4.exe" "$f/v4.0.30319/csc.exe" && rm "$f/v3.5/csc.exe"; done; }; trap whole EXIT; whole
+  [ $VERSION = 12.0 ] && for f in "${net[@]}"; do cp "$f/v2.0.50727/csc.exe" "$f/v3.5/csc.exe"; mv "$f/v4.0.30319/csc.exe" "$f/csc4.exe"; done
   u=$(dirname "$(dirname "$(dirname "$(home 1)")")"); d="$u/Downloads/My Files/word"; rm -rf "$d"; mkdir -p "$d"; cp -r "$WORD"/{RUN-ALL.bat,src} "$d/"
   # Wine's own fc.exe is empty
   echo 'using System.IO; class P { static int Main(string[] a) { return !File.Exists(a[1]) || !File.Exists(a[2]) ? 2 : File.ReadAllText(a[1]) == File.ReadAllText(a[2]) ? 0 : 1; } }' >"$W/fc.cs"; mcs -out:"$d/fc.exe" "$W/fc.cs"
@@ -39,26 +44,27 @@ if [ -z "$NOBUILD" ]; then
   (cd "$d"; win 1 PS_OUT="$(dos "$W")" PS_TEST=upgrade cmd.exe /c RUN-ALL.bat </dev/null >"$W/upgrade.txt" 2>&1)
   { echo "== upgrade"; for t in "taiyar ho raha hai" "Word nahi mila"; do grep -q "$t" "$W/upgrade.txt" && echo "ok   $t" || echo "FAIL $t"; done
     [ "$(ls "$(home 1)"/old-*.exe 2>/dev/null | wc -l)" = 1 ] && [ -f "$(home 1)/source.txt" ] && echo "ok   purana band hua, naya laga" || echo "FAIL purana Page Setter nahi badla"
+    [ $VERSION = 12.0 ] && { grep -qa "v2.0.50727" "$(home 1)/PageSetter.exe" && echo "ok   .NET 3.5 se bana" || echo "FAIL .NET 3.5 se nahi bana"; }
     [ "$(win 1 tasklist.exe 2>/dev/null </dev/null | grep -c "^PageSetter.exe")" = 1 ] && echo "ok   ek hi Page Setter chal raha hai" || echo "FAIL ek Page Setter chalna chahiye"; } | tee "$W/out-upgrade.txt"
-  win 1 "$(dos "$(home 1)/PageSetter.exe")" quit >/dev/null 2>&1 </dev/null
+  win 1 "$(dos "$(home 1)/PageSetter.exe")" quit >/dev/null 2>&1 </dev/null; whole
   for n in 2 3; do mkdir -p "$(home $n)"; cp "$(home 1)/PageSetter.exe" "$(home $n)/"; done
 fi
 
 one() {                                                                         # one test in one test Windows; again if Wine's own X11 driver fell over
-  local try; for try in 1 2 3 4; do once "$@"; grep -q "^X Error" "$W/x-${2/:/-}.txt" || break; done
+  local try; for try in 1 2 3 4; do once "$@"; grep -q "^X Error" "$W/x-${2//[:@]/_}.txt" || break; done
 }
 once() {
-  local n=$1 name=${2%%:*} run=${2/:/-} h; h=$(home $1); rm -rf "$h"/{log.txt,backup,settings.txt,jawab.txt,chhode.txt} "$W"/{browser-$run-[0-9]*.json,own-$run.txt,out-$run.txt}; : >"$W/x-$run.txt"
-  local e=(PS_OUT="$(dos "$W")" PS_TEST=$run PS_DATA=${2#*:})
+  local n=$1 t=${2%@*} run=${2//[:@]/_} v=$VERSION h; h=$(home $1); [[ $2 == *@* ]] && v=${2#*@}; local name=${t%%:*}; rm -rf "$h"/{log.txt,backup,settings.txt,jawab.txt,chhode.txt} "$W"/{browser-$run-[0-9]*.json,own-$run.txt,out-$run.txt}; : >"$W/x-$run.txt"
+  local e=(PS_OUT="$(dos "$W")" PS_TEST=$run PS_DATA=${t#*:} PS_WORD=$v)
   win $n "${e[@]}" "$(dos "$h/PageSetter.exe")" quiet >/dev/null 2> >(cat >>"$W/x-$run.txt" 2>&1) </dev/null &
   win $n "${e[@]}" "$(python $n)\python.exe" "$(dos "$HERE/test_$name.py")" >/dev/null 2> >(cat >>"$W/x-$run.txt" 2>&1) </dev/null; local rc=$?
   win $n "$(dos "$h/PageSetter.exe")" quit >/dev/null 2>&1 </dev/null; win $n taskkill.exe /f /im notepad.exe >/dev/null 2>&1 </dev/null
   wait
   { echo "== $2"; [ $rc = 0 ] || echo "FAIL the test ended with $rc"; grep -aE "^(ok|FAIL) |^[0-9]+ ok|Traceback|Error" "$W/out-$run.txt" | cut -c1-700; [ -f "$h/log.txt" ] && sed 's/^/   log: /' "$h/log.txt" | head -20; } >"$W/result-$run.txt"
 }
-printf '%s\n' "$@" >"$W/todo.txt"
+printf '%s\n' "$@" >"$W/todo.txt"; for t in "$@"; do printf '== %s\nFAIL no result\n' "$t" >"$W/result-${t//[:@]/_}.txt"; done
 pids=
-for n in 1 2 3; do (while t=$(flock "$W/todo.txt" sh -c 'head -1 "$0"; sed -i 1d "$0"' "$W/todo.txt"); [ -n "$t" ]; do one $n "$t"; done) & pids="$pids $!"; done
+for n in 1 2 3; do (while t=$(flock "$W/todo.lock" sh -c 'head -1 "$0"; sed -i 1d "$0"' "$W/todo.txt"); [ -n "$t" ]; do one $n "$t"; done) & pids="$pids $!"; done
 wait $pids
-for t in "$@"; do cat "$W/result-${t/:/-}.txt"; done
-! grep -lE "FAIL [^\[]|Traceback" "$W"/out-{run_all,word_again,upgrade}.txt $(for t in "$@"; do echo "$W/result-${t/:/-}.txt"; done) >/dev/null
+for t in "$@"; do cat "$W/result-${t//[:@]/_}.txt"; done
+! grep -lE "FAIL [^\[]|Traceback" "$W"/out-{run_all,word_again,upgrade}.txt $(for t in "$@"; do echo "$W/result-${t//[:@]/_}.txt"; done) >/dev/null

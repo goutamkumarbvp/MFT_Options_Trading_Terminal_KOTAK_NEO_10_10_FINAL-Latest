@@ -28,4 +28,5 @@ def story():
     yield from u.paste([P('Auto band hai.', f=dict(Name='Verdana', Size=9.0)), P('Do.', f=dict(Name='Verdana', Size=9.0))]); yield 1.8
     p = [p for p in d.dump() if p['text'] == 'Auto band hai.'][0]; check('auto band: kuch nahi badla', p['font'] == 'Verdana', p)
     yield from u.line('/gpt chhota'); yield from until(lambda: any('Nayi Dilli' in t for t in texts())); yield from settled(); check('auto band: jawab phir bhi aaya', any('Nayi Dilli' in t for t in texts()) and [p for p in d.dump() if p['text'] == 'Auto band hai.'][0]['font'] == 'Verdana', texts())
+    yield from u.line('/gpt taalika'); yield from until(lambda: 'Ganga' in texts()); yield from settled(); check('auto band: do table alag, beech me ek khali line', tables(d) == 2 and texts()[-9:] == ['', '', 'Nadi', 'Lambai', '', 'Ganga', '2525 km', '', ''], texts())
 run(story(), 85); finish()
