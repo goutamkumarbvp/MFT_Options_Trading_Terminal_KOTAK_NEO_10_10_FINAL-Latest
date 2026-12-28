@@ -14,7 +14,7 @@ SAYS.update({
 def dialog(): h = find('#32770', 'Page Setter'); return h if h and win32gui.IsWindowVisible(h) else 0       # not one of Windows itself
 def menu(button, down):
     """Opens the list of a button and takes the entry that many keys below."""
-    shown = lambda: next((h for h in tops() if win32gui.GetClassName(h) == '#32768'), 0)
+    shown = lambda: next((h for h in tops() if cls(h) == '#32768'), 0)
     there = lambda: window_() and any(t == button and v for t, h, r, v in controls(window_()))
     for i in range(6):                                                              # it goes and comes again while another window comes to the front
         yield from until(there); yield 0.4
@@ -37,7 +37,7 @@ def story():
     serve(Ollama, 11434); yield 1
     SAYS['BHARAT'] = SAYS['rajdhani']; t = time.time(); keys('\r'); yield from has('Bharat ki rajdhani नई दिल्ली hai.'); print('seconds', time.time() - t); yield from settled()
     check('jawab bina copy ke aaya', 'Bharat ki rajdhani नई दिल्ली hai.' in texts() and not asked() and not d.main.marks, (texts(), got, news())); check('soch-vichaar nahi aaya', not any('think' in x for x in texts()), texts()); check('table bani', tables(d) == 1 and '"Hindi"' in texts(), texts()); uniform(d, 'computer ka jawab')
-    q = got[0]; check('sahi model, poora sawal, kaafi jagah', q['path'] == '/api/chat' and q['model'] == 'gemma3:4b' and q['stream'] and q['options']['num_ctx'] == 4096 and 'Write only the answer itself' in q['q'], q); check('Word saamne raha', front() in ('OpusApp', win32gui.GetClassName(window_() or panel())), front())
+    q = got[0]; check('sahi model, poora sawal, kaafi jagah', q['path'] == '/api/chat' and q['model'] == 'gemma3:4b' and q['stream'] and q['options']['num_ctx'] == 4096 and 'Write only the answer itself' in q['q'], q); check('Word saamne raha', front() in ('OpusApp', cls(window_() or panel())), front())
     # one paragraph is put right in its place; Ctrl+Z brings the old one back
     u.click(d.main.end - 1); yield from u.enter(); yield from u.line('Ram have went home.'); yield from u.line('Yeh line waisi hi rahe.'); yield from settled(); yield from pick('Ram have went home.'); d.steps = []; yield from menu('Text par kaam ▼', FIX); yield from has('Ram has gone home.'); yield from settled(); t = texts()
     check('galti wahin theek hui', 'Ram has gone home.' in t and 'Ram have went home.' not in t and t[t.index('Ram has gone home.') + 1] == 'Yeh line waisi hi rahe.', t); check('sirf wahi text gaya', got[-1]['q'].endswith('\n\nRam have went home.') and got[-1]['q'].startswith('Correct the spelling'), got[-1]['q']); uniform(d, 'theek kiya'); check('bataya', said('us text ki jagah'), news())

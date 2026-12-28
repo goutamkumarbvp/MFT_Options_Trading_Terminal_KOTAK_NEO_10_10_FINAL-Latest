@@ -82,13 +82,14 @@ def by_setup():
     modules = lambda: run(['tasklist', '/m', 'clr.dll']).stdout.decode(errors='replace')
     yield check('chalu hai, Windows ke apne .NET 4 par, 64-bit', until(lambda: 'PageSetter.exe' in modules()), modules()); yield check('window nahi khuli', not win32gui.FindWindow(None, 'Page Setter') or not win32gui.IsWindowVisible(win32gui.FindWindow(None, 'Page Setter')))
     p = subprocess.Popen([SETUP]); until(lambda: button('Install karo')); time.sleep(1); picture('setup-1'); press('Install karo'); until(lambda: button('Theek hai')); time.sleep(1); picture('setup-2')
-    auto = 'Computer ke saath apne aap chalu ho'; yield check('pehle se laga tha, bina is tick ke: waisa hi raha', win32gui.SendMessage(button(auto), win32con.BM_GETCHECK, 0, 0) == 0); press(auto); time.sleep(0.3); press('Theek hai')
+    auto = 'Computer ke saath apne aap chalu ho'; ticked = lambda: until(lambda: button(auto)) and win32gui.SendMessage(button(auto), win32con.BM_GETCHECK, 0, 0)
+    yield check('pehle se laga tha, bina is tick ke: waisa hi raha', ticked() == 0); press(auto); time.sleep(0.3); press('Theek hai')
     yield check('Word nahi mila: bataya', until(lambda: button('OK'))); time.sleep(1); picture('setup-3'); press('OK'); yield check('setup band hua', p.wait(30) == 0, p.returncode); yield check('window khuli', opened('Page Setter'))
     yield check('computer ke saath chalu hoga', (value(r'\Run', 'PageSetter') or '').endswith('PageSetter.exe" quiet'), value(r'\Run', 'PageSetter')); picture('setup-4')
     subprocess.Popen([EXE, 'remove']); until(lambda: button('Yes')); time.sleep(0.5); picture('setup-5'); press('Yes')
     left = lambda: [x for x in (HOME, *links) if os.path.exists(x)] + [x for x in (value(r'\Run', 'PageSetter'), value(r'\Uninstall\PageSetter', 'DisplayName')) if x]
     yield check('computer se hata: kuch nahi bacha', until(lambda: not left()), left() + (os.listdir(HOME) if os.path.exists(HOME) else []))
-    p = subprocess.Popen([SETUP]); press('Install karo'); until(lambda: button('Theek hai')); yield check('nayi jagah: computer ke saath chalu hone par tick hai', win32gui.SendMessage(button(auto), win32con.BM_GETCHECK, 0, 0) == 1); press('Page Setter, mera AI aur Word abhi kholo'); time.sleep(0.3); press('Theek hai'); yield check('bina khole band hua', p.wait(30) == 0 and not win32gui.FindWindow(None, 'Page Setter'))
+    p = subprocess.Popen([SETUP]); press('Install karo'); yield check('nayi jagah: computer ke saath chalu hone par tick hai', ticked() == 1); press('Page Setter, mera AI aur Word abhi kholo'); time.sleep(0.3); press('Theek hai'); yield check('bina khole band hua', p.wait(30) == 0 and not win32gui.FindWindow(None, 'Page Setter'))
 
 SETUP = os.environ.get('SETUP')
 open(os.path.join(HOME, 'settings.txt'), 'w').write('Ai = Apna AI app\n')            # no page of an AI opens: this one has no address yet

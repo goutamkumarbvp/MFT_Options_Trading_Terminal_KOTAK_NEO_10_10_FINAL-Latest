@@ -51,7 +51,7 @@ def story():
     # a long talk: its end is to be seen. And what the user presses stays under the mouse, though the box grows, or a button beside it goes, at that moment
     yield from press_('Nayi baat'); yield from until(lambda: not talk(window_())); yield from press_('Baat karo'); yield 0.6; n = len(asked()); yield from write('lambi baat'); yield from until(lambda: len(asked()) > n, 12)
     if LOCAL: yield from until(lambda: said('3. Yeh baat')); r = yield from press('Page badlo', 1.2); yield from until(lambda: said('Page me kya badalna hai')); check('dabaya hua button wahin raha', len(r) == 1 and said('Page me kya badalna hai'), (r, say()))
-    yield from until(lambda: said('40. Yeh baat'), 25); yield 1.5; h, r = next((h, r) for t, h, r, v in controls(window_()) if v and 'RICH' in win32gui.GetClassName(h).upper()); first, lines = send(h, 0xCE, 0, 0), send(h, 0xBA, 0, 0)       # EM_GETFIRSTVISIBLELINE, EM_GETLINECOUNT
+    yield from until(lambda: said('40. Yeh baat'), 25); yield 1.5; h, r = next((h, r) for t, h, r, v in controls(window_()) if v and 'RICH' in cls(h).upper()); first, lines = send(h, 0xCE, 0, 0), send(h, 0xBA, 0, 0)       # EM_GETFIRSTVISIBLELINE, EM_GETLINECOUNT
     b, w = win32gui.GetWindowRect(window_()), win32gui.GetWindowRect(o.hwnd)
     check('lambi baat: jagah li, ant dikhta hai', (r[3] - r[1] > 400 or b[1] - w[1] < 70) and lines >= 41 and lines - first <= (r[3] - r[1]) / 13, (r, first, lines, b, w)); r = yield from press('Nayi baat', 0.8); yield from until(lambda: not talk(window_()), 4); check('Nayi baat: khali', len(r) == 1 and not talk(window_()), (r, say()))
 check('poora hua', run(story(), 200)); finish()

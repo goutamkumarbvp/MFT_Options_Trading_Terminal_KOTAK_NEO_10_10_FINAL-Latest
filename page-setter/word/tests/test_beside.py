@@ -19,7 +19,7 @@ for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):              
     for name, value in ((r'Software\Policies\Microsoft\Edge', 'HideFirstRunExperience'), (r'Software\Policies\Google\Chrome', 'PromotionalTabsEnabled')):
         try: winreg.SetValueEx(winreg.CreateKeyEx(root, name), value, 0, winreg.REG_DWORD, int('Edge' in name))
         except OSError as e: print(e)
-def browsers(): return [h for h in tops() if win32gui.GetClassName(h) == 'Chrome_WidgetWin_1' and win32gui.GetWindowText(h)]
+def browsers(): return [h for h in tops() if cls(h) == 'Chrome_WidgetWin_1' and win32gui.GetWindowText(h)]
 def story():
     d = Doc('Document1'); app.show(d); u = User(d); yield from window(); yield from choose('Apna AI app'); yield from fill('Naam', 'Nakal'); yield from fill('Website link ya .exe ka path', 'http://localhost:8123/?q={sawal}')
     win32gui.PostMessage(panel(), win32con.WM_CLOSE, 0, 0); yield 0.6; app.front(d); yield 0.6; yield from u.type('Mera lekh'); yield from u.enter(); yield 1; yield from until(window_); old = browsers(); yield from write('rajdhani kya hai')

@@ -330,9 +330,10 @@ namespace PageSetter
                         Button other = Add(after, "Aise badlo ▼", false, null);
                         other.Click += delegate { Changes(other); };
                     }
-                    Add(after, "Hatao", false, delegate { engine.Do(engine.Drop); });
+                    Button away = Add(after, "Hatao", false, delegate { engine.Do(engine.Drop); });
                     if (m != null && m.Versions.Count > 1)
                     {
+                        after.SetFlowBreak(away, true);                         // the versions in a row of their own
                         Add(after, "<", false, delegate { engine.Flip(-1); }).Enabled = m.At > 0;
                         Label which = new Label(); which.Text = (m.At + 1) + " / " + m.Versions.Count; which.AutoSize = true; which.Margin = Pad(0, 6, 4, 0); after.Controls.Add(which);
                         Add(after, ">", false, delegate { engine.Flip(1); }).Enabled = m.At + 1 < m.Versions.Count;

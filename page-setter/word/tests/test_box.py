@@ -4,7 +4,7 @@ from fakeexcel import Book, Sheet, xl
 app.windows(); xl.windows()
 answers({'stay': 60, 'rajdhani': [copy('Bharat ki rajdhani **Nayi Dilli** hai.', 6), dict(do='front', wait=0.6), copy('Yeh page ka tukda hai.', 1.5, html='<p>Yeh page ka tukda hai.</p>', source='https://chatgpt.com/c/1'), copy('Doosra jawab yeh hai.')], 'chhota karo': [copy('Chhota kiya hua paragraph.')], 'kul': [copy('Kul 60 hai.')], 'mahine': [copy(md([['Mahina', 'Din'], ['January', '31'], ['February', '28']]))]})
 def place(h): return win32gui.GetWindowRect(h)
-def page_of_ai(): return next((h for h in tops() if win32gui.GetClassName(h) == 'Chrome_WidgetWin_1'), 0)
+def page_of_ai(): return next((h for h in tops() if cls(h) == 'Chrome_WidgetWin_1'), 0)
 def story():
     # the taskbar of a test Windows that has just started takes the front
     d = Doc('Document1'); yield from until(lambda: find('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from until(window_, 25); w = window_(); check('Word file khulte hi aaya', w, (front(), panel(), calls.get('Window.Selection get 0', 0), [win32gui.GetWindowText(h) for h in tops()]))

@@ -87,7 +87,7 @@ def page(doc, t=72.0, b=72.0, l=72.0, r=72.0):
     return all(abs(x - y) < 0.1 for x, y in [(g['TopMargin'], t), (g['BottomMargin'], b), (g['LeftMargin'], l), (g['RightMargin'], r)]) and abs(g['PageWidth'] - 595.3) < 0.1 and abs(g['PageHeight'] - 841.9) < 0.1
 
 def finish():
-    win32gui.EnumWindows(lambda h, l: win32gui.GetClassName(h) != 'Chrome_WidgetWin_1' or win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0) or True, None)        # a page that is still open must not disturb the next test
+    win32gui.EnumWindows(lambda h, l: cls(h) != 'Chrome_WidgetWin_1' or win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0) or True, None)        # a page that is still open must not disturb the next test
     print(f'{len(good)} ok, {len(bad)} FAIL', bad, flush=True)
 
 def asked():
@@ -104,10 +104,13 @@ def settled(looks=2):
     n = calls.get('Window.Selection get 0', 0) + looks; t = time.time(); yield 0.9
     while (calls.get('Window.Selection get 0', 0) < n or time.time() - wrote[0] < 0.5) and time.time() - t < 9: yield 0.05
 
+def cls(h):
+    """The class of a window, "" when it has just gone."""
+    try: return win32gui.GetClassName(h)
+    except win32gui.error: return ''
 def front():
     """The class of the window in front, "" at the moment when one closes and the next comes."""
-    try: return win32gui.GetClassName(win32gui.GetForegroundWindow())
-    except win32gui.error: return ''
+    return cls(win32gui.GetForegroundWindow())
 
 def until(cond, most=9):
     """Waits for something, as long as a slow computer needs."""
@@ -142,7 +145,7 @@ def talk(of):
     out = ''
     for t, h, r, v in controls(of):
         try:
-            if v and 'RICHEDIT' in win32gui.GetClassName(h).upper(): n = send(h, 14, 0, 0) + 1; b = win32gui.PyMakeBuffer(2 * n + 2); k = send(h, 13, n, b); out += bytes(b[:2 * k]).decode('utf-16-le').replace('\r\n', '\n').replace('\r', '\n')
+            if v and 'RICHEDIT' in cls(h).upper(): n = send(h, 14, 0, 0) + 1; b = win32gui.PyMakeBuffer(2 * n + 2); k = send(h, 13, n, b); out += bytes(b[:2 * k]).decode('utf-16-le').replace('\r\n', '\n').replace('\r', '\n')
         except win32gui.error: pass                                              # it went away just now
     return out
 def seen(text, of=None): return any(v and text in t for t, h, r, v in controls(of))
@@ -157,7 +160,7 @@ def press_(text):
         if there(text): break
     click(text, of=window_())
 def say(): return [t for t, h, r, v in controls(window_()) if v] + [talk(window_())]
-def field_(): return next((h for t, h, r, v in controls(window_()) if v and win32gui.GetClassName(h).upper().startswith('WINDOWSFORMS10.EDIT')), 0)
+def field_(): return next((h for t, h, r, v in controls(window_()) if v and cls(h).upper().startswith('WINDOWSFORMS10.EDIT')), 0)
 def write(text):
     """Clicks into its field when that has come to rest, writes there and presses Enter."""
     r = None
@@ -209,7 +212,7 @@ def found():
 def rows():
     """[ticked, wrong, right, why] of every row. The texts are in the memory of Page Setter."""
     k = ctypes.WinDLL('kernel32'); k.OpenProcess.restype = k.VirtualAllocEx.restype = ctypes.c_void_p
-    lv = next((h for t, h, r, v in controls(found()) if 'SYSLISTVIEW32' in win32gui.GetClassName(h).upper()), 0)
+    lv = next((h for t, h, r, v in controls(found()) if 'SYSLISTVIEW32' in cls(h).upper()), 0)
     if not lv: return []                                                        # the window is just being opened
     import win32process
     p = ctypes.c_void_p(k.OpenProcess(0x38, 0, win32process.GetWindowThreadProcessId(lv)[1])); there = k.VirtualAllocEx(p, None, 4096, 0x1000, 4); out = []
@@ -227,10 +230,10 @@ def wrong(): return [r[1] for r in rows()] if found() else []
 def press(text): click(next(t for t, h, r, v in controls(found()) if v and t.startswith(text)), of=found())
 def row(i, x=60):
     """Clicks on a row of the list, or with x = 10 on its box."""
-    r = win32gui.GetWindowRect(next(h for t, h, r, v in controls(found(), True) if 'SysHeader32' in win32gui.GetClassName(h))); at(r[0] + x, r[3] + 8 + 16 * i, found())
+    r = win32gui.GetWindowRect(next(h for t, h, r, v in controls(found(), True) if 'SysHeader32' in cls(h))); at(r[0] + x, r[3] + 8 + 16 * i, found())
 
 # ---------- its lists: of the templates (0), and of the AIs (1) ----------
-def box(n=1, up=False): return sorted((r[0], h) for t, h, r, v in controls(up=up) if v and 'COMBOBOX' in win32gui.GetClassName(h).upper())[n][1]
+def box(n=1, up=False): return sorted((r[0], h) for t, h, r, v in controls(up=up) if v and 'COMBOBOX' in cls(h).upper())[n][1]
 def lines(n=1):
     """What is in a list."""
     b = box(n); out = []
@@ -259,7 +262,7 @@ BUTTON = 'Table me data bharo'; FILE = 'Drive ki file ka naam (zaroori nahi)'
 TITLE = 'AI ke liye file chunein'
 def pick(*files):
     """Files, in Windows' own dialog."""
-    field = lambda: next((c[1] for c in controls(find('#32770', TITLE) or -1) if win32gui.GetClassName(c[1]) == 'Edit'), 0)       # it comes after the window
+    field = lambda: next((c[1] for c in controls(find('#32770', TITLE) or -1) if cls(c[1]) == 'Edit'), 0)       # it comes after the window
     click('File jodo'); yield from until(field); yield 0.8
     h = find('#32770', TITLE); send(field(), win32con.WM_SETTEXT, 0, ' '.join('"%s"' % f for f in files) if len(files) > 1 else files[0]); click('&Open', of=h)
     yield from until(lambda: not find('#32770', TITLE)); yield 0.5

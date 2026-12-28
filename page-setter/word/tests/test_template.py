@@ -21,7 +21,7 @@ TITLE = 'Template ke liye Word file chunein'
 def pick(name):
     """A file, in Windows' own dialog."""
     click('Word file se jodo'); yield from until(lambda: find('#32770', TITLE) and any(c[0] == '&Open' and c[3] for c in controls(find('#32770', TITLE)))); yield 0.8
-    h = find('#32770', TITLE); send(next(c[1] for c in controls(h) if win32gui.GetClassName(c[1]) == 'Edit'), win32con.WM_SETTEXT, 0, docs + '\\' + name); click('&Open', of=h)
+    h = find('#32770', TITLE); send(next(c[1] for c in controls(h) if cls(c[1]) == 'Edit'), win32con.WM_SETTEXT, 0, docs + '\\' + name); click('&Open', of=h)
     yield from until(lambda: not find('#32770', TITLE)); yield 0.3
 def text(st): return [x.text for x in st.paras]
 def look(d, line):
