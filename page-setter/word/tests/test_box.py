@@ -13,7 +13,8 @@ def said(text): return seen(text, window_())
 def place(h): return win32gui.GetWindowRect(h)
 def page_of_ai(): return next((h for h in tops() if win32gui.GetClassName(h) == 'Chrome_WidgetWin_1'), 0)
 def story():
-    d = Doc('Document1'); app.show(d); u = User(d); yield from until(window_, 25); w = window_(); check('Word file khulte hi aaya', w, (front(), panel(), calls.get('Window.Selection get 0', 0), [win32gui.GetWindowText(h) for h in tops()]))
+    # the taskbar of a test Windows that has just started takes the front
+    d = Doc('Document1'); yield from until(lambda: win32gui.FindWindow('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from until(window_, 25); w = window_(); check('Word file khulte hi aaya', w, (front(), panel(), calls.get('Window.Selection get 0', 0), [win32gui.GetWindowText(h) for h in tops()]))
     a, b = place(w), place(d.hwnd); check('page ke kone me, Word ke andar', b[0] < a[0] and a[2] <= b[2] and b[1] < a[1] and a[3] <= b[3], (a, b)); check('likhna nahi roka: Word hi saamne', front() == 'OpusApp', front())
     check('sab AI, aur Drive', all(any(t.startswith(x) for t, h, r, v in controls(w) if v) for x in ('ChatGPT', 'Claude', 'Gemini', 'Drive', 'Apna AI app')), controls(w))
     yield from u.type('Mera lekh'); yield from u.enter(); yield 1
@@ -26,6 +27,9 @@ def story():
     yield from until(lambda: len(d.dump()) > 2 and 'Doosra jawab yeh hai.' in [p['text'] for p in d.dump()], 15); yield from settled(); t = [p['text'] for p in d.dump()]
     check('usi chat ka agla jawab bhi aaya', t[1:3] == ['Bharat ki rajdhani Nayi Dilli hai.', 'Doosra jawab yeh hai.'], t); check('page ka tukda nahi aaya', not any('tukda' in x for x in t), t); uniform(d, 'agla jawab')
     yield from until(window_); click('Wahi chat kholo', of=window_()); yield 0.8; check('wahi chat saamne', win32gui.GetForegroundWindow() == h, front())
+    # our own window comes: the box goes beside it, so that its buttons can be used
+    bring(d.hwnd); yield from until(window_); bring(panel(), False); win32gui.SetWindowPos(panel(), 0, *place(window_())[:2], 0, 0, 0x15); yield from until(lambda: not window_() or place(window_())[2] <= place(panel())[0], 4)
+    check('Page Setter ki window ko nahi dhakta', not window_() or place(window_())[2] <= place(panel())[0], (window_() and place(window_()), place(panel()))); win32gui.PostMessage(panel(), win32con.WM_CLOSE, 0, 0); yield 1
     # what is selected goes along
     bring(d.hwnd); yield 0.6; i = next(i for i, p in enumerate(d.dump()) if p['text'] == 'Mera lekh'); u.click(d.main.start(i), d.main.start(i) + 9); yield 0.6
     yield from write('ise chhota karo'); yield from until(lambda: len(asked()) > 1, 12); check('chuna hua text saath gaya', asked()[-1]['q'].startswith('ise chhota karo\n\nMera lekh'), asked()[-1]); check('pichhli AI window band', not win32gui.IsWindow(h))

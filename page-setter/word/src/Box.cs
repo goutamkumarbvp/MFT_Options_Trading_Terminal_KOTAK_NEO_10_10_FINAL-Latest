@@ -133,7 +133,7 @@ namespace PageSetter
             else if (Visible) Hide();
         }
 
-        /// <summary>Stands in the lower right corner of that window, beside the page, or where the user has moved it.</summary>
+        /// <summary>Stands in the lower right corner of that window, beside the page, or where the user has moved it. Without room beside our own windows it stays away.</summary>
         void Stand(IntPtr h)
         {
             if (h != host) { host = h; off = Point.Empty; shut.RemoveAll(delegate(IntPtr x) { return !Native.There(x); }); }
@@ -142,8 +142,23 @@ namespace PageSetter
             r.Intersect(all);
             Point p = new Point(r.Right - Width - Px(24) + off.X, r.Bottom - Height - Px(52) + off.Y);
             p = new Point(Math.Max(all.Left, Math.Min(p.X, all.Right - Width)), Math.Max(all.Top, Math.Min(p.Y, all.Bottom - Height)));
-            if (Location != p && !moving) Location = p;
+            if (moving) return;
+            Rectangle at = Beside(new Rectangle(p, Size));
+            if (at.Left < all.Left) { if (Visible) Hide(); return; }
+            if (Location != at.Location) Location = at.Location;
             if (!Visible) Show();
+        }
+
+        /// <summary>This place, or the next one to the left where it does not cover another window of Page Setter.</summary>
+        Rectangle Beside(Rectangle at)
+        {
+            for (int i = 0; i < Application.OpenForms.Count; i++)
+            {
+                Form f = Application.OpenForms[i];
+                if (f == this || !f.Visible || f.WindowState == FormWindowState.Minimized || !f.Bounds.IntersectsWith(at)) continue;
+                at.X = f.Left - at.Width - Px(8); i = -1;                       // it can meet another one there
+            }
+            return at;
         }
 
         protected override void WndProc(ref Message m)
