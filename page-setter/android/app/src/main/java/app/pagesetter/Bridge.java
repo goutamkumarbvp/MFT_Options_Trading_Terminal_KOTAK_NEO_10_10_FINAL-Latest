@@ -129,7 +129,10 @@ public class Bridge {
             case "camera": camera(id, a.getString("name")); return;
             case "create": create(id, a); return;
             case "clip": done(id, clip()); return;
-            case "copy": clipboard().setPrimaryClip(ClipData.newPlainText(app.getString(R.string.app), a.getString("text"))); break;
+            case "copy": {
+                String label = app.getString(R.string.app), text = a.getString("text"), html = a.optString("html");
+                clipboard().setPrimaryClip(html.isEmpty() ? ClipData.newPlainText(label, text) : ClipData.newHtmlText(label, text, html)); break;
+            }
             case "wait": note(id, a); return;
             case "send": app.startActivity(send(a).setPackage(a.getString("app"))); break;
             case "share": app.startActivity(Intent.createChooser(send(a), null)); break;

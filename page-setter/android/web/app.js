@@ -3,27 +3,20 @@ import { OWNAI, ai, ownWord } from './ai.js';
 import { Asking } from './asking.js';
 import { WordFile } from './docx.js';
 import { write } from './docx-write.js';
+import { TYPES, between, endingOf, kindOf, plain, tabular, textOf } from './kinds.js';
 import { give, load, on, phone, read } from './phone.js';
 import { MARK, prints } from './setter.js';
 import { Store } from './store.js';
 import { button, choice, field, h, icon, line, menu, row, sheet, sure, toggle, tool, top } from './ui.js';
 
 const SOON = 1500, BRIEF = 6000;                                                // ms until a change is written, a large file later; and that a message is seen
-const TYPES = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
 const OFFICE = { docx: ['com.microsoft.office.word', 'Word'], xlsx: ['com.microsoft.office.excel', 'Excel'] };
 const $ = (id) => document.getElementById(id);
 const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }), hour = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' });
 const when = (t) => (new Date(t).toDateString() === new Date().toDateString() ? hour : day).format(t);
 const bare = (name) => name.replace(/\.[A-Za-z0-9]{1,5}$/, '');
 
-/** What a file is: docx, xlsx, old: of a Word or Excel before 2007, text, or undefined. */
-export function kindOf(bytes, name = '') {
-  if (bytes[0] === 0x50 && bytes[1] === 0x4B) { const list = new TextDecoder('latin1').decode(bytes.subarray(-Math.min(bytes.length, 70000))); return /word\/document\d*\.xml/.test(list) ? 'docx' : /xl\/workbook\.xml/.test(list) ? 'xlsx' : undefined; }
-  if (bytes[0] === 0xD0 && bytes[1] === 0xCF) return 'old';
-  return /\.(txt|md|csv|tsv|html?|log|json)$/i.test(name) || !bytes.subarray(0, 4000).includes(0) && bytes.length > 0 && !/^%PDF/.test(String.fromCharCode(...bytes.subarray(0, 4))) ? 'text' : undefined;
-}
-
-export class App {
+class App {
   doc; screen; dirty = false; took = 0; writing = Promise.resolve();
 
   async start() {
@@ -157,7 +150,7 @@ export class App {
   /** Writes it into a file that the user chooses. */
   async saveAs(d) {
     await this.save();
-    const f = await phone('create', { name: `${this.called(d)}.${d.kind}`, type: TYPES[d.kind], ...await give(await this.store.load(d)) }).catch(this.failed('Save nahi hua'));
+    const { name, type } = this.file(d), f = await phone('create', { name, type, ...await give(await this.store.load(d)) }).catch(this.failed('Save nahi hua'));
     if (!f) return;
     Object.assign(d, { uri: f.uri, write: true, name: bare(f.name), late: false });
     await this.store.list('docs');
@@ -176,7 +169,7 @@ export class App {
     await this.store.drop(d); this.fresh();
   }
 
-  file(d) { return { file: this.store.path(d), name: `${this.called(d)}.${d.kind}`, type: TYPES[d.kind] }; }
+  file(d) { const end = d.end ?? d.kind; return { file: this.store.path(d), name: `${this.called(d)}.${end}`, type: TYPES[end] }; }
   async share(d) { await this.save(); await phone('share', { files: [this.file(d)] }).catch(this.failed('Share nahi hua')); }
   /** Opens it in Word or Excel. What is changed there comes back. */
   async outside(d) { await this.save(); const [app, name] = OFFICE[d.kind]; await phone('view', { ...this.file(d), app }).then(() => { this.out = { d, time: Date.now() }; }, () => this.tell(`Is phone me ${name} ki file kholne wala app nahi mila. Microsoft ${name} Play Store se le sakte hain.`)); }
@@ -202,13 +195,17 @@ export class App {
     const here = this.store.docs.find((d) => d.uri === f.uri);
     try {
       const bytes = await this.read(f), kind = kindOf(bytes, f.name);
-      if (kind === 'old') { this.tell(`'${f.name}' purane Word ya Excel ki file hai, ya us par password hai. Use Word me kholkar .docx (Excel me .xlsx) me save karein, phir yahan kholein.`); return; }
+      if (kind === 'old') { this.tell(`'${f.name}' purani ya doosri tarah ki file hai, ya us par password hai. Use Word me kholkar .docx (Excel me .xlsx) me save karein, phir yahan kholein.`); return; }
       if (!kind) { menu(f.name, [['clip', 'AI ke liye jodo', () => this.forAI([f]), 'AI ise padh kar jawab degi'], ...this.doc?.kind === 'docx' && /^image\//.test(f.type) ? [['photo', 'Page me photo lagao', () => this.screen.photos([f])]] : []]); return; }
-      if (kind === 'text') { await this.add('docx', undefined, { name: bare(f.name) }); await this.screen.put(new TextDecoder().decode(bytes)); return; }
+      if (!TYPES[kind]) {
+        const text = textOf(bytes), web = kind === 'web', cells = kind === 'cells' || web && tabular(f.name) && /<t[dh][\s>]/i.test(text);
+        await this.add(cells ? 'xlsx' : 'docx', undefined, { name: bare(f.name) });
+        await this.screen.put(web ? '' : text, web ? text : '', cells ? web ? '' : between(text) : undefined); return;
+      }
       if (here && !here.late) { await this.store.put(this.store.path(here), bytes); if (this.doc === here) this.doc = undefined; await this.show(here); return; }
       if (here && !await sure(`'${this.called(here)}' me aapke badlav hain jo asli file me save nahi hue. Kya kholein?`, 'Asli file', 'Badlav wali')) { await this.show(here); return; }
       if (here) await this.store.drop(here);
-      await this.add(kind, bytes, { name: bare(f.name), uri: f.uri, write: f.write });
+      await this.add(kind, bytes, { name: bare(f.name), uri: f.uri, write: f.write, end: await endingOf(bytes, kind) });
     } catch (e) { this.failed(`'${f.name}' nahi khuli`)(e); }
   }
 
@@ -299,7 +296,7 @@ export class App {
   /** A new letter from the copy of the template's file. */
   async letter(name) {
     try {
-      const file = await WordFile.open(await load(`templates/${name}.docx`)), first = file.sections[0] ?? file.last, box = h('div');
+      const file = await WordFile.open(await plain(await load(`templates/${name}.docx`))), first = file.sections[0] ?? file.last, box = h('div');
       file.vars.set(MARK, name);
       for (const side of ['header', 'footer']) file.vars.set(`${MARK}${side[0].toUpperCase()}${side.slice(1)}s`, prints(first, side, file));
       file.varied = true;

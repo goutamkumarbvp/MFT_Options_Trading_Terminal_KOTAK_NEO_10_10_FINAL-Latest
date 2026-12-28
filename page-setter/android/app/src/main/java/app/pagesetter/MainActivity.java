@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
     private static final String GONE = "gone";
     private final SparseArray<Answer> asked = new SparseArray<>();
     private int count = 100;
-    private boolean seen;
+    private boolean seen, keys;                                                 // the page is seen; the keyboard is
     private Bridge bridge;
     private FrameLayout all;
     private View low;                                                           // behind the bar at the lower edge
@@ -80,10 +80,16 @@ public class MainActivity extends Activity {
     private void edges() {
         all.setOnApplyWindowInsetsListener((v, insets) -> {
             int left, top, right, bottom;
+            boolean up;
             if (Build.VERSION.SDK_INT >= 30) {
                 Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 left = i.left; top = i.top; right = i.right; bottom = i.bottom;
-            } else { left = insets.getSystemWindowInsetLeft(); top = insets.getSystemWindowInsetTop(); right = insets.getSystemWindowInsetRight(); bottom = insets.getSystemWindowInsetBottom(); }
+                up = insets.isVisible(WindowInsets.Type.ime());
+            } else {
+                left = insets.getSystemWindowInsetLeft(); top = insets.getSystemWindowInsetTop(); right = insets.getSystemWindowInsetRight(); bottom = insets.getSystemWindowInsetBottom();
+                up = bottom > insets.getStableInsetBottom();
+            }
+            if (up != keys) { keys = up; bridge.say("keys", up); }
             FrameLayout.LayoutParams place = (FrameLayout.LayoutParams) web.getLayoutParams();
             place.setMargins(left, top, right, bottom); web.setLayoutParams(place);
             low.getLayoutParams().height = bottom; low.requestLayout();

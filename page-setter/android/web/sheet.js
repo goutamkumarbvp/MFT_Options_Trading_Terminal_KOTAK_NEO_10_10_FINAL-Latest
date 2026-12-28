@@ -364,8 +364,9 @@ export class Excel {
   async paste() { const c = await phone('clip', {}); this.put(c?.text ?? '', c?.html ?? ''); }
 
   /** Puts text or cells in, from the clipboard or from another app. */
-  put(text, html = '') {
-    const { sheet, view, book, cutting, app } = this, what = taken(text, html);
+  /** Puts in what was copied. by: what stands between the cells when it comes from a file, "" for a web page. */
+  put(text, html = '', by) {
+    const { sheet, view, book, cutting, app } = this, what = taken(text, html, by);
     if (!what) { app.tell('Copy kiya hua kuch nahi mila.'); return; }
     if (cutting && what.own === cutting.what && cutting.step === book.steps[book.at - 1]) {
       const { own } = what, [r, c] = view.box, there = [r, c, r + what.rows - 1, c + what.cols - 1], why = movable(own, sheet, r, c) ?? barred(own.sheet, own.box);
@@ -373,7 +374,7 @@ export class Excel {
       return;
     }
     const { box, why } = room(sheet, view.box, what);
-    if (why) app.tell(why); else this.change(box, () => { paste(sheet, box, what); return whole(sheet, box); });
+    if (why) app.tell(why); else this.change(box, () => { paste(sheet, box, what); if (by !== undefined) this.fitted(box); return whole(sheet, box); });
   }
 
   // ---------- rows, columns and sheets ----------
@@ -427,8 +428,9 @@ export class Excel {
       else for (let c = left; c <= most; c++) sheet.spread(c, { width: px ? px / book.styles.digit : Math.min(80, view.needs(sheet, c, 1, sheet.last)) || undefined, hidden: false });
     });
   }
-  /** Columns as wide as the text in the chosen cells. */
-  fit() { const { sheet, view } = this, [top, left, bottom, right] = used(sheet, view.box), one = top === bottom; if (sheet.locked) { this.app.tell(SHUT); return; } this.change(undefined, () => { for (let c = left; c <= right; c++) { const width = Math.min(80, view.needs(sheet, c, one ? 1 : top, one ? sheet.last : bottom)); if (width) sheet.spread(c, { width }); } }); }
+  /** Columns as wide as the text in the chosen cells; for a cell of one row, in all of the column. */
+  fit() { const { sheet, view } = this, [top, left, bottom, right] = used(sheet, view.box); if (sheet.locked) this.app.tell(SHUT); else this.change(undefined, () => this.fitted(top === bottom ? [1, left, sheet.last, right] : [top, left, bottom, right])); }
+  fitted([top, left, bottom, right]) { const { sheet, view } = this; for (let c = left; c <= right; c++) { const width = Math.min(80, view.needs(sheet, c, top, Math.min(bottom, top + MANY))); if (width) sheet.spread(c, { width }); } }
 
   /** What stays while the others move: rows above, columns to the left. */
   freeze(r, c) { const { sheet } = this; this.change(undefined, () => { sheet.freeze(0, r); sheet.freeze(1, c); }); this.view.main.scrollTo(0, 0); this.view.draw(); }

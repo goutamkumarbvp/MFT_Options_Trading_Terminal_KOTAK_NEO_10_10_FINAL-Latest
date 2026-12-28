@@ -102,7 +102,7 @@ test('a file of the user is only changed when he says so', async () => {
 });
 
 test('files that are not for a page', async () => {
-  await file('purana.doc', Buffer.from('D0CF11E0A1B11AE100', 'hex')); assert.match(await news(), /purane Word ya Excel ki file hai/); assert.equal(await p.isVisible('#home'), true);
+  await file('purana.doc', Buffer.from('D0CF11E0A1B11AE100', 'hex')); assert.match(await news(), /'purana\.doc' purani ya doosri tarah ki file hai.*\.docx/); assert.equal(await p.isVisible('#home'), true);
   await file('scan.pdf', '%PDF-1.7', { type: 'application/pdf' }); await item('AI ke liye jodo'); await rest(600); assert.match(await p.textContent('.files'), /scan\.pdf/); await back(); await back();
   await file('note.txt', 'Pehli line\n\nDoosri line jo text file se aayi hai.'); assert.deepEqual((await text()).filter(Boolean), ['Pehli line', 'Doosri line jo text file se aayi hai.']);
 });

@@ -1,4 +1,6 @@
 // Zip files: a Word or Excel file is one. What nobody has changed goes into the new file just as it was in the old one.
+import { decoded } from './text.js';
+
 const table = new Uint32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ n >>> 1 : n >>> 1; return n; });
 function crc(bytes) { let c = -1; for (let i = 0; i < bytes.length; i++) c = table[(c ^ bytes[i]) & 255] ^ c >>> 8; return ~c >>> 0; }
 
@@ -14,10 +16,7 @@ class Entry {
     return through(this.packed, new DecompressionStream('deflate-raw'));
   }
 
-  async text() {
-    const b = await this.bytes(), wide = b[0] === 0xFF && b[1] === 0xFE ? 'utf-16le' : b[0] === 0xFE && b[1] === 0xFF ? 'utf-16be' : 'utf-8';
-    return new TextDecoder(wide).decode(b);
-  }
+  async text() { return decoded(await this.bytes()); }
 
   static async of(name, data) {
     const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;

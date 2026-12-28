@@ -132,10 +132,9 @@ export function copy(sheet, box) {
   return { sheet, box: [top, left, bottom, right], cells, merges: sheet.merges.filter((m) => holds([top, left, bottom, right], m)).map((m) => [m[0] - top, m[1] - left, m[2] - top, m[3] - left]), text: text.slice(0, MOST), html: size < MOST ? `<table style="border-collapse:collapse">${html}</table>` : '', short: text.length > MOST };
 }
 
-const CELL = /"([^"]*(?:""[^"]*)*)"(?=[\t\n]|$)|[^\t\n]*/y;
 /** Rows of cells in a text: those from Excel and Sheets have tabs between them. */
-function rowsOf(text) {
-  const rows = [[]];
+function rowsOf(text, by) {
+  const rows = [[]], CELL = new RegExp(`"([^"]*(?:""[^"]*)*)"(?=[${by}\\n]|$)|[^${by}\\n]*`, 'y');
   text = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
   for (let i = 0; ;) {
     CELL.lastIndex = i;
@@ -147,12 +146,12 @@ function rowsOf(text) {
   }
 }
 
-/** What is on the clipboard, for a sheet: { rows, cols, own: what was copied here, work(sheet, r, c) that puts it there }; undefined when there is nothing. */
-export function taken(text, html) {
+/** What is on the clipboard, for a sheet: { rows, cols, own: what was copied here, work(sheet, r, c) that puts it there }; undefined when there is nothing. by: what stands between the cells of a text from a file. */
+export function taken(text, html, by) {
   const own = mine(text);
   if (own?.cells) return { rows: own.cells.length, cols: own.cells[0].length, own, work: (sheet, r, c) => lay(sheet, r, c, own) };
   if (text.trim() === '' && !/<t[dh][\s>]/i.test(html)) return;
-  const table = !text.includes('\t') && (isMarkdown(text) || /<table[\s>]/i.test(html)) ? laid(blocks(text, html)) : undefined, rows = table?.rows.length ? table.rows : rowsOf(text), cols = Math.max(...rows.map((x) => x.length));
+  const table = !by && !text.includes('\t') && (isMarkdown(text) || /<table[\s>]/i.test(html)) ? laid(blocks(text, html)) : undefined, rows = table?.rows.length ? table.rows : rowsOf(text, by ?? '\t'), cols = Math.max(...rows.map((x) => x.length));
   return {
     rows: rows.length, cols, work: (sheet, r, c) => {
       const { styles } = sheet.book;
