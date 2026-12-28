@@ -1,5 +1,6 @@
 package app.pagesetter;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -135,6 +136,6 @@ public class MainActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) bridge.say("focus", null); }
     @Override protected void onPause() { super.onPause(); bridge.say("pause", null); }
     @Override protected void onSaveInstanceState(Bundle to) { super.onSaveInstanceState(to); to.putBoolean(GONE, gone); }
-    @Override public void onBackPressed() { bridge.back(); }
+    @SuppressLint("GestureBackNavigation") @Override public void onBackPressed() { bridge.back(); }                                   // before Android 13; onCreate says it to the later ones
     @Override protected void onDestroy() { bridge.close(); web.destroy(); super.onDestroy(); }
 }

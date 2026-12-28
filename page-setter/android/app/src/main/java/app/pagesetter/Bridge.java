@@ -46,6 +46,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -227,7 +228,7 @@ public class Bridge {
     }
 
     static String type(String name) {
-        String end = name.substring(name.lastIndexOf('.') + 1).toLowerCase();
+        String end = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
         switch (end) {
             case "js": return "text/javascript";
             case "css": return "text/css";

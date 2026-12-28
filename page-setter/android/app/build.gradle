@@ -9,6 +9,9 @@ def pages = tasks.register('pages', Exec) {
     commandLine 'node', '../tools/assets.mjs', web.get().dir('web').asFile.path
 }
 
+// The key that the app is signed with stays outside of this folder: PAGE_SETTER_KEY is its file. Without it the app is signed with the key of the tests.
+def key = System.getenv('PAGE_SETTER_KEY')
+
 android {
     namespace 'app.pagesetter'
     compileSdk 36
@@ -21,7 +24,8 @@ android {
         versionName '1.0'
         resourceConfigurations += ['en']
     }
-    buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }
+    signingConfigs { if (key) own { storeFile file(key); storePassword System.getenv('PAGE_SETTER_PASSWORD'); keyAlias 'pagesetter'; keyPassword System.getenv('PAGE_SETTER_PASSWORD') } }
+    buildTypes { release { signingConfig key ? signingConfigs.own : signingConfigs.debug; minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
     sourceSets.main.assets.srcDir web
     lint { checkReleaseBuilds false }
