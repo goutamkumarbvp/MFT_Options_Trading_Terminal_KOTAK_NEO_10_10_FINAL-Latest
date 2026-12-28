@@ -134,7 +134,7 @@ export class Sheet {
   get last() { return this.rows.length - 1; }
   /** The last column that anything is in. */
   get wide() { if (this.widest === undefined) { this.widest = 1; for (const row of this.rows) if (row) this.widest = Math.max(this.widest, row.all ? row.all.length - 1 : this.end(row)); } return this.widest; }
-  end({ from, to }) { const i = this.xml.lastIndexOf('<c ', to), r = i < from ? -1 : this.xml.indexOf(' r="', i); return r < 0 || r > to ? 1 : column(this.xml, r + 4, r + 8); }
+  end({ from, to }) { const i = this.xml.lastIndexOf('<c ', to), r = i < from ? -1 : this.xml.indexOf(' r="', i); return r < 0 || r > to ? Math.max(1, this.xml.slice(from, to).match(/<c[ >]/g)?.length ?? 0) : column(this.xml, r + 4, r + 8); }              // some programs leave out where a cell stands
   col(c) { return this.cols.find((x) => c >= x.min && c <= x.max); }
   hidden(r) { return this.rows[r]?.hidden ?? false; }
   /** How wide a column is, in letters: a little more than what fits in, for the room beside it. */

@@ -16,8 +16,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0
       - run: node --test --test-concurrency=2 tests/*.test.mjs
+        env: {CHANNEL: chrome}                                                  # the Chrome that is there already
 
   phone:
     runs-on: ubuntu-latest
@@ -51,4 +52,5 @@ jobs:
       - name: Pictures for the log
         if: always()
         run: |
-          cd "$RUNNER_TEMP/seen" && for f in *.png; do convert "$f" -resize 50% -quality 55 /tmp/x.jpg && echo "@@@ $f" && base64 -w 6000 /tmp/x.jpg; done; [ ! -f print.pdf ] || { echo "@@@ print.pdf"; base64 -w 6000 print.pdf; }; echo '@@@'
+          python3 -m pip install -q --break-system-packages pillow
+          cd "$RUNNER_TEMP/seen" && for f in *.png; do python3 -c "import sys; from PIL import Image; i = Image.open(sys.argv[1]).convert('RGB'); i.resize((i.width // 2, i.height // 2)).save('/tmp/x.jpg', quality=55)" "$f" && echo "@@@ $f" && base64 -w 6000 /tmp/x.jpg; done; [ ! -f print.pdf ] || { echo "@@@ print.pdf"; base64 -w 6000 print.pdf; }; echo '@@@'

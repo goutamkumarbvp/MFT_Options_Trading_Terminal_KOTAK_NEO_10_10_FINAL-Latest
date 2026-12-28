@@ -244,14 +244,16 @@ public class Bridge {
         ContentResolver r = app.getContentResolver();
         String name = u.getLastPathSegment(), type = null;
         long size = -1;
+        boolean told = false;
         try (Cursor c = r.query(u, null, null, null, null)) {
             if (c != null && c.moveToFirst()) {
                 int n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME), s = c.getColumnIndex(OpenableColumns.SIZE), f = c.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS);
                 if (n >= 0 && !c.isNull(n)) name = c.getString(n);
                 if (s >= 0 && !c.isNull(s)) size = c.getLong(s);
-                if (f >= 0) write &= (c.getLong(f) & DocumentsContract.Document.FLAG_SUPPORTS_WRITE) != 0;
+                told = f < 0 || (c.getLong(f) & DocumentsContract.Document.FLAG_SUPPORTS_WRITE) != 0;
             }
         } catch (RuntimeException e) { Log.w("PageSetter", e); }                // some apps give files without telling about them
+        if (write && !told) try (ParcelFileDescriptor p = r.openFileDescriptor(u, "rw")) { write = p != null; } catch (IOException | RuntimeException e) { write = false; }       // the files in Downloads can be written, but Android does not say so
         try { type = r.getType(u); } catch (RuntimeException e) { Log.w("PageSetter", e); }
         name = name == null ? "file" : name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", " ").trim();
         if (type == null || type.equals("application/octet-stream")) type = type(name);

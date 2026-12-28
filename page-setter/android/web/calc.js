@@ -36,9 +36,9 @@ export class Calc {
     const { on, volatile, unknown } = this.list, mine = on.get(s), k = key(r, c), old = mine.all.get(k);
     if (old) { old.gone = true; mine.all.delete(k); volatile.delete(old); }
     if (x?.f === undefined || x.f === '') return;
-    const made = x.odd ? null : this.compiled(s, r, c, x.f);
+    const whole = / t="array"/.test(x.odd) && !/ ref="[^"]*:/.test(x.odd), made = x.odd && !whole ? null : this.compiled(s, r, c, x.f);
     if (!made) { unknown.add(x); return; }
-    const f = { sheet: s, r, c, made, refs: made.refs.map((a) => [on.get(a.on), ...spot(a, r - made.row, c - made.col)]), round: 0, state: 0, gone: false };
+    const f = { sheet: s, r, c, made, refs: made.refs.map((a) => [on.get(a.on), ...spot(a, r - made.row, c - made.col)]), round: 0, state: 0, gone: false, whole };
     mine.all.set(k, f);
     if (made.volatile) volatile.add(f);
     for (const a of f.refs) {
@@ -80,7 +80,7 @@ export class Calc {
           if (stack.length > length) continue;
         }
         stack.pop(); f.state = 2;
-        try { f.sheet.answer(f.r, f.c, result(f.made, { row: f.r, col: f.c, old, lists })); } catch (e) { if (!(e instanceof Unknown)) throw e; }
+        try { f.sheet.answer(f.r, f.c, result(f.made, { row: f.r, col: f.c, old, lists }, f.whole)); } catch (e) { if (!(e instanceof Unknown)) throw e; }
       }
     }
   }
@@ -89,9 +89,9 @@ export class Calc {
   sound() {
     const all = [...this.index().on.values()].flatMap((m) => [...m.all.values()]), step = Math.max(1, all.length / SAMPLE), lists = new Map();
     for (let i = 0; i < all.length; i += step) {
-      const { sheet, r, c, made } = all[Math.floor(i)], was = sheet.value(r, c);
+      const { sheet, r, c, made, whole } = all[Math.floor(i)], was = sheet.value(r, c);
       let now;
-      try { now = result(made, { row: r, col: c, old: this.book.old, lists }); } catch (e) { if (!(e instanceof Unknown)) throw e; continue; }
+      try { now = result(made, { row: r, col: c, old: this.book.old, lists }, whole); } catch (e) { if (!(e instanceof Unknown)) throw e; continue; }
       if (typeof now === 'number' && typeof was === 'number' ? Math.abs(now - was) > Math.abs(now) * 1e-9 : typeof now === 'object' ? now.error !== was?.error : now !== (was ?? '')) return made.volatile;
     }
     return true;

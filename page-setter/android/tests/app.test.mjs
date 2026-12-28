@@ -26,7 +26,7 @@ test('undo and redo, and the buttons for letters and lists', async () => {
   await word(); await type('Pehla shabd'); await p.tap('#undo'); assert.deepEqual(await text(), ['']); await p.tap('#redo'); assert.deepEqual(await text(), ['Pehla shabd']);
   await p.tap('#strip [aria-label="Bold"]'); await type(' mota'); assert.equal(await p.evaluate(() => document.querySelector('#doc b')?.textContent.replace('\u200B', '')), ' mota');
   assert.equal(await p.evaluate(() => document.activeElement.id), 'doc', 'the keyboard stays');
-  assert.equal(await p.getAttribute('#strip [aria-label="Bold"]', 'aria-pressed'), 'true');
+  await p.waitForSelector('#strip [aria-label="Bold"][aria-pressed=true]');
   await key('Enter'); await p.tap('#strip [aria-label="Bullet list"]'); await type('ek cheez'); await rest(50);
   assert.equal(await p.evaluate(() => document.querySelector('#doc').lastElementChild.dataset.n), '•');
   await p.tap('#strip [aria-label="Heading ya text"]'); await item('Heading 1'); await rest(100);

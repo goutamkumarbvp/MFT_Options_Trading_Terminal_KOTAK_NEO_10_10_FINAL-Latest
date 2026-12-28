@@ -34,6 +34,11 @@ async function join_() {
     else if (method === 'Runtime.consoleAPICalled' && /error|warning/.test(params.type)) told.push(params.args.map((a) => a.value ?? a.description).join(' '));
   };
   await call('Runtime.enable');
+  await page(() => {                                                            // what the keyboard tells the page, for the case that something goes wrong
+    if (window.keys) return;
+    window.keys = [];
+    for (const name of ['keydown', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'paste']) document.addEventListener(name, (e) => { const s = getSelection(), n = s.focusNode, p = n && (n.nodeType === 1 ? n : n.parentNode).closest('#doc > *'); keys.push([name, e.inputType, e.key, e.data, e.target.id, p ? `${[...p.parentNode.children].indexOf(p)}:${s.focusOffset}` : ''].filter(Boolean).join(' ')); }, true);
+  });
 }
 const call = (method, params = {}) => new Promise((ok, no) => { calls.set(++last, [ok, no]); line.send(JSON.stringify({ id: last, method, params })); });
 /** Reads something in the page. */
@@ -65,7 +70,7 @@ const place = async () => { origin = (await until('the page on the screen', () =
 async function where(what) {
   const [selector, text = ''] = [what].flat();
   const at = await wait(`${selector} ${text}`, async (selector, text) => {
-    const e = [...document.querySelectorAll(selector)].find((x) => x.getClientRects().length && `${x.textContent} ${x.getAttribute('aria-label') ?? ''}`.includes(text));
+    const e = [...document.querySelectorAll(selector)].find((x) => x.getClientRects().length && `${x.textContent} ${x.getAttribute('aria-label') || ''}`.includes(text));
     if (!e) return;
     e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); await new Promise((r) => setTimeout(r, 60));
     const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + Math.min(b.height / 2, 200), on = document.elementFromPoint(x, y);
@@ -77,6 +82,10 @@ const tap = async (what) => { sh(`input tap ${(await where(what)).join(' ')}`); 
 const type = (t) => sh(`input text ${quote(t.replaceAll(' ', '%s'))}`), key = (k) => sh(`input keyevent ${k}`), ENTER = 66, BACK = 4, HOME = 3;
 const text = () => page(() => [...document.querySelectorAll('#doc > *')].map((e) => e.innerText.replace(/\u200B/g, '').trim())), news = () => page(() => document.getElementById('news').hidden ? '' : document.getElementById('news').textContent);
 const item = async (t) => { await tap(['dialog[open] .row > button', t]); };
+/** The keyboard goes away, if it is there. */
+const hide = async () => { if (/mInputShown=true/.test(sh('dumpsys input_method'))) { key(BACK); await rest(700); } };
+/** The app of the AI has come. Android asks once whether the app may tell the user something. */
+const arrived = async () => { await until('the AI is there', async () => { if (seen(/^Allow$/)) { shot('may-tell'); await press(/^Allow$/); } return seen('Test AI', AI); }, 25000); await rest(500); };
 
 // ---------- what is noted ----------
 let shots = 0, done = false;
@@ -128,8 +137,7 @@ step('writing with the keys of the keyboard on the screen', async () => {
 step('a question to the AI app, and its answer back in the page', async () => {
   await home(); await tap('#settings'); await tap(['dialog[open] .choice button', 'Apna']); shot('settings'); await tap(['dialog[open] .own .button', 'Phone ka app chuno']); await rest(800); shot('apps'); await item('Test AI'); await rest(500); key(BACK); await rest(500);
   answer('# Diwali\n\nDiwali **roshni ka** tyohar hai. Yeh Kartik maas me aata hai.\n\n- Ghar ki safai\n- Mithai aur diye\n\n| Din | Naam |\n|---|---|\n| 1 | Dhanteras |\n| 3 | Diwali |', '<h1>Diwali</h1><p>Diwali <strong>roshni ka</strong> tyohar hai. Yeh Kartik maas me aata hai.</p><ul><li>Ghar ki safai</li><li>Mithai aur diye</li></ul><table><thead><tr><th>Din</th><th>Naam</th></tr></thead><tbody><tr><td>1</td><td>Dhanteras</td></tr><tr><td>3</td><td>Diwali</td></tr></tbody></table>');
-  await fresh(); await tap('#doc'); type('/testai Diwali par nibandh likho'); key(ENTER); await rest(1200);
-  if (seen(/^Allow$/)) { shot('may-tell'); await press(/^Allow$/); } await until('the AI is there', () => seen('Test AI', AI)); await rest(500); shot('ai-asked'); note(JSON.stringify(asked())); assert.match(asked().text, /^Diwali par nibandh likho\n/);
+  await fresh(); await tap('#doc'); type('/testai Diwali par nibandh likho'); key(ENTER); await arrived(); shot('ai-asked'); note(JSON.stringify(asked())); assert.match(asked().text, /^Diwali par nibandh likho\n/);
   sh('cmd statusbar expand-notifications'); await rest(1500); shot('note'); assert.ok(seen(/Test AI se jawab/), 'the note is there'); sh('cmd statusbar collapse'); await rest(800);
   await press('Copy', AI); await rest(500); key(BACK); await wait('the answer', () => /Dhanteras/.test(document.getElementById('doc').textContent)); await rest(1200); shot('answer');
   note(JSON.stringify(await text()), await news()); assert.equal(await page(() => document.getElementById('waiting').hidden), true); assert.equal(await page(() => document.querySelectorAll('#doc table tr').length), 3); assert.doesNotMatch(sh('dumpsys notification --noredact | grep -A3 app.pagesetter | head -40'), /se jawab/);
@@ -158,7 +166,9 @@ step('saved as a new file', async () => {
 step('to other apps, and to the printer', async () => {
   await tap('#more'); await item('Bhejo'); await rest(2500); shot('share'); key(BACK); await rest(800); if (!/pagesetter/.test(sh('dumpsys window | grep mCurrentFocus'))) { key(BACK); await rest(800); }
   await tap('#more'); await item('Word me kholo'); await rest(1500); shot('in-word'); note(await news()); if (!/pagesetter/.test(sh('dumpsys window | grep mCurrentFocus'))) { key(BACK); await rest(800); }
-  await home(); await tap(['#docs .row > button', 'Purana Letter']); await rest(800); await tap('#more'); await item('Print ya PDF'); await rest(6000); shot('print'); const b = await until('the button for the PDF', () => nodes().find((n) => /printspooler/.test(n.pkg) && /pdf/i.test(n.says) && /Button/.test(n.kind)), 20000); sh(`input tap ${middle(b.box).join(' ')}`); await until('where to', () => seen(/^save$/i, 'documentsui'), 20000); await press(/^save$/i, 'documentsui'); await rest(4000);
+  await home(); await tap(['#docs .row > button', 'Purana Letter']); await rest(800); await tap('#more'); await item('Print ya PDF'); await rest(6000); shot('print');
+  if (seen(/^Select a printer$/)) { await press(/^Select a printer$/); await press(/^Save as PDF$/); await rest(3000); shot('print-pdf'); }
+  const b = await until('the button for the PDF', () => nodes().find((n) => /printspooler/.test(n.pkg) && /pdf/i.test(n.says) && /Button/.test(n.kind)), 20000); sh(`input tap ${middle(b.box).join(' ')}`); await until('where to', () => seen(/^save$/i, 'documentsui'), 20000); await press(/^save$/i, 'documentsui'); await rest(4000);
   const file = sh("find /sdcard/Download /sdcard/Documents -name '*.pdf' -newer /sdcard/Download/scan.pdf").split('\n')[0]; note(file); writeFileSync(join(OUT, 'print.pdf'), adb('exec-out', `cat ${quote(file)}`)); assert.equal(readFileSync(join(OUT, 'print.pdf')).subarray(0, 4).toString(), '%PDF'); note('pages on the screen', await page(() => document.querySelectorAll('#sheets > *').length));
 });
 
@@ -168,13 +178,13 @@ step('on its side, and dark', async () => {
 });
 
 step('the phone closes the app in the background', async () => {
-  await fresh(); await tap('#doc'); type('Yeh line bachni chahiye'); await rest(300); key(HOME); await rest(1500); sh(`am kill ${APP}`); await rest(1000); let pid = ''; try { pid = sh(`pidof ${APP}`); } catch { /* it is gone */ } assert.equal(pid, ''); sh(`monkey -p ${APP} -c android.intent.category.LAUNCHER 1`); await join_(); await wait('ready', () => document.body?.classList.contains('ready')); await rest(1500); await place(); shot('again'); note(JSON.stringify(await text())); assert.deepEqual((await text()).filter(Boolean), ['Yeh line bachni chahiye']);
+  await fresh(); await tap('#doc'); type('Yeh line bachni chahiye'); await rest(300); key(HOME); await rest(1500); await until('it is closed', () => { sh(`am kill ${APP}`); try { return !sh(`pidof ${APP}`); } catch { return true; } }, 40000); sh(`monkey -p ${APP} -c android.intent.category.LAUNCHER 1`); await join_(); await wait('ready', () => document.body?.classList.contains('ready')); await rest(1500); await place(); shot('again'); note(JSON.stringify(await text())); assert.deepEqual((await text()).filter(Boolean), ['Yeh line bachni chahiye']);
 });
 
 step('files for the AI: a PDF and a photo go with the question', async () => {
   await fresh(); await tap(['#tabs button', 'AI']); await tap(['dialog[open] .button', 'File jodo']); await rest(1500); await choose('scan.pdf'); await wait('it is there', () => /scan\.pdf/.test(document.querySelector('dialog[open] .files')?.textContent)); await tap(['dialog[open] .button', 'File jodo']); await rest(1500); await choose('bill.png'); await wait('both', () => /bill\.png/.test(document.querySelector('dialog[open] .files')?.textContent)); shot('files-for-ai');
-  await tap('dialog[open] textarea'); type('is bill ka total kitna hai'); answer('Total 1,250 rupaye hai.'); key(BACK); await rest(600); await tap(['dialog[open] .button.main', 'Poochho']); await until('the AI is there', () => seen('Test AI', AI)); await rest(700); shot('ai-files'); const a = asked(); note(JSON.stringify(a)); assert.deepEqual(a.files.map((f) => f.name), ['scan.pdf', 'bill.png']); assert.ok(a.files.every((f) => f.size > 60)); await press('Copy', AI); key(BACK); await wait('the answer', () => /1,250/.test(document.getElementById('doc').textContent));
-  await tap(['#tabs button', 'AI']); for (let i = 0; i < 2; i++) await tap('dialog[open] .files .chip .tool'); await rest(300); key(BACK); await rest(400);
+  await tap('dialog[open] textarea'); type('is bill ka total kitna hai'); answer('Total 1,250 rupaye hai.'); key(BACK); await rest(600); await tap(['dialog[open] .button.main', 'Poochho']); await arrived(); shot('ai-files'); const a = asked(); note(JSON.stringify(a)); assert.deepEqual(a.files.map((f) => f.name), ['scan.pdf', 'bill.png']); assert.ok(a.files.every((f) => f.size > 60)); await press('Copy', AI); key(BACK); await wait('the answer', () => /1,250/.test(document.getElementById('doc').textContent));
+  await hide(); await tap(['#tabs button', 'AI']); for (let i = 0; i < 2; i++) await tap('dialog[open] .files .chip .tool'); await rest(300); key(BACK); await rest(400);
 });
 
 step('the camera', async () => {
@@ -195,7 +205,7 @@ step('an Excel sheet: writing, a formula, a question, and a table from the Drive
   await fresh('green'); shot('sheet'); const cell = async (r, c) => { const at = await wait(`row ${r}`, (r, c) => { const g = document.querySelector('#table').getBoundingClientRect(); return [g.x, g.y]; }, r, c); return at; }; await cell(1, 1);
   await tap('#typed'); await rest(900); for (const row of [['HRMS ID', 'Name', 'Basic'], ['IW1001', '', ''], ['IW1002', '', '']]) { for (const x of row) { if (x) type(x); key(61); } key(ENTER); } await rest(500); shot('sheet-writing'); note(await page(() => [...document.querySelectorAll('.pane .c')].map((e) => e.textContent).join('|')));
   key(BACK); await rest(600); await home(); await tap('#settings'); await tap(['dialog[open] .choice button', 'Test AI']); await tap(['dialog[open] .own .button', 'Phone ka app chuno']); await rest(500); await item('Test AI'); key(BACK); await rest(400); await tap(['#docs .row > button', '']); await rest(800);
-  answer('| HRMS ID | Name | Basic |\n|---|---|---|\n| IW1001 | Ravi Kumar | 35,400 |\n| IW1002 | Sita Devi | 44,900 |'); await tap(['#jobs button', 'Table']); await until('the AI is there', () => seen('Test AI', AI)); shot('ai-table'); note(asked().text.slice(0, 700)); await press('Copy', AI); key(BACK); await wait('it is filled', () => /Sita Devi/.test(document.getElementById('table').textContent)); await rest(900); shot('sheet-filled'); note(await news());
+  answer('| HRMS ID | Name | Basic |\n|---|---|---|\n| IW1001 | Ravi Kumar | 35,400 |\n| IW1002 | Sita Devi | 44,900 |'); await tap(['#jobs button', 'Table']); await arrived(); shot('ai-table'); note(asked().text.slice(0, 700)); await press('Copy', AI); key(BACK); await wait('it is filled', () => /Sita Devi/.test(document.getElementById('table').textContent)); await rest(900); shot('sheet-filled'); note(await news());
   await rest(2500); const { d, files } = kept(); assert.equal(d.kind, 'xlsx'); const sheet = await files.get('xl/worksheets/sheet1.xml').text(); assert.match(sheet, /<v>35400<\/v>/); assert.match(sheet, /<v>44900<\/v>/);
 });
 
@@ -206,10 +216,10 @@ step('a large file, and how fast it is', async () => {
 
 // ---------- one after the other ----------
 mkdirSync(OUT, { recursive: true });
-sh('settings put secure show_ime_with_hard_keyboard 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system screen_off_timeout 1800000; input keyevent 82');
+sh('echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome; settings put secure show_ime_with_hard_keyboard 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system screen_off_timeout 1800000; input keyevent 82');
 for (const apk of ['app/build/outputs/apk/release/app-release.apk', 'tests/ai/build/outputs/apk/debug/ai-debug.apk']) adb('install', '-r', '-g', built(apk));
 sh(`pm revoke ${APP} android.permission.POST_NOTIFICATIONS || true; pm clear ${APP}`);
-const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAUAQMAAADFiO34AAAABlBMVEVEcsT/wAA+8djoAAAAFklEQVR42mNgYOD//5+JgYGBgYGeJAD2VAI0NuT39AAAAABJRU5ErkJggg==', 'base64'), long = Array.from({ length: 1500 }, (_, i) => `Paragraph ${i + 1}: ${sample[i % sample.length] || 'Yeh ek line hai.'}`);
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAUAQMAAADFiO34AAAABlBMVEVEcsT/wAA+8djoAAAAFklEQVR42mNgYOD//5+JgYGBgYGeJAD2VAI0NuT39AAAAABJRU5ErkJggg==', 'base64'), long = Array.from({ length: 1500 }, (_, i) => { const [t, look] = sample[i % sample.length]; return [`Paragraph ${i + 1}: ${t || 'Yeh ek line hai.'}`, look]; });
 for (const [name, bytes] of [['Purana Letter.docx', await letter({ lines: sample })], ['Sab kuchh.docx', await rich()], ['Bada.docx', await letter({ lines: long })], ['Staff.xlsx', await workbook([{ name: 'Staff', rows: [['HRMS ID', 'Name', 'Basic'], ['IW1001', 'Ravi', 35400]] }])], ['bill.png', png], ['scan.pdf', Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF')]]) { const f = join(OUT, name); writeFileSync(f, bytes); adb('push', f, `/sdcard/Download/${name}`); }
 sh('content call --method scan_volume --uri content://media --arg external_primary || true'); sh(`am start -W -n ${AI}/.MainActivity`);
 
@@ -219,6 +229,7 @@ for (const [name, work] of steps) {
   const begin = Date.now(); told = [];
   try { await work(); if (told.length) throw new Error('the page told: ' + told.join('\n')); console.log(`ok   ${name} (${Date.now() - begin} ms)`); } catch (e) {
     bad++; console.log(`FAIL ${name} (${Date.now() - begin} ms)\n${e.stack}`); if (told.length) console.log(told.join('\n'));
+    try { note(JSON.stringify(await page(() => ({ text: [...document.querySelectorAll('#doc > *')].slice(0, 12).map((e) => e.textContent.slice(0, 80)), cells: [...document.querySelectorAll('.pane .c')].slice(0, 40).map((e) => e.textContent), news: document.getElementById('news').textContent, keys: window.keys.slice(-90) })))); } catch (x) { note(x.message); }
     try { shot('FAIL'); note(nodes().filter((n) => n.text || n.says).slice(0, 40).map((n) => `${n.pkg.split('.').pop()}:${n.says || n.text}`).join(' | ').slice(0, 1500)); } catch (x) { note(x.message); }
     try { sh('cmd statusbar collapse; settings put system user_rotation 0; cmd uimode night no'); sh(`am force-stop ${APP}`); await open(); } catch (x) { note(x.message); }
   }
