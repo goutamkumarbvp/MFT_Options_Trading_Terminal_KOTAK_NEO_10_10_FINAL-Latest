@@ -7,6 +7,7 @@ export class Phone {
   clip = null; pieces = new Map(); count = 0; given = undefined;
   apps = { 'com.openai.chatgpt': { text: true, files: true } };                 // the apps on this phone that take something over from others
   all = [{ app: 'org.example.meraai', name: 'Mera AI' }];                       // some of its other apps
+  closes = false;                                                               // whether Android closes the app behind the next screen that it opens
 
   /** A file of the user. */
   put(uri, bytes, more = {}) { this.uris.set(uri, { bytes: Buffer.from(bytes), time: Date.now() }); return { uri, name: uri.split('/').pop(), type: 'application/octet-stream', size: bytes.length, write: true, ...more }; }
@@ -38,9 +39,11 @@ export class Phone {
   remove_({ name }) { this.my.delete(name); }
   time_({ name }) { return this.my.get(name)?.time ?? 0; }
   takes_({ app, files }) { const t = this.apps[app]; return t ? files?.length ? t.files : t.text : this.all.some((x) => x.app === app) ? false : null; }
-  camera_({ name }) { this.log.push(['camera', name]); if (!this.shot) return false; this.my.set(name, { bytes: this.shot, time: Date.now() }); return true; }
-  pick_(a) { this.log.push(['pick', a]); return this.picks.shift() ?? []; }
-  create_(a) { const f = this.places.shift(); if (!f) return null; this.put(f.uri, this.whole(a)); return { name: a.name, write: true, ...f }; }
+  /** The user comes back from another screen. When the app was closed behind it, the next one gets what he has done there. */
+  back(call, a, value) { if (!this.closes) return value; this.closes = false; this.again = true; this.given = { late: { ...a, call }, value, problem: '' }; return new Promise(() => {}); }
+  camera_(a) { if (this.shot) this.my.set(a.name, { bytes: this.shot, time: Date.now() }); return this.back('camera', a, !!this.shot); }
+  pick_(a) { return this.back('pick', a, this.picks.shift() ?? []); }
+  create_(a) { const f = this.places.shift(); if (f) this.put(f.uri, this.whole(a)); return this.back('create', a, f ? { name: a.name, write: true, ...f } : null); }
   save_(a) { if (!this.uris.has(a.uri)) throw new Error('File nahi mili.'); this.put(a.uri, this.whole(a)); }
   clip_() { return this.clip; }
   copy_({ text, html = '' }) { this.clip = { text, html, time: Date.now(), own: true }; this.log.push(['copy', text]); }

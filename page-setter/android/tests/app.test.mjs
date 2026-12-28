@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { letter, rich, sample } from './fixture.mjs';
-import { answered, back, close, compose, device, file, item, key, line, news, p, put, rest, restart, says, start, type, waiting } from './user.mjs';
+import { answered, back, close, compose, device, file, item, key, line, news, p, put, rest, restart, says, start, type, waiting, told } from './user.mjs';
 
 const word = async () => { await p.tap('.door.blue'); await p.waitForFunction(() => document.querySelector('#doc').children.length); await p.tap('#doc'); await rest(400); };
 const text = () => p.evaluate(() => [...document.querySelectorAll('#doc > *')].map((e) => e.innerText.trim())), tab = async (n) => { await p.evaluate(() => document.activeElement.blur()); await p.tap(`#tabs button:nth-child(${n})`); };
@@ -240,6 +240,21 @@ test('the app is as it was when the phone has closed it, but for a page that bro
   await close(); device.again = true; await start(); await rest(400); assert.deepEqual((await text()).filter(Boolean), ['Yeh page khula tha.']);
   await close(); device.again = false; device.gone = true; await start(); await rest(300); assert.equal(await p.isVisible('#home'), true); assert.match(await news(), /Aapki files save hain/);
   await close(); device.gone = false; device.again = true; await start(); await rest(300); assert.equal(await p.isVisible('#home'), true, 'from the first screen he comes back to it');
+});
+
+test('nothing is lost when the phone closes the app behind another screen: the camera, the files, the place to save', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const behind = async (work) => { device.closes = true; await work(); await rest(200); await close(); await start(); await rest(700); };
+  await word(); await line('Bill ka page.'); await says('pause'); await rest(200);
+  device.shot = Buffer.from('a photo'); await behind(async () => { await tab(2); await p.tap('dialog .button:has-text("Photo kheencho")'); }); assert.match(await p.textContent('dialog .files .chip'), /^Photo .*\.jpg$/); assert.match(await news(), /jud gayi/); assert.deepEqual((await text()).filter(Boolean), ['Bill ka page.']);
+  device.shot = null; await behind(() => p.tap('dialog .button:has-text("Photo kheencho")')); assert.equal(await p.locator('dialog .files .chip').count(), 1, 'he has gone back without a second one');
+  device.picks.push([device.put('content://phone/bill.pdf', '%PDF-1.4 bill', { type: 'application/pdf' })]); await behind(() => p.tap('dialog .button:has-text("File jodo")')); assert.deepEqual(device.json('files.json').map((f) => device.my.get(f.file).bytes.toString()), ['a photo', '%PDF-1.4 bill']); await back();
+  device.picks.push([device.put('content://phone/photo.png', png, { type: 'image/png' })]); await behind(async () => { await tab(4); await item('Photo'); }); assert.equal(await p.locator('#doc img').count(), 1); await rest(1800);
+  device.places.push({ uri: 'content://drive/Bill.docx', name: 'Bill.docx' }); await behind(async () => { await p.tap('#more'); await item('Phone ya Drive me save karo'); }); assert.match(await news(), /'Bill\.docx' save ho gayi/); assert.equal(await p.textContent('#name'), 'BillSave hai'); assert.deepEqual(device.uris.get('content://drive/Bill.docx').bytes, device.my.get(`docs/${device.json('docs.json')[0].id}.docx`).bytes);
+  device.places.push(undefined); await behind(async () => { await p.tap('#more'); await item('Phone ya Drive me save karo'); }); assert.equal(await p.textContent('#name'), 'BillSave hai');
+  await back(); device.picks.push([device.put('content://phone/School.docx', await letter({ head: 'header', lines: [...sample] }))]); await behind(async () => { await p.tap('.pick:has-text("Letter ka format")'); await item('Word file se template jodo'); }); assert.match(await news(), /Template 'School' jud gaya/);
+  device.picks.push([device.put('content://phone/note.txt', 'Ek line file se.')]); await behind(() => p.tap('.door:has-text("File kholo")')); assert.deepEqual((await text()).filter(Boolean), ['Ek line file se.']);
+  await close(); device.given = { late: { what: 'saved', call: 'create', name: 'Bill.docx', doc: 'x' }, value: null, problem: 'jagah kam hai' }; await start(); await rest(400); assert.equal(await news(), 'Save nahi hua: jagah kam hai'); assert.match(told().join(), /jagah kam hai/);
 });
 
 test('dark, and with the large letters of the phone', async () => {

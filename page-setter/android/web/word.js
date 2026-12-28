@@ -132,7 +132,7 @@ export class Word {
       h('div', { class: 'buttons' }, button('Table banao', () => { d.close(); this.there(() => this.ed.table(rows, columns)); }, { class: 'main' })));
   }
 
-  async photo() { await this.photos(await phone('pick', { types: ['image/*'], many: true }) ?? []); }
+  photo() { return this.app.choose('photos', 'pick', { types: ['image/*'], many: true }); }
   async photos(all) {
     for (const f of all) {
       const p = await photo(new Blob([await this.app.read(f)], { type: f.type }));

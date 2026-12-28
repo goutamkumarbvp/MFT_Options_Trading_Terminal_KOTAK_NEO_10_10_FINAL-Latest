@@ -11,6 +11,18 @@ import { button, choice, field, h, icon, line, menu, row, sheet, sure, toggle, t
 
 const SOON = 1500, BRIEF = 6000;                                                // ms until a change is written, a large file later; and that a message is seen
 const OFFICE = { docx: ['com.microsoft.office.word', 'Word'], xlsx: ['com.microsoft.office.excel', 'Excel'] };
+/** What becomes of what the user has chosen on another screen of the phone, see choose(). */
+const CHOSEN = {
+  open: (app, [f]) => f && app.open(f),
+  template: async (app, [f]) => f && app.learnt(await app.read(f).catch(() => undefined), bare(f.name)),
+  font: (app, [f]) => f && app.font(f),
+  files: (app, all) => app.asking.attached(all),
+  shot: (app, taken, { name }) => app.asking.shot(taken, name),
+  photos: (app, all) => app.screen?.photos?.(all),
+  saved: (app, f, { doc }) => f && app.saved(app.store.find(doc), f),
+};
+/** What the user is told when such a screen does not open, and what he has chosen then. */
+const NOTHING = { pick: ['File chunne wali screen nahi khuli', []], camera: ['Camera nahi khula', false], create: ['Save nahi hua', null] };
 const $ = (id) => document.getElementById(id);
 const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }), hour = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' });
 const when = (t) => (new Date(t).toDateString() === new Date().toDateString() ? hour : day).format(t);
@@ -26,15 +38,29 @@ class App {
     this.asking = new Asking(this);
     const was = this.asking.open?.doc ?? (info.again ? this.store.settings.open : '');                       // the phone had closed the app while the user was in the AI, or in another one
     this.bars();
-    on('back', () => this.back()); on('pause', () => { this.save(); this.store.flush(); }); on('focus', () => this.focus()); on('given', (x) => this.given(x)); on('dark', (yes) => document.documentElement.classList.toggle('dark', yes)); on('keys', (up) => this.keys(up));
+    on('back', () => this.back()); on('pause', () => { this.save(); this.store.flush(); }); on('focus', () => begun.then(() => this.focus())); on('given', (x) => begun.then(() => this.given(x))); on('dark', (yes) => document.documentElement.classList.toggle('dark', yes)); on('keys', (up) => this.keys(up));
     this.home();
     document.body.classList.add('ready');
     this.store.letters();
-    const d = this.store.find(was);
-    if (d && !info.gone) await this.show(d);
-    if (info.gone) this.tell('Phone ki memory kam pad gayi thi, isliye app dobara khula. Aapki files save hain.');
-    if (info.given) await this.given(info.given);
-    await this.focus();
+    const begun = (async () => {                                                // before anything else comes, what was open is open again
+      const d = this.store.find(was);
+      if (d && !info.gone) await this.show(d);
+      if (info.gone) this.tell('Phone ki memory kam pad gayi thi, isliye app dobara khula. Aapki files save hain.');
+      if (info.given) await this.given(info.given);
+      await this.focus();
+    })().catch(this.failed('Nahi khula'));
+    await begun;
+  }
+
+  /**
+   * Opens another screen of the phone: "pick", "camera" or "create". What the user does there goes to CHOSEN[what]. The phone keeps args until then, because
+   * Android may close this app behind that screen, above all behind the camera: then the app starts again and gets both, see given().
+   */
+  async choose(what, call, args) { await this.chosen({ ...args, what, call }, await phone(call, { ...args, what }).catch((e) => e)); }
+  async chosen(args, value) {
+    const { what, call } = args, [says, none] = NOTHING[call];
+    if (value instanceof Error) { this.failed(says)(value); value = none; }
+    await CHOSEN[what](this, value, args);
   }
 
   bars() {
@@ -158,10 +184,11 @@ class App {
   /** Writes it into a file that the user chooses. */
   async saveAs(d) {
     await this.save();
-    const { name, type } = this.file(d), f = await phone('create', { name, type, ...await give(await this.store.load(d)) }).catch(this.failed('Save nahi hua'));
-    if (!f) return;
-    Object.assign(d, { uri: f.uri, write: true, name: bare(f.name), late: false });
-    await this.store.list('docs');
+    const { name, type } = this.file(d);
+    await this.choose('saved', 'create', { name, type, doc: d.id, ...await give(await this.store.load(d)) });
+  }
+  async saved(d, f) {
+    if (d) { Object.assign(d, { uri: f.uri, write: true, name: bare(f.name), late: false }); await this.store.list('docs'); }
     this.tell(`'${f.name}' save ho gayi.`); this.fresh();
   }
 
@@ -191,7 +218,7 @@ class App {
   more() { menu(this.called(this.doc), [...this.screen.more(), ...this.deeds(this.doc), ['settings', 'Settings', () => this.settings()], ['help', 'Kaise chalayein', () => this.help()]]); }
 
   // ---------- files from outside ----------
-  async pick() { const [f] = await phone('pick', { types: ['*/*'] }) ?? []; if (f) await this.open(f); }
+  pick() { return this.choose('open', 'pick', { types: ['*/*'] }); }
   /** The bytes of a file of the user. One from the Drive may take its time. */
   async read(f) {
     const slow = setTimeout(() => this.tell(`'${f.name}' aa rahi hai...`), 400);
@@ -217,11 +244,14 @@ class App {
     } catch (e) { this.failed(`'${f.name}' nahi khuli`)(e); }
   }
 
-  async forAI(files) { await this.asking.attach(files); if (this.doc) this.asking.sheet(); else await this.add('docx').then(() => this.asking.sheet()); }
+  async forAI(files) { await this.asking.attached(files); if (this.doc) this.asking.sheet(); else await this.add('docx').then(() => this.asking.sheet()); }
 
-  /** Another app has given us something: { open: a file, files, text, html, make: "docx" or "xlsx" }. */
-  async given({ open, files = [], text, html, make }) {
-    if (make) await this.add(make);
+  /** Another app has given us something: { open: a file, files, text, html, make: "docx" or "xlsx" }; or a screen of the phone, after this app was closed behind it: { late: what it was asked, value, problem }. */
+  async given({ open, files = [], text, html, make, late, value, problem }) {
+    if (late) {
+      await this.chosen(late, problem ? new Error(problem) : value);
+      if (this.doc && /files|shot/.test(late.what)) this.asking.sheet();        // from there he has chosen them
+    } else if (make) await this.add(make);
     else if (open) await this.open(open);
     else if (files.length === 1) await this.open(files[0]);
     else if (files.length) await this.forAI(files);
@@ -286,7 +316,7 @@ class App {
   }
 
   /** A template from a Word file. */
-  async learn() { const [f] = await phone('pick', { types: ['*/*'] }) ?? []; if (f) await this.learnt(await this.read(f).catch(() => undefined), bare(f.name)); }
+  learn() { return this.choose('template', 'pick', { types: ['*/*'] }); }
 
   async learnt(bytes, name) {
     if (!bytes || kindOf(bytes) !== 'docx') { this.tell(`'${name}' Word (.docx) file nahi hai ya us par password hai.`); return; }
@@ -349,14 +379,18 @@ class App {
     const own = h('div', { class: 'own' }, field('Naam', name), field('Website link', link, 'Website link se hi sawal leti ho to link aise likhein: example.com/?q={sawal}'), button('Phone ka app chuno', async () => { const a = await this.asking.apps(); if (a) { name.value = a.name.slice(0, 24); link.value = 'app:' + a.app; store.change({ aiName: name.value, aiLink: link.value }); this.fresh(); } }, { icon: 'phone' }));
     const show = (id) => { own.hidden = id !== OWNAI; }, part = (id, title, ...kids) => h('section', { id: 'set-' + id }, h('h3', {}, title), kids);
     show(settings.ai);
-    const font = async () => { const [f] = await phone('pick', { types: ['*/*'] }) ?? []; if (!f) return; const n = await store.font(await this.read(f), f.name.replace(/[^\w.-]+/g, '_')).catch(() => undefined); this.tell(n ? `Font '${n}' jud gaya. Is font wali files ab sahi dikhengi.` : `'${f.name}' font file (.ttf) nahi hai.`); if (n) screen?.measure(); };
     const d = sheet('Settings',
       part('page', 'Page', toggle('Likhte aur paste karte hi apne aap set karo', settings.auto, change('auto')), this.margins(), h('p', { class: 'label' }, 'Letter ka format'), this.templateList(), row('add', 'Word file se template jodo', () => { d.close(); this.learn(); }, 'Aapka purana letter: uska letterhead, margin aur format')),
       part('ai', 'AI: jawab kaun de', this.asking.chooser(show), own, h('p', { class: 'label' }, 'Sawal kahan khule'), choice([['auto', 'Apne aap'], ['app', 'AI ka app'], ['web', 'Browser']], settings.way, (way) => store.change({ way }), 'Sawal kahan khule'), h('p', { class: 'hint' }, 'AI me aapka apna account chalta hai. Google Drive bhi wahin jodi jati hai.')),
       part('proof', 'Grammar aur spelling', toggle('Likhte hi galtiyan jaancho', settings.proof, change('proof'), 'English, Hindi, Hinglish. Internet ke bina')),
-      part('more', 'Aur', row('font', 'Font jodo (.ttf)', font, 'Jaise Kruti Dev, agar aapke paas uski file hai'), row('old', 'Purani copy kholo', () => { d.close(); this.copies(); }), row('help', 'Kaise chalayein', () => { d.close(); this.help(); })),
+      part('more', 'Aur', row('font', 'Font jodo (.ttf)', () => this.choose('font', 'pick', { types: ['*/*'] }), 'Jaise Kruti Dev, agar aapke paas uski file hai'), row('old', 'Purani copy kholo', () => { d.close(); this.copies(); }), row('help', 'Kaise chalayein', () => { d.close(); this.help(); })),
       h('p', { class: 'hint' }, `Page Setter ${this.info.version}. Aapki files isi phone me rehti hain.`));
     if (at) d.querySelector('#set-' + at)?.scrollIntoView();
+  }
+  async font(f) {
+    const name = await this.read(f).then((bytes) => this.store.font(bytes, f.name.replace(/[^\w.-]+/g, '_'))).catch((e) => { console.error(e); });
+    this.tell(name ? `Font '${name}' jud gaya. Is font wali files ab sahi dikhengi.` : `'${f.name}' font file (.ttf) nahi hai.`);
+    if (name) this.screen?.measure();
   }
 
   help() {

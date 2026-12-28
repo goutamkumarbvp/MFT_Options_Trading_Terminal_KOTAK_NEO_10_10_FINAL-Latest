@@ -47,6 +47,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -65,7 +66,7 @@ public class Bridge {
     private static final Object LATER = new Object();                           // the answer comes by itself
     private static final Set<String> FAR = new HashSet<>(Arrays.asList("take", "save"));
     private static final int NOTE = 1;
-    private static final String CHANNEL = "answers", PIECE = "piece";
+    private static final String CHANNEL = "answers", PIECE = "piece", HELD = "held";                             // in the cache: files that come in pieces, and one that waits until the user has chosen its place
     private static final int GRANT = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
 
     private final MainActivity app;
@@ -73,6 +74,7 @@ public class Bridge {
     private final ExecutorService far = Executors.newCachedThreadPool();        // files of other apps, which may first have to come from the Drive
     private final Map<Integer, OutputStream> pieces = new ConcurrentHashMap<>();
     private int count;
+    private int waits;                                                          // the call whose answer another screen gives
     private JSONObject given;                                                   // from another app, before the page was there
     private volatile boolean there;                                             // the page is
 
@@ -91,11 +93,14 @@ public class Bridge {
     /** A piece of a file that the page gives to us. */
     @JavascriptInterface public void piece(int id, String text) throws IOException { OutputStream o = pieces.get(id); if (o != null) o.write(Base64.decode(text, Base64.DEFAULT)); }
 
-    private void done(int id, Object value) { script("phoneDone(" + id + ",''," + json(value) + ")"); }
-    private void failed(int id, Exception e) {
+    private void done(int id, Object value) { reply(id, "", value); }
+    private void failed(int id, Exception e) { reply(id, problem(e), null); }
+    private void reply(int id, String problem, Object value) { script("phoneDone(" + id + "," + JSONObject.quote(problem) + "," + json(value) + ")"); }
+    /** What the user is told when something did not work. */
+    private static String problem(Exception e) {
         Log.w("PageSetter", e);
         String s = e instanceof ActivityNotFoundException ? "app nahi mila" : e instanceof SecurityException ? "ijazat nahi hai" : e instanceof FileNotFoundException ? "file nahi mili" : e.getMessage();
-        script("phoneDone(" + id + "," + JSONObject.quote(s == null || s.isEmpty() ? e.getClass().getSimpleName() : s) + ",null)");
+        return s == null || s.isEmpty() ? e.getClass().getSimpleName() : s;
     }
     private static String json(Object v) { return v == null ? "null" : v instanceof String ? JSONObject.quote((String) v) : v.toString(); }
     private void script(String s) { app.web.post(() -> app.web.evaluateJavascript(s.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"), null)); }
@@ -129,9 +134,10 @@ public class Bridge {
     /** What has to do with the screen. */
     private void ask(int id, String name, JSONObject a) throws Exception {
         switch (name) {
-            case "pick": pick(id, a); return;
-            case "camera": camera(id, a.getString("name")); return;
-            case "create": create(id, a); return;
+            case "pick": case "camera": case "create": {
+                Intent i = name.equals("pick") ? pick(a) : name.equals("camera") ? camera(a.getString("name")) : create(a);
+                app.ask(i, a.put("call", name)); waits = id; return;
+            }
             case "clip": done(id, clip()); return;
             case "copy": {
                 String label = app.getString(R.string.app), text = a.getString("text"), html = a.optString("html");
@@ -150,6 +156,40 @@ public class Bridge {
         }
         done(id, null);
     }
+
+    /** The user comes back from the screen that was opened for a. Behind it, above all behind a camera, Android may have closed this app: then the page that asked is gone, and the new one gets the answer together with what was asked for. */
+    void came(JSONObject a, int result, Intent data) {
+        int id = waits;
+        waits = 0;
+        far.execute(() -> {
+            Map<String, Object> x = new HashMap<>();
+            Object value = null;
+            String problem = "";
+            try { value = chosen(a, result == Activity.RESULT_OK, data); } catch (Exception e) { problem = problem(e); }
+            if (id != 0) { reply(id, problem, value); return; }
+            x.put("late", a); x.put("value", value); x.put("problem", problem);
+            give(new JSONObject(x));
+        });
+    }
+
+    private Object chosen(JSONObject a, boolean ok, Intent data) throws Exception {
+        switch (a.getString("call")) {
+            case "camera": return ok && Files.my(app, a.getString("name")).length() > 0;
+            case "pick": {
+                JSONArray found = new JSONArray();
+                if (ok && data != null) for (Uri u : uris(data)) { keep(u); found.put(about(u, true)); }
+                return found;
+            }
+            default: {
+                File from = new File(app.getCacheDir(), HELD);
+                if (!ok || data == null || data.getData() == null) { from.delete(); return null; }
+                keep(data.getData()); save(data.getData(), from); return about(data.getData(), true);
+            }
+        }
+    }
+
+    /** Gives the page something it has not asked for: at once, or when it is there. */
+    private void give(JSONObject x) { work.execute(() -> { if (there) say("given", x); else given = x; }); }
 
     // ---------- the app's own files ----------
     private JSONObject start() throws Exception {
@@ -195,8 +235,7 @@ public class Bridge {
     private void copy(InputStream from, String name) throws IOException {
         if (from == null) throw new FileNotFoundException(name);
         File f = File.createTempFile("taken", null, app.getCacheDir());
-        try (InputStream in = from; FileOutputStream out = new FileOutputStream(f)) { pour(in, out); out.getFD().sync(); }
-        move(f, Files.my(app, name));
+        try (InputStream in = from; FileOutputStream out = new FileOutputStream(f)) { pour(in, out); out.getFD().sync(); move(f, Files.my(app, name)); } finally { f.delete(); }
     }
 
     private void remove(File f) throws IOException {
@@ -265,18 +304,11 @@ public class Bridge {
         return new JSONObject().put("uri", u.toString()).put("name", name).put("type", type).put("size", size).put("write", write);
     }
 
-    private void pick(int id, JSONObject a) throws JSONException {
+    private static Intent pick(JSONObject a) throws JSONException {
         JSONArray types = a.getJSONArray("types");
         String[] all = new String[types.length()];
         for (int i = 0; i < all.length; i++) all[i] = types.getString(i);
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(all.length == 1 ? all[0] : "*/*").putExtra(Intent.EXTRA_MIME_TYPES, all).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, a.optBoolean("many"));
-        app.ask(i, (result, data) -> far.execute(() -> {
-            try {
-                JSONArray found = new JSONArray();
-                if (result == Activity.RESULT_OK && data != null) for (Uri u : uris(data)) { keep(u); found.put(about(u, true)); }
-                done(id, found);
-            } catch (Exception e) { failed(id, e); }
-        }));
+        return new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(all.length == 1 ? all[0] : "*/*").putExtra(Intent.EXTRA_MIME_TYPES, all).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, a.optBoolean("many"));
     }
 
     /** That the file can still be opened tomorrow. */
@@ -293,26 +325,19 @@ public class Bridge {
     }
 
     /** A photo from the camera, into a file of the app. */
-    private void camera(int id, String name) throws IOException {
+    private Intent camera(String name) throws IOException {
         File f = Files.my(app, name);
         if (f.getParentFile() != null) f.getParentFile().mkdirs();
         f.createNewFile();
         Uri u = Files.uri(name, f.getName());
         Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u).addFlags(GRANT);
         i.setClipData(ClipData.newRawUri(null, u));
-        app.ask(i, (result, data) -> done(id, result == Activity.RESULT_OK && f.length() > 0));
+        return i;
     }
 
-    private void create(int id, JSONObject a) throws Exception {
-        File from = whole(a);
-        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(a.getString("type")).putExtra(Intent.EXTRA_TITLE, a.getString("name"));
-        app.ask(i, (result, data) -> far.execute(() -> {
-            try {
-                if (result != Activity.RESULT_OK || data == null || data.getData() == null) { from.delete(); done(id, null); return; }
-                Uri u = data.getData();
-                keep(u); save(u, from); done(id, about(u, true));
-            } catch (Exception e) { failed(id, e); }
-        }));
+    private Intent create(JSONObject a) throws Exception {
+        move(whole(a), new File(app.getCacheDir(), HELD));
+        return new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(a.getString("type")).putExtra(Intent.EXTRA_TITLE, a.getString("name"));
     }
 
     /** Writes a file of the user. */
@@ -428,7 +453,7 @@ public class Bridge {
                     }
                     default: return;
                 }
-                if (there) say("given", x); else given = x;
+                give(x);
             } catch (Exception e) { Log.w("PageSetter", e); }
         });
     }

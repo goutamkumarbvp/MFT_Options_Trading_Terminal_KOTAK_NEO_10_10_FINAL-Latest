@@ -9,7 +9,6 @@ import android.graphics.Color;
 import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
-import android.util.SparseArray;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewTreeObserver;
@@ -21,16 +20,16 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** The window of the app. All of what is seen in it, and what the app does, is in the pages in assets/web; Bridge does for them what only Android can do. */
 public class MainActivity extends Activity {
-    /** What waits for the answer of another screen. */
-    interface Answer { void of(int result, Intent data); }
-
     private static final long SPLASH = 2500;                                    // ms that the first picture is waited for at most
-    private static final String GONE = "gone";
-    private final SparseArray<Answer> asked = new SparseArray<>();
-    private int count = 100;
+    private static final String GONE = "gone", ASKED = "asked";
+    private static final int SCREEN = 1, RIGHT = 2;
+    private String asked;                                                       // what another screen was opened for; it is kept when Android closes the app behind that screen
+    private Runnable then;                                                      // waits for the user's answer about a permission
     private boolean seen, keys;                                                 // the page is seen; the keyboard is
     private Bridge bridge;
     private FrameLayout all;
@@ -42,6 +41,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         gone = state != null && state.getBoolean(GONE);
         again = state != null && !gone;
+        asked = state == null ? null : state.getString(ASKED);
         all = new FrameLayout(this);
         low = new View(this);
         web = new WebView(this);
@@ -114,28 +114,28 @@ public class MainActivity extends Activity {
         web.loadUrl(Bridge.HOME + "index.html" + (dark() ? "#dark" : ""));
     }
 
-    /** Opens another screen, and gives its answer to work. */
-    void ask(Intent i, Answer work) { asked.put(++count, work); startActivityForResult(i, count); }
+    /** Opens another screen for a. What the user does there goes to Bridge.came(). */
+    void ask(Intent i, JSONObject a) { startActivityForResult(i, SCREEN); asked = a.toString(); }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
-        Answer work = asked.get(code);
-        asked.remove(code);
-        if (work != null) work.of(result, data);
+        String a = asked;
+        asked = null;
+        try { if (a != null) bridge.came(new JSONObject(a), result, data); } catch (JSONException e) { throw new IllegalStateException(e); }
     }
 
     /** Asks for a permission, and goes on when the user has answered. */
-    void allow(String permission, Runnable then) {
-        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) { then.run(); return; }
-        asked.put(++count, (r, d) -> then.run());
-        requestPermissions(new String[] { permission }, count);
+    void allow(String permission, Runnable work) {
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) { work.run(); return; }
+        then = work;
+        requestPermissions(new String[] { permission }, RIGHT);
     }
 
-    @Override public void onRequestPermissionsResult(int code, String[] what, int[] answers) { onActivityResult(code, 0, null); }
+    @Override public void onRequestPermissionsResult(int code, String[] what, int[] answers) { Runnable work = then; then = null; if (work != null) work.run(); }
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); bridge.given(i); }
     @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) bridge.say("focus", null); }
     @Override protected void onPause() { super.onPause(); bridge.say("pause", null); }
-    @Override protected void onSaveInstanceState(Bundle to) { super.onSaveInstanceState(to); to.putBoolean(GONE, gone); }
+    @Override protected void onSaveInstanceState(Bundle to) { super.onSaveInstanceState(to); to.putBoolean(GONE, gone); to.putString(ASKED, asked); }
     @SuppressLint("GestureBackNavigation") @Override public void onBackPressed() { bridge.back(); }                                   // before Android 13; onCreate says it to the later ones
     @Override protected void onDestroy() { bridge.close(); web.destroy(); super.onDestroy(); }
 }

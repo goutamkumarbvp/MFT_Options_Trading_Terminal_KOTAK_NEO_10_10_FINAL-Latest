@@ -144,8 +144,9 @@ export class Asking {
 
   // ---------- files ----------
   /** The user chooses files that go with every question. */
-  async attach(given) {
-    const { app } = this, { store } = app, all = given ?? await phone('pick', { types: ['*/*'], many: true }) ?? [], room = MOST - store.files.length;
+  attach() { return this.app.choose('files', 'pick', { types: ['*/*'], many: true }); }
+  async attached(all) {
+    const { app } = this, { store } = app, room = MOST - store.files.length;
     if (!all.length) return;
     if (all.length > room) app.tell(`Ek baar me ${MOST} file tak jod sakte hain.`);
     await store.attach(all.slice(0, Math.max(0, room)));
@@ -156,9 +157,9 @@ export class Asking {
   async camera() {
     const { app } = this;
     if (app.store.files.length >= MOST) { app.tell(`Ek baar me ${MOST} file tak jod sakte hain.`); return; }
-    const f = await app.store.shoot().catch(app.failed('Camera nahi khula'));
-    if (f) app.tell(`${f.name} jud gayi. Ab sawal poochhein: photo sawal ke saath jayegi.`);
+    await app.choose('shot', 'camera', { name: app.store.photo() });
   }
+  async shot(taken, file) { const f = await this.app.store.shot(taken, file); if (f) this.app.tell(`${f.name} jud gayi. Ab sawal poochhein: photo sawal ke saath jayegi.`); }
 
   /** Lets the user choose an app on this phone as his own AI. */
   async apps() {

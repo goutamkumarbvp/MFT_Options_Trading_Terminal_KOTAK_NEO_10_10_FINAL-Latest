@@ -25,8 +25,9 @@ async function join_() {
   const pid = await until('the app runs', () => { try { return sh(`pidof ${APP}`); } catch { return ''; } });
   adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`);
   const at = await until('its page', async () => { try { return (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find((t) => t.type === 'page' && t.url.includes('index.html')); } catch { return undefined; } });
-  line = new WebSocket(at.webSocketDebuggerUrl);
+  const now = line = new WebSocket(at.webSocketDebuggerUrl);
   await new Promise((ok, no) => { line.onopen = ok; line.onerror = () => no(new Error('no line to the page')); });
+  line.onclose = () => { if (line !== now) return; line = undefined; for (const [, no] of calls.values()) no(new Error('the page is gone')); calls.clear(); };
   line.onmessage = ({ data }) => {
     const { id, result, error, method, params } = JSON.parse(data);
     if (id) { const [ok, no] = calls.get(id); calls.delete(id); if (error) no(new Error(error.message)); else ok(result); }
@@ -40,7 +41,7 @@ async function join_() {
     for (const name of ['keydown', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'paste']) document.addEventListener(name, (e) => { const s = getSelection(), n = s.focusNode, p = n && (n.nodeType === 1 ? n : n.parentNode).closest('#doc > *'); pressed.push([name, e.inputType, e.key, e.data, e.target.id, p ? `${[...p.parentNode.children].indexOf(p)}:${s.focusOffset}` : ''].filter(Boolean).join(' ')); }, true);
   });
 }
-const call = (method, params = {}) => new Promise((ok, no) => { calls.set(++last, [ok, no]); line.send(JSON.stringify({ id: last, method, params })); });
+const call = (method, params = {}) => new Promise((ok, no) => { if (!line) { no(new Error('the page is gone')); return; } calls.set(++last, [ok, no]); line.send(JSON.stringify({ id: last, method, params })); });
 /** Reads something in the page. */
 async function page(work, ...args) {
   const { result, exceptionDetails: wrong } = await call('Runtime.evaluate', { expression: `(${work})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true });
@@ -197,8 +198,12 @@ step('on its side, and dark', async () => {
   sh('cmd uimode night yes'); await wait('dark', () => document.documentElement.classList.contains('dark')); await rest(800); shot('dark'); await home(); shot('dark-home'); sh('cmd uimode night no'); await wait('light', () => !document.documentElement.classList.contains('dark')); shot('home');
 });
 
+/** Android closes the app, which is behind another one. */
+const closed = () => until('it is closed', () => { sh(`am kill ${APP}`); try { return !sh(`pidof ${APP}`); } catch { return true; } }, 40000);
+/** The app comes up again by itself. */
+const again = async () => { await until('the app is in front again', front); await join_(); await wait('ready', () => document.body?.classList.contains('ready')); await rest(1500); await place(); };
 step('the phone closes the app in the background', async () => {
-  await fresh(); await tap('#doc'); type('Yeh line bachni chahiye'); await rest(300); key(HOME); await rest(1500); await until('it is closed', () => { sh(`am kill ${APP}`); try { return !sh(`pidof ${APP}`); } catch { return true; } }, 40000); sh(`monkey -p ${APP} -c android.intent.category.LAUNCHER 1`); await join_(); await wait('ready', () => document.body?.classList.contains('ready')); await rest(1500); await place(); shot('again'); note(JSON.stringify(await text())); assert.deepEqual((await text()).filter(Boolean), ['Yeh line bachni chahiye']);
+  await fresh(); await tap('#doc'); type('Yeh line bachni chahiye'); await rest(300); key(HOME); await rest(1500); await closed(); sh(`monkey -p ${APP} -c android.intent.category.LAUNCHER 1`); await again(); shot('again'); note(JSON.stringify(await text())); assert.deepEqual((await text()).filter(Boolean), ['Yeh line bachni chahiye']);
 });
 
 step('files for the AI: a PDF and a photo go with the question', async () => {
@@ -211,6 +216,15 @@ step('the camera', async () => {
   await fresh(); await tap(['#tabs button', 'AI']); await tap(['dialog[open] .button', 'Photo kheencho']); await rest(4000); shot('camera'); note(nodes().map((n) => n.says || n.text).filter(Boolean).join(' | ').slice(0, 500));
   for (let i = 0; i < 4 && seen(/^(NEXT|While using the app|Only this time|Allow|OK|Got it|DONE)$/i); i++) { await press(/^(NEXT|While using the app|Only this time|Allow|OK|Got it|DONE)$/i); await rest(1200); }
   await press(/^(Shutter|Take photo|Shutter button)$/i); await rest(4000); shot('camera-done'); await press(/^(Done|OK|Accept)$/i); await wait('the photo is there', () => /Photo .*jpg/.test(document.querySelector('dialog[open] .files')?.textContent)); shot('camera-photo'); await tap('dialog[open] .files .chip .tool'); key(BACK);
+});
+
+step('the phone closes the app behind the files, the camera and the place to save, and nothing is lost', async () => {
+  const files = () => page(() => [...document.querySelectorAll('dialog[open] .files .chip')].map((e) => e.textContent));
+  await fresh(); await tap('#doc'); type('Bill ka page'); await rest(300); await tap(['#tabs button', 'AI']); await tap(['dialog[open] .button', 'File jodo']); await rest(2000); await closed(); await choose('bill.png'); await again(); shot('closed-files'); assert.deepEqual([await files(), (await text()).filter(Boolean)], [['bill.png'], ['Bill ka page']]);
+  await tap(['dialog[open] .button', 'Photo kheencho']); await rest(4000); const view = sh("ps -A -o PID,NAME | grep 'webview.*sandboxed'"); note(view); sh(`su 0 kill -9 ${parseInt(view)}`);           // only the pages of the app, which Android takes first when memory is short
+  await press(/^(Shutter|Take photo|Shutter button)$/i); await rest(4000); await press(/^(Done|OK|Accept)$/i); await again(); shot('closed-camera'); note(await files()); assert.match((await files())[1], /^Photo .*jpg/); assert.deepEqual((await text()).filter(Boolean), ['Bill ka page']);
+  key(BACK); await rest(400); await tap('#more'); await item('Phone ya Drive me save karo'); await until('the Files app', () => seen(/^save$/i, 'documentsui')); await closed(); await press(/^save$/i, 'documentsui'); await again(); shot('closed-save'); note(await news()); assert.equal(await page(() => document.querySelector('#name small').textContent), 'Save hai');
+  assert.match(await words(unzip(new Uint8Array(adb('exec-out', `cat ${quote(sh("find /sdcard/Download /sdcard/Documents -name 'Bill ka page*'").split('\n')[0])}`)))), /Bill ka page/); await none();
 });
 
 step('an AI in the browser', async () => {
@@ -258,6 +272,7 @@ for (const [name, work] of steps) {
     bad++; console.log(`FAIL ${name} (${Date.now() - begin} ms)\n${e.stack}`); if (told.length) console.log(told.join('\n'));
     try { note(JSON.stringify(await page(() => ({ text: [...document.querySelectorAll('#doc > *')].slice(0, 12).map((e) => e.textContent.slice(0, 80)), cells: [...document.querySelectorAll('.pane .c')].slice(0, 40).map((e) => e.textContent), news: document.getElementById('news').textContent, keys: window.pressed.slice(-90) })))); } catch (x) { note(x.message); }
     try { shot('FAIL'); note(nodes().filter((n) => n.text || n.says).slice(0, 40).map((n) => `${n.pkg.split('.').pop()}:${n.says || n.text}`).join(' | ').slice(0, 1500)); } catch (x) { note(x.message); }
+    if (/is gone/.test(e.message)) note(sh(`logcat -d -v time | grep -E "FATAL|Fatal|DEBUG|AndroidRuntime|chromium|PageSetter|Renderer|SIG" | tail -60`));
     try { sh('cmd statusbar collapse; settings put system user_rotation 0; cmd uimode night no'); sh(`am force-stop ${APP}`); await open(); } catch (x) { note(x.message); }
   }
 }

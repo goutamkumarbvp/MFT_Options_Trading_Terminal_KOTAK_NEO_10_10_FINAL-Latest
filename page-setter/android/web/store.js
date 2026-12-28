@@ -98,11 +98,15 @@ export class Store {
     }
     await this.list('files');
   }
-  /** Takes a photo with the camera. Returns its file, or undefined when the user has not taken one. */
-  async shoot() {
-    const t = new Date(), two = (n) => String(n).padStart(2, '0'), name = `Photo ${two(t.getDate())}-${two(t.getMonth() + 1)} ${two(t.getHours())}.${two(t.getMinutes())}.${two(t.getSeconds())}.jpg`;
-    const f = { file: `files/${t.getTime().toString(36)}/${name}`, name, type: 'image/jpeg' };
-    if (!await phone('camera', { name: f.file })) { await remove(f.file); return; }
+  /** The name of the next photo. */
+  photo() {
+    const t = new Date(), two = (n) => String(n).padStart(2, '0');
+    return `files/${t.getTime().toString(36)}/Photo ${two(t.getDate())}-${two(t.getMonth() + 1)} ${two(t.getHours())}.${two(t.getMinutes())}.${two(t.getSeconds())}.jpg`;
+  }
+  /** The camera has written a photo there, or the user has not taken one. Returns its file. */
+  async shot(taken, file) {
+    if (!taken) { await remove(file); return; }
+    const f = { file, name: file.split('/').pop(), type: 'image/jpeg' };
     this.files.push(f); await this.list('files');
     return f;
   }

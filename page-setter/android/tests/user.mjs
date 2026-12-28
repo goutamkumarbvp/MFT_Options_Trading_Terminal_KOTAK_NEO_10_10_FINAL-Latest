@@ -8,6 +8,8 @@ export let device, p;
 let browser, wrong;
 export const start = async () => { ({ browser, p, wrong } = await open({ device, deviceScaleFactor: 1 })); p.setDefaultTimeout(5000); };
 export const close = () => browser.close();
+/** What the page has told the console of errors; taken from there. */
+export const told = () => wrong.splice(0);
 /** The app is closed, and opened again. */
 export const restart = async () => { await close(); await start(); };
 beforeEach(async () => { device = new Phone(); await start(); });
