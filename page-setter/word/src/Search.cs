@@ -240,6 +240,7 @@ namespace PageSetter
         static readonly Regex time = new Regex(@"^(?:(?:19|20)\d\d(?:[-/](?:19|20)?\d\d)?|\d{1,2}[-/.]\d{1,2}[-/.](?:19|20)?\d\d|(?:19|20)\d\d[-/.]\d{1,2}[-/.]\d{1,2})$");
         static readonly Regex strong = new Regex(@"(?<![\p{L}\p{M}])(?:drive|excel|sheets?|files?|pdf|documents?|records?|registers?|ड्राइव|एक्सेल|शीट|फ़ाइल|फाइल|फ़ाइल|रिकॉर्ड|रजिस्टर|दस्तावेज़?)(?![\p{L}\p{M}])", I);
         static readonly Regex weak = new Regex(@"(?<![\p{L}\p{M}])(?:kitn[aei]|kul|total|sum|average|how many|how much|count|list|data|suchi|soochi|details?|vivran|kaun|kis|kisk[aei]|who|whose|which|कितन[ाीे]|कुल|सूची|विवरण|डेटा|कौन|किस|किसक[ाीे])(?![\p{L}\p{M}])", I);
+        static readonly Regex paper = new Regex(@"(?<![\p{L}\p{M}])(?:applications?|letters?|notices?|certificates?|orders?|memos?|noc|nominations?|charge ?sheets?|appeals?|reply|forms?|reports?|relieving|joining|transfers?|promotions?|leave|pensions?|retirement|salary|patra|praman|aa?desh|aa?vedan|prarthana|chh?utti|avkash|vetan|tabadla|पत्र|प्रार्थना|आवेदन|नोटिस|सूचना|प्रमाण|आदेश|ज्ञापन|जवाब|उत्तर|रिपोर्ट|फॉर्म|छुट्टी|अवकाश|वेतन|पेंशन|सेवानिवृत्ति|तबादला|स्थानांतरण|पदोन्नति)(?![\p{L}\p{M}])", I);
         static readonly Dictionary<uint, bool> small = Small("a an the of is are was were be am i me my we our you your he she it its this that these those and or not no yes in on at to by with from for as per if than then so do does did can will would should could what who whom whose which when where why how much many give show tell find get let please all any some about into " +
             "ka ki ke ko se me mein men mai par pe hai hain he h tha the thi thay ho hoga hogi honge hua hui hue aur ya kya kaun kaunsa kis kiska kiski kiske kisko kitna kitni kitne kab kaha kahan kahaan kaise kyon kyun kyu jo jiska jiski jiske jinka jinki jinke jab wo woh vah wah yah ye yeh is us in un isko usko inka unka inki unki inke unke iska uska iski uski iske uske mera meri mere mujhe aap aapka apna apni apne hum ham hamara tum sab sabhi saare sara sari bhi hi to toh na nahi nahin mat bina tak liye lie lekar wala wali wale waale dono ek do teen de den dein dena dijiye dijie batao bataye batayen batayein bataiye bata likho likhe likhen likhein likhiye likh likhna dikhao dikhaye nikalo nikale nikaal nikal banao banaye banaiye banana karo kare karen karein kijiye kar karna chahiye sakta sakte sakti raha rahe rahi baare bare jaise jaankari jankari hisab hisaab anusar sath saath kripya plz pls ji shri smt " +
             "का की के को से में मे पर है हैं था थी थे हो होगा होगी और या क्या कौन किस किसका किसकी किसके कितना कितनी कितने कब कहाँ कहां कैसे क्यों जो जिसका जिसकी जिसके वह वो यह ये इस उस इन उन इसका उसका इनका उनका मेरा मेरी मेरे मुझे आप आपका अपना अपनी अपने हम सब सभी भी ही तो न नहीं तक लिए वाला वाली वाले दोनों एक दो दें दीजिए दे बताओ बताएं बताइए लिखो लिखें लिखिए दिखाओ दिखाएं निकालो बनाओ बनाएं करो करें कीजिए चाहिए कृपया जी श्री");
@@ -249,7 +250,7 @@ namespace PageSetter
         public readonly List<bool> Counts = new List<bool>();                   // for each, whether it says something
         public readonly List<string> Ids = new List<string>();                  // the numbers in it that can be an ID
         public readonly List<string> Asked;                                     // its words as headings have them
-        public readonly bool Strong, Weak;                                      // it speaks of files, or asks for data
+        public readonly bool Strong, Weak, Paper;                               // it speaks of files, asks for data, or for a letter such as offices write
 
         static Dictionary<uint, bool> Small(string words)
         {
@@ -276,7 +277,7 @@ namespace PageSetter
                 if (digits > 3 && !time.IsMatch(m.Value) && !Ids.Contains(id)) Ids.Add(id);
             }
             Asked = Heading.Words(text);
-            Strong = strong.IsMatch(text); Weak = weak.IsMatch(text);
+            Strong = strong.IsMatch(text); Weak = weak.IsMatch(text); Paper = paper.IsMatch(text);
         }
     }
 
@@ -289,6 +290,7 @@ namespace PageSetter
         public List<int> Lines = new List<int>();
         public double Score;
         public bool Sure;                                                       // the question is about this, and does not only have words in common with it
+        public int Person;                                                      // when the full name of somebody in a list is in the question: how much the list tells about them, for a letter
     }
 
     static class Search
@@ -343,6 +345,8 @@ namespace PageSetter
             }
             return other ? Find(q, papers) : hits;
         }
+
+        static readonly Regex facts = new Regex("^(?:name|designation|department|office|station|division|address|hrms|pf no|emp (?:no|id)|mobile|level|father(?: name)?|(?:appointment|birth) date|date (?:joining|retirement))$");
 
         static int Better(Hit a, Hit b) { int x = b.Score.CompareTo(a.Score); return x != 0 ? x : b.File.Time.CompareTo(a.File.Time); }
 
@@ -421,6 +425,8 @@ namespace PageSetter
                 h.Sure = (top.Chain > 1 || top.Full > 1) && (asked > 0 || q.Weak || q.Strong || about > 0) || q.Weak && top.Whole > 0 && top.Whole + about > 1 || q.Strong && (top.Whole > 0 || top.Count > 1) ||
                     asked > 0 && h.Lines.Count < 6 && top.Whole + top.Chain > 0 || named > 1 || named > 0 && q.Strong;
             else h.Sure = q.Strong && (top.Count > 1 || top.Count > 0 && named > 0) || q.Weak && top.Count > 2 || named > 1;
+            if (top != null && top.Full > 1 && h.Lines.Count < 6 && h.Table != null && !turned && top.Where < h.Table.Heads.Length && Heading.Of(h.Table.Heads[top.Where]) == "name")
+                foreach (string x in h.Table.Heads) if (facts.IsMatch(Heading.Of(x))) h.Person++;
             h.Score = best + 3 * named + 2 * asked + about;
             return true;
         }
@@ -504,11 +510,15 @@ namespace PageSetter
         {
             whole = null;
             Query q = new Query(question);
-            List<Hit> hits = Find(q).FindAll(delegate(Hit h) { return h.Sure; });
+            List<Hit> hits = Find(q);
+            Hit one = null;                                                     // a letter for somebody: the list that tells the most about them is enough
+            if (q.Paper && !hits.Exists(delegate(Hit h) { return h.Sure && h.Person > 0; })) foreach (Hit h in hits) if (h.Person > (one == null ? 0 : one.Person)) one = h;
+            hits.RemoveAll(delegate(Hit h) { return !h.Sure && h != one; });
             StringBuilder b = new StringBuilder();
             foreach (Hit h in hits)
             {
-                if (from.Count > 4 || h.Score < hits[0].Score * 0.5) break;
+                if (from.Count > 4) break;
+                if (h != one && h.Score < hits[0].Score * 0.5) continue;
                 if (h.File.Place == whole) continue;
                 string part = Say(h, q, Most - b.Length);
                 if (part == null && whole == null && b.Length == 0) whole = h.File.Place;
@@ -578,6 +588,7 @@ namespace PageSetter
         sealed class Line
         {
             public int Number, Count, Chain, Full, Whole, Column = -1, Digits;  // Count: words of the question in it; Chain: how many in a row; Full: words of the longest cell that is all in the question; Whole: how many such cells
+            public int Where;                                                   // the column of that longest cell
             public ulong Words;
             public double Score;
             public bool Id;
@@ -598,7 +609,7 @@ namespace PageSetter
                     for (int i = before; i <= stop && i <= end; i++)
                         if (i == end || text[i] == '\t')                        // a cell has ended
                         {
-                            if (inside > 0 && others == 0) { l.Whole++; l.Full = Math.Max(l.Full, inside); }
+                            if (inside > 0 && others == 0) { l.Whole++; if (inside > l.Full) { l.Full = inside; l.Where = column; } }
                             if (inside > 0 && q.Ids.Count > 0) Check(q, l, text.Substring(begin, i - begin), column);
                             inside = others = chain = 0; last = -9; column++; begin = i + 1;
                         }
