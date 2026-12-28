@@ -58,8 +58,8 @@ one() {                                                                         
   [[ $2 != *local* ]] || rmdir "$W/local.lock"
 }
 once() {
-  local n=$1 t=${2%@*} run=${2//[:@]/_} v=$VERSION h; h=$(home $1); [[ $2 == *@* ]] && v=${2#*@}; local name=${t%%:*}; rm -rf "$h"/{log.txt,backup,templates,sheets,settings.txt,jawab.txt,chhode.txt,drive.dat} "$W"/{browser-$run-[0-9]*.json,answers-$run.json,own-$run.txt,out-$run.txt}; : >"$W/x-$run.txt"
-  local e=(PS_OUT="$(dos "$W")" PS_TEST=$run PS_DATA=${t#*:} PS_WORD=$v)
+  local n=$1 t=${2%@*} run=${2//[:@]/_} v=$VERSION h; h=$(home $1); [[ $2 == *@* ]] && v=${2#*@}; local name=${t%%:*}; local data=; [[ $t == *:* ]] && data=${t#*:}; rm -rf "$h"/{log.txt,backup,templates,sheets,settings.txt,jawab.txt,chhode.txt,drive.dat} "$W"/{browser-$run-[0-9]*.json,answers-$run.json,own-$run.txt,out-$run.txt}; : >"$W/x-$run.txt"
+  local e=(PS_OUT="$(dos "$W")" PS_TEST=$run PS_DATA=$data PS_WORD=$v)
   win $n "${e[@]}" "$(dos "$h/PageSetter.exe")" quiet >/dev/null 2> >(cat >>"$W/x-$run.txt" 2>&1) </dev/null &
   win $n "${e[@]}" "$(python $n)\python.exe" "$(dos "$HERE/test_$name.py")" >/dev/null 2> >(cat >>"$W/x-$run.txt" 2>&1) </dev/null; local rc=$?
   win $n "$(dos "$h/PageSetter.exe")" quit >/dev/null 2>&1 </dev/null; win $n taskkill.exe /f /im notepad.exe >/dev/null 2>&1 </dev/null
