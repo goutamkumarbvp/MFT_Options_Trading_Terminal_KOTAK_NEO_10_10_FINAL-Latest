@@ -152,6 +152,7 @@ def seen(text, of=None): return any(v and text in t for t, h, r, v in controls(o
 
 # the window beside the page
 def window_(): h = find(None, 'AI se poochho'); return h if h and win32gui.IsWindowVisible(h) else 0
+def dot(): return next((h for h in tops() if win32gui.GetWindowText(h) == 'Page Setter AI'), 0)     # the round button that brings it
 def said(text): return bool(window_()) and (seen(text, window_()) or text in talk(window_()))
 def there(text): return bool(window_()) and any(v and t == text for t, h, r, v in controls(window_()))
 def press_(text):

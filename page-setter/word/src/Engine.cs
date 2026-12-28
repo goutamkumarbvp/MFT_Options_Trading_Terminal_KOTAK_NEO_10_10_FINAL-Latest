@@ -1017,7 +1017,7 @@ namespace PageSetter
                 {
                     if (t.Bare != null) { Tell(t.Bare); return; }
                     int some;
-                    q.Table = t.Sample(20, 8000, out some); x = t;
+                    q.Table = t.Sample(20, 8000, out some); q.Frame = t.Frame; x = t;
                 }
                 else if (t != null && t.Bare == null)
                 {
@@ -1044,16 +1044,18 @@ namespace PageSetter
                 if (q.Mode == Mode.Change)
                 {
                     bool part = r.Int("End") > r.Int("Start");
-                    if (Fonts.OldHindi((part ? r : w.Doc.Obj("Content")).Obj("Font").Str("Name"))) { Tell("Yahan Kruti Dev jaisa purana font hai, " + q.To.Name + " ise nahi padh sakta. Mangal (Unicode) Hindi ya English letters me likhein."); return; }
+                    if (Unread(part ? r : w.Doc.Obj("Content"), q)) return;
                     q.Edits = new Edits(w.Doc, part ? r.Int("Start") : 0, part ? r.Int("End") - 1 : -1);
                     if (q.Edits.Count == 0) { Tell("Is page me abhi aisa text nahi hai jise badla ja sake. Naya likhwana ho to 'Page me likho' chunein."); return; }
                 }
                 else if (q.Mode == Mode.Chat && whole && r.Int("End") == r.Int("Start"))
                 {
-                    string text = Plain(w.Doc.Obj("Content"));
+                    W page = w.Doc.Obj("Content");
+                    string text = Plain(page);
                     int most = Long(q.To);
+                    if (text != "" && Unread(page, q)) { Tell(News + " Sirf sawal poochhna ho to 'Khuli hui file bhi padhe' se tick hata dein."); return; }
                     if (text.Length > most) { text = text.Substring(0, most) + "\n(and so on: it is longer than this)"; q.Note = "Page bahut lamba hai: " + q.To.Name + " ko sirf pehla hissa gaya hai."; }
-                    if (text != "" && !Fonts.OldHindi(w.Doc.Obj("Content").Obj("Font").Str("Name"))) q.Data = "\n\nThe document that is open:\n" + text;
+                    if (text != "") q.Data = "\n\nThe document that is open:\n" + text;
                 }
                 if (q.Work != null && !q.Work.Page && (r = Piece(w)) == null) return;
                 if (q.Work != null)
@@ -1061,7 +1063,7 @@ namespace PageSetter
                     W part = q.Work.Page ? w.Doc.Obj("Content") : r;
                     q.Old = Plain(part);
                     if (q.Old == "") { Tell(q.Work.Page ? "Is page me abhi koi text nahi hai." : "Pehle Word me text chunein, ya us paragraph me click karein jis par kaam karna hai."); return; }
-                    if (Fonts.OldHindi(part.Obj("Font").Str("Name"))) { Tell("Yahan Kruti Dev jaisa purana font hai, " + q.To.Name + " ise nahi padh sakta. Mangal (Unicode) Hindi ya English letters me likhein."); return; }
+                    if (Unread(part, q)) return;
                     if (q.Work.Order == null) q.Data = "\n\nThe document that is open:\n" + q.Old;
                 }
                 string chose = q.Work != null || q.Edits != null ? "" : r.Int("End") > r.Int("Start") ? r.Str("Text").Replace('\r', '\n').Replace('\v', '\n').Replace("\a", "\t").Trim() : "";
@@ -1070,6 +1072,14 @@ namespace PageSetter
                 w.Seen.From = -1; Remember(w, w.Seen, w.Seen.End);
             }
             if (open != old && open != null) taken();
+        }
+
+        /// <summary>Whether a text has an old Hindi font, whose letters mean nothing to an AI. Tells the user so.</summary>
+        bool Unread(W text, Question q)
+        {
+            if (!Fonts.OldHindi(text.Obj("Font").Str("Name"))) return false;
+            Tell("Yahan Kruti Dev jaisa purana font hai, " + q.To.Name + " ise nahi padh sakta. Mangal (Unicode) Hindi ya English letters me likhein.");
+            return true;
         }
 
         /// <summary>How many letters of the open file go to the AI with a question about it. More than that no website takes in one piece.</summary>
@@ -1222,7 +1232,7 @@ namespace PageSetter
         void Ask(Here w, W place, Question q, bool read)
         {
             if (!Ready(q.To)) return;
-            if (read && Fonts.OldHindi(place.Obj("Font").Str("Name"))) { Tell("Yahan Kruti Dev jaisa purana font hai, " + q.To.Name + " ise nahi padh sakta. Mangal (Unicode) Hindi ya English letters me likhein."); return; }
+            if (read && Unread(place, q)) return;
             Forget(w);
             q.Window = w.Window; q.Document = w.Doc.Str("FullName"); q.Cursor = w.Cursor;
             if (q.Mode == Mode.Chat) { Send(q); return; }                       // it stays in the small window: the page is left alone
@@ -1237,6 +1247,7 @@ namespace PageSetter
             Ai to = q.To;
             if (q.Read == null && q.Rows == null)
             {
+                if (Ready(q.Window) != null) Not("Nahi kiya gaya.");
                 q.Turn = new Turn(); q.Turn.Question = q; q.Turn.Asked = q.Order != null ? q.Text : q.Work != null && q.Work.Order != null ? q.Work.Label : q.Text;
                 if (q.Mode == Mode.Chat) q.Past = Talk.Past(q.Window, to.Direct ? 2000 : 250);
             }
@@ -1686,6 +1697,7 @@ namespace PageSetter
             last = null;
             if (w != null && q.Ticket != null) { Here there = Here.With(Mark(q.Ticket)); if (there != null) Unmark(there.Doc, q.Ticket); }
             bool direct = q.To.Direct;
+            if (!direct) talk = null;                                           // nothing more from this chat goes into the page
             open = null; Guide = false; tries = 0;
             Tell(q.For != null ? "Aap page me uske baad likh chuke hain, isliye naya jawab yahan hai. 'Page me daalo' dabayein." : q.To.Name + " ka jawab yahan aa gaya. File me kuch nahi badla.");
             if (!direct) Native.Front(q.Window);
@@ -1764,7 +1776,15 @@ namespace PageSetter
         }
 
         /// <summary>The user is content with the last answer, or does not want what is planned.</summary>
-        public void Accept() { last = null; ready = null; Acted = false; Raise(); }
+        public void Accept() { last = null; Not("Nahi kiya gaya."); Acted = false; Raise(); }
+
+        /// <summary>The changes that wait for a yes are not made. What stands about them beside the page says so.</summary>
+        void Not(string why)
+        {
+            Question q = ready;
+            ready = null;
+            if (q != null) q.Turn.Note = q.Turn.Note.Substring(0, q.Turn.Note.LastIndexOf('\n') + 1) + why;
+        }
 
         /// <summary>Asks for another version of the last answer.</summary>
         /// <param name="wish">What is to be different, in the user's words or an order from here; null for just another one.</param>
@@ -1908,7 +1928,7 @@ namespace PageSetter
             End(q, work ? "'Sheet me karo' dabane par hoga." : q.Note, text);
             ready = work ? q : null; open = null; Guide = false; tries = 0;
             Tell(work ? "Yeh kaam taiyar hai. Dekhkar 'Sheet me karo' dabayein." : q.To.Name + " ka jawab yahan aa gaya.");
-            if (!q.To.Direct) Native.Front(q.Window);
+            if (!q.To.Direct) { talk = null; Native.Front(q.Window); }
             return true;
         }
 
@@ -1920,7 +1940,7 @@ namespace PageSetter
             if (q.Table == null)
             {
                 Here there = Here.Named(q.Document, q.Window);
-                if (there == null) { ready = null; Tell("Wo document band ho gaya."); return; }
+                if (there == null) { Not("Nahi hua: document band ho gaya."); Tell("Wo document band ho gaya."); return; }
                 Question old = open;
                 open = q; q.Turn.Ended = false;
                 try { Changes(there, true); } finally { if (open == q) open = null; open = open ?? old; }
@@ -1928,9 +1948,10 @@ namespace PageSetter
                 return;
             }
             Excel x = Excel.At(q.Sheet);
-            if (x == null) { ready = null; Tell("Wo Excel file ab khuli nahi hai."); return; }
+            if (x == null) { Not("Nahi hua: file band ho gayi."); Tell("Wo Excel file ab khuli nahi hai."); return; }
             if (x.Shut != null) { Tell(x.Shut); return; }
             x = x.Rowed();
+            if (x.Frame != q.Frame) { Not("Nahi hua: table badal gayi thi."); Tell("Table is beech badal gayi hai, isliye kuch nahi kiya. Dobara poochhein."); return; }        // the formulas would look at other cells
             W.Patience = 10000;                                                 // from here on it is not done again: not only a part of it
             ready = null; acts.Clear();
             int done = 0;

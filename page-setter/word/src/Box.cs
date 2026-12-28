@@ -473,7 +473,7 @@ namespace PageSetter
             Point p = new Point(r.Right - Width - Px(24) + off.X, r.Bottom - Height - Px(52) + off.Y);
             p = new Point(Math.Max(all.Left, Math.Min(p.X, all.Right - Width)), Math.Max(all.Top, Math.Min(p.Y, all.Bottom - Height)));
             if (moving) return;
-            Rectangle at = Beside(new Rectangle(p, Size));
+            Rectangle at = Beside(new Rectangle(p, Size), h);
             if (at.Left < all.Left)                                             // no room beside them
             {
                 if (h != wanted) { if (Visible) Hide(); return; }
@@ -481,18 +481,6 @@ namespace PageSetter
             }
             if (Location != at.Location) Location = at.Location;
             if (!Visible) { Show(); Down(); }
-        }
-
-        /// <summary>This place, or the next one to the left where it does not cover another window of Page Setter.</summary>
-        Rectangle Beside(Rectangle at)
-        {
-            for (int i = 0; i < Application.OpenForms.Count; i++)
-            {
-                Form f = Application.OpenForms[i];
-                if (f == this || !f.Visible || f.WindowState == FormWindowState.Minimized || !f.Bounds.IntersectsWith(at)) continue;
-                at.X = f.Left - at.Width - Px(8); i = -1;                       // it can meet another one there
-            }
-            return at;
         }
 
         protected override void WndProc(ref Message m)
@@ -549,7 +537,8 @@ namespace PageSetter
             if (away.Contains(h)) { if (Visible) Hide(); return; }
             Rectangle r = Native.Bounds(h);
             r.Intersect(Screen.FromHandle(h).WorkingArea);
-            Point p = new Point(r.Right - Width - Px(30), r.Bottom - Height - Px(56));
+            Point p = Beside(new Rectangle(r.Right - Width - Px(30), r.Bottom - Height - Px(56), Width, Height), h).Location;
+            if (p.X < r.Left) { if (Visible) Hide(); return; }
             if (Location != p) Location = p;
             if (!Visible) Show();
         }

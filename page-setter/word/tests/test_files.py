@@ -2,7 +2,7 @@
 from user import *
 from fakeexcel import Book, Sheet, xl
 app.windows(); xl.windows()
-says = {'kul kitna': [copy('Kul **1,250** rupaye.', 1.2)], 'aakhri tareekh': [copy('Aakhri tareekh 15 January hai.', 1.2)], 'photo me kya': [copy('Ek pul hai.', 1.2)], 'kiska bill': [copy('Ram Kumar ka.', 1.2)], 'bina file': [copy('Bina file ka jawab.', 1.2)],
+says = {'sirf baat': [copy('Baat ka jawab.', 3), dict(do='front', wait=0.6), copy('Ek aur baat.', 1.2)], 'kul kitna': [copy('Kul **1,250** rupaye.', 1.2)], 'aakhri tareekh': [copy('Aakhri tareekh 15 January hai.', 1.2)], 'photo me kya': [copy('Ek pul hai.', 1.2)], 'kiska bill': [copy('Ram Kumar ka.', 1.2)], 'bina file': [copy('Bina file ka jawab.', 1.2)],
         '20230011': [copy(md([['HRMS ID', 'Name', 'PF No.'], ['20230011', 'Ram Kumar', '0012345']]), 1.2)], 'haath se': [copy('Haath se mila.', 1.2)], 'nayi chat': [copy('Nayi chat ka jawab.', 1.2)]}
 home = os.path.expandvars(r'%USERPROFILE%\Documents\AI ke liye'); os.makedirs(home + r'\Folder', exist_ok=True)
 bill, photo, staff = [os.path.join(home, x) for x in ('Bijli bill.pdf', 'पुल की फोटो.jpg', 'Staff Data.xlsx')]
@@ -52,7 +52,9 @@ def story():
     yield from v.line('/gemini nayi chat me poocho'); yield from waiting(n); check('usi chat me sawal', asked()[-1]['url'] == '' and asked()[-1]['files'] == [], asked()[-1])
 
     # a file that is not there any more
-    yield from until(lambda: 'Nayi chat ka jawab.' in texts(e)); yield from settled(4); os.remove(staff); n = len(asked()); app.front(e); yield 0.4; v.click(e.main.end - 1); yield from v.line('/gpt bina file'); yield from until(lambda: seen('ab apni jagah par nahi hai') and seen('Yahan mouse se kheench kar')); check('file hat chuki: bataya', seen("File 'Staff Data.xlsx' ab apni jagah par nahi hai") and len(asked()) == n and seen('Yahan mouse se kheench kar'), news())
+    yield from until(lambda: 'Nayi chat ka jawab.' in texts(e)); yield from settled(4); yield from until(window_); yield from press_('Gemini'); yield from press_('Baat karo'); yield 0.6; n = len(asked()); yield from write('sirf baat'); yield from waiting(n); yield from until(lambda: said('Baat ka jawab.')); yield 6; app.front(e); yield from until(window_)
+    check('usi chat me baat: jawab box me, agla Copy bhi page me nahi', asked()[-1]['url'] == '' and said('Baat ka jawab.') and not any('baat' in x.lower() for x in texts(e)), (texts(e), say()))
+    os.remove(staff); n = len(asked()); app.front(e); yield 0.4; v.click(e.main.end - 1); yield from v.line('/gpt bina file'); yield from until(lambda: seen('ab apni jagah par nahi hai') and seen('Yahan mouse se kheench kar')); check('file hat chuki: bataya', seen("File 'Staff Data.xlsx' ab apni jagah par nahi hai") and len(asked()) == n and seen('Yahan mouse se kheench kar'), news())
     v.click(e.main.end - 2); yield 1; User.key(None, 'ctrl', 'alt', 'g'); yield from waiting(n); check('phir bina file ke gaya', 'bina%20file' in asked()[-1]['url'] and asked()[-1]['files'] == [], asked()[-1])
 
 check('poora hua', run(story(), 200)); finish()

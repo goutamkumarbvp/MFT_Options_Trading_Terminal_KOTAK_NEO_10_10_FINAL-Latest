@@ -4,11 +4,12 @@ from user import *
 from fakeexcel import Book, Sheet, xl
 app.windows(); xl.windows()
 place = os.path.expandvars(r'%USERPROFILE%\My Drive'); down = os.path.expandvars('%USERPROFILE%\\Downloads\\'); os.makedirs(down, exist_ok=True)
+docs = os.path.expandvars('%USERPROFILE%\\Documents\\'); os.makedirs(docs, exist_ok=True)
 ONE, TWO = '1AbCdEfGhIjKlMnOp-One', '1AbCdEfGhIjKlMnOp-Two'
 def saved(id): return os.path.join(OUT, 'sheet-%s.json' % id)
 def clean():
     shutil.rmtree(place, True); shutil.rmtree(os.path.expandvars(r'%LOCALAPPDATA%\PageSetter\sheets'), True)
-    for f in glob.glob(down + 'Bhavan*.xlsx') + glob.glob(down + 'Doosri*.xlsx') + [saved(ONE), saved(TWO)]: os.path.exists(f) and os.remove(f)
+    for f in glob.glob(down + 'Bhavan*.xlsx') + [docs + 'Doosri.xlsx', saved(ONE), saved(TWO)]: os.path.exists(f) and os.remove(f)
 def book(rows):
     """An Excel file as Google writes it: numbers, and a date with its look."""
     cell = lambda r, c, v: f'<c r="{chr(65 + c)}{r}" t="inlineStr"><is><t>{v}</t></is></c>' if isinstance(v, str) else f'<c r="{chr(65 + c)}{r}"{" s=" + chr(34) + "1" + chr(34) if c == 3 else ""}><v>{v}</v></c>'
@@ -48,7 +49,8 @@ def story():
     yield from until(lambda: sheets() == 'Google Sheets ka data lao (2)', 12); click(sheets()); yield from until(lambda: seen('Yeh nahi aayi: Tooti'), 25); check('bina link wali sheet: bataya', seen('Yeh nahi aayi: Tooti. Is sheet ka link nahi mila') and seen('1 Google Sheet ka data aa gaya'), [t for t, h, r, v in controls() if v and 'Sheet' in t])
 
     # not logged in: the page stays open, and the user can stop it
-    os.remove(os.path.join(place, 'Tooti.gsheet')); link('Doosri', TWO); app.front(d); u.click(d.main.end - 1); yield 5; yield from u.line('/drive Qwerty Zxcvb'); yield from until(lambda: seen('kuch nahi mila')); yield from until(lambda: '(' in sheets()); n = len(asked()); click(sheets()); yield from until(lambda: any(TWO in x['url'] for x in asked()[n:]), 20); yield from until(lambda: seen('Browser me login ka page'), 22)
+    os.remove(os.path.join(place, 'Tooti.gsheet')); link('Doosri', TWO); app.front(d); u.click(d.main.end - 1); yield 5; yield from u.line('/drive Qwerty Zxcvb'); yield from until(lambda: seen('kuch nahi mila')); yield from until(lambda: '(' in sheets()); open(docs + 'Doosri.xlsx', 'wb').write(b'purani'); n = len(asked()); click(sheets()); yield from until(lambda: any(TWO in x['url'] for x in asked()[n:]), 20)
+    mine = book(ROWS); open(docs + 'Doosri.xlsx', 'wb').write(mine); yield from until(lambda: seen('Browser me login ka page'), 22); check('meri apni file, abhi save ki, usi naam ki: chhui nahi', open(docs + 'Doosri.xlsx', 'rb').read() == mine and seen('Browser me login ka page'), (os.listdir(docs), news()))
     check('login na ho: bataya', seen('usi Google account se login karein'), news()); click('Roko'); yield from until(lambda: seen('Rok diya') and sheets() != ''); check('Roko: ruk gaya', seen('Rok diya') and sheets() != '', [t for t, h, r, v in controls() if v and ('Sheet' in t or 'Rok' in t)])
 
 d = Doc('Document1'); app.show(d); u = User(d); clean()

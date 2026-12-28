@@ -45,7 +45,7 @@ def story():
     o = Doc('Purani.docx', r'C:\Data'); LONG = DOC[1] + ' Pichhle saal se lagbhag bees pratishat zyada, aur har mahine naye grahak jud rahe hain.'; o.main.paras = [P(DOC[0], f=dict(Size=19.0)), P(LONG), *[P(x) for x in DOC[2:]]]; o.steps = []; app.show(o); yield 2; check('phir doosri file kholi: wahi saamne rahi', win32gui.GetForegroundWindow() == o.hwnd and window_(), (front(), win32gui.GetWindowText(win32gui.GetForegroundWindow()))); yield from press_('Page badlo'); yield 0.6; yield from write('sudhaaro')
     yield from until(lambda: o.dump()[0]['style'] == 'Title', 15); yield from settled(); p = o.dump(); check('AI ki heading aayi, purani title bani rahi', [x['text'] for x in p] == [NEW[0], LONG, *NEW[2:]] and p[0]['style'] == 'Title' and p[4]['style'].startswith('Heading'), (p, news(), asked()[-1], [t for t, h, r, v in controls(window_()) if v] if window_() else 'no box')); uniform(o, 'purani file')
     # closed: the round button brings it again
-    win32gui.PostMessage(window_(), win32con.WM_CLOSE, 0, 0); dot = lambda: next((h for h in tops() if win32gui.GetWindowText(h) == 'Page Setter AI'), 0); yield from until(dot); yield 0.5; check('band: gol button aaya, likhna nahi roka', dot() and not window_() and front() == 'OpusApp', front())
+    win32gui.PostMessage(window_(), win32con.WM_CLOSE, 0, 0); yield from until(dot); yield 0.5; check('band: gol button aaya, likhna nahi roka', dot() and not window_() and front() == 'OpusApp', front())
     if dot(): r = win32gui.GetWindowRect(dot()); at((r[0] + r[2]) // 2, (r[1] + r[3]) // 2, dot())
     yield from until(window_); check('gol button: box wapas', window_() and not dot(), (news(), front(), [(win32gui.GetWindowText(h), win32gui.GetWindowRect(h)) for h in tops()]))
     # a long talk: its end is to be seen. And what the user presses stays under the mouse, though the box grows, or a button beside it goes, at that moment
@@ -54,4 +54,6 @@ def story():
     yield from until(lambda: said('40. Yeh baat'), 25); yield 1.5; h, r = next((h, r) for t, h, r, v in controls(window_()) if v and 'RICH' in cls(h).upper()); first, lines = send(h, 0xCE, 0, 0), send(h, 0xBA, 0, 0)       # EM_GETFIRSTVISIBLELINE, EM_GETLINECOUNT
     b, w = win32gui.GetWindowRect(window_()), win32gui.GetWindowRect(o.hwnd)
     check('lambi baat: jagah li, ant dikhta hai', (r[3] - r[1] > 400 or b[1] - w[1] < 70) and lines >= 41 and lines - first <= (r[3] - r[1]) / 13, (r, first, lines, b, w)); r = yield from press('Nayi baat', 0.8); yield from until(lambda: not talk(window_()), 4); check('Nayi baat: khali', len(r) == 1 and not talk(window_()), (r, say()))
+    # the letters of an old Hindi font say nothing to an AI
+    k = Doc('Kruti.docx', r'C:\Data'); k.main.paras = [P('dfhVy vkSj fgUnh', f=dict(Name='Kruti Dev 010'))]; app.show(k); yield 2; n = len(asked()); yield from press_('Saaransh'); yield from until(lambda: said('purana font')); check('Kruti Dev: bataya, AI ko nahi bheja', said('Kruti Dev jaisa purana font hai') and len(asked()) == n, (say(), asked()[n:]))
 check('poora hua', run(story(), 200)); finish()

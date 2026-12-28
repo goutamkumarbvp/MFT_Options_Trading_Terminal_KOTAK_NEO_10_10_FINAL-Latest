@@ -4,6 +4,7 @@ from fakeexcel import Book, Sheet, xl
 app.windows(); xl.windows()
 answers({'stay': 60, 'rajdhani': [copy('Bharat ki rajdhani **Nayi Dilli** hai.', 6), dict(do='front', wait=0.6), copy('Yeh page ka tukda hai.', 1.5, html='<p>Yeh page ka tukda hai.</p>', source='https://chatgpt.com/c/1'), copy('Doosra jawab yeh hai.')], 'chhota karo': [copy('Chhota kiya hua paragraph.')], 'kul': [copy('Kul 60 hai.')], 'mahine': [copy(md([['Mahina', 'Din'], ['January', '31'], ['February', '28']]))]})
 def place(h): return win32gui.GetWindowRect(h)
+def beside(h): return not h or place(h)[2] <= place(panel())[0]                 # that window does not stand over ours
 def page_of_ai(): return next((h for h in tops() if cls(h) == 'Chrome_WidgetWin_1'), 0)
 def story():
     # the taskbar of a test Windows that has just started takes the front
@@ -21,8 +22,11 @@ def story():
     check('usi chat ka agla jawab bhi aaya', t[1:3] == ['Bharat ki rajdhani Nayi Dilli hai.', 'Doosra jawab yeh hai.'], t); check('page ka tukda nahi aaya', not any('tukda' in x for x in t), t); uniform(d, 'agla jawab'); check('Enter do baar: sawal ek hi baar gaya', len(asked()) == 1, asked())
     yield from until(window_); click('Wahi chat kholo', of=window_()); yield 0.8; check('wahi chat saamne', win32gui.GetForegroundWindow() == h, front())
     # our own window comes: the box goes beside it, so that its buttons can be used
-    bring(d.hwnd); yield from until(window_); bring(panel(), False); win32gui.SetWindowPos(panel(), 0, *place(window_())[:2], 0, 0, 0x15); yield from until(lambda: not window_() or place(window_())[2] <= place(panel())[0], 4)
-    check('Page Setter ki window ko nahi dhakta', not window_() or place(window_())[2] <= place(panel())[0], (window_() and place(window_()), place(panel()))); win32gui.PostMessage(panel(), win32con.WM_CLOSE, 0, 0); yield 1
+    bring(d.hwnd); yield from until(window_); bring(panel(), False); win32gui.SetWindowPos(panel(), 0, *place(window_())[:2], 0, 0, 0x15); yield from until(lambda: beside(window_()), 4)
+    check('Page Setter ki window ko nahi dhakta', beside(window_()), (window_() and place(window_()), place(panel())))
+    bring(d.hwnd); yield from until(lambda: window_() and place(window_())[2:] == a[2:], 4); check('Page Setter Word ke peeche khula: box apni jagah', window_() and place(window_())[2:] == a[2:], (window_() and place(window_()), a))
+    win32gui.PostMessage(window_(), win32con.WM_CLOSE, 0, 0); yield from until(dot); r = place(dot()); bring(panel(), False); win32gui.SetWindowPos(panel(), 0, r[0] - 30, r[1] - 30, 0, 0, 0x15); yield from until(lambda: beside(dot()), 4)
+    check('gol button bhi use nahi dhakta', beside(dot()), (dot() and place(dot()), place(panel()))); win32gui.PostMessage(panel(), win32con.WM_CLOSE, 0, 0); yield 1; bring(d.hwnd); yield 0.4; u.key('ctrl', 'alt', 'g'); yield from until(window_)
     # what is selected goes along
     bring(d.hwnd); yield 0.6; i = next(i for i, p in enumerate(d.dump()) if p['text'] == 'Mera lekh'); u.click(d.main.start(i), d.main.start(i) + 9); yield 0.6
     yield from write('ise chhota karo'); yield from until(lambda: len(asked()) > 1, 12); check('chuna hua text saath gaya', asked()[-1]['q'].startswith('ise chhota karo\n\nMera lekh'), asked()[-1]); check('pichhli AI window band', not win32gui.IsWindow(h))

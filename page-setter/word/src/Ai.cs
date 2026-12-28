@@ -178,7 +178,7 @@ namespace PageSetter
         public int Version = -1;                                                // which of its versions this is, -1 for a new one
         public string Past = "", Note = "";                                     // what was said before; what the user has to know about the answer
         public Edits Edits;                                                     // the paragraphs that the AI may change
-        public string Table;                                                    // the table in Excel it may work on
+        public string Table, Frame;                                             // the table in Excel it may work on, as the AI gets to see it; where it begins, and its headings
         public string Wrong;                                                    // why there will be no answer
         public bool Given;                                                      // they are there: the question itself is what the user has to paste now
         public Ai To;

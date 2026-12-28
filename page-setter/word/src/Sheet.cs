@@ -39,6 +39,18 @@ namespace PageSetter
             return false;
         }
 
+        /// <summary>This place, or the next one to the left where it covers no other window of Page Setter. Those behind this window of Word or Excel do not count.</summary>
+        protected Rectangle Beside(Rectangle at, IntPtr office)
+        {
+            for (int i = 0; i < Application.OpenForms.Count; i++)
+            {
+                Form f = Application.OpenForms[i];
+                if (f == this || f is Dot || !f.Visible || f.WindowState == FormWindowState.Minimized || !f.Bounds.IntersectsWith(at) || !Native.Before(f.Handle, office)) continue;
+                at.X = f.Left - at.Width - Px(8); i = -1;                       // it can meet another one there
+            }
+            return at;
+        }
+
         public static int Px(int n) { return (int)Math.Round(n * scale); }
         protected static Padding Pad(int left, int top, int right, int bottom) { return new Padding(Px(left), Px(top), Px(right), Px(bottom)); }
         protected static TableLayoutPanel Rows() { TableLayoutPanel t = new TableLayoutPanel(); t.ColumnCount = 1; t.AutoSize = true; t.AutoSizeMode = AutoSizeMode.GrowAndShrink; t.Margin = new Padding(0); return t; }

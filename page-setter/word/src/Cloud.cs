@@ -90,9 +90,10 @@ namespace PageSetter
         {
             string link = Link(p.Place);
             if (link == null) return "Is sheet ka link nahi mila. Drive me File > Download > Microsoft Excel karke file ko 'File jodo' se jodein.";
-            string[] places = Places();
-            Dictionary<string, bool> before = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            foreach (string f in Came(places)) before[Key(f)] = true;
+            string down = Downloads();
+            string[] places = Places(down);
+            Dictionary<string, bool> before = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);       // the files that are there already, and how they are
+            foreach (string f in Came(places)) { before[f] = true; before[Key(f)] = true; }
             using (Process x = Process.Start(link)) { }
             Stopwatch watch = Stopwatch.StartNew();
             for (bool told = false; watch.ElapsedMilliseconds < patience && !stop; Thread.Sleep(250))
@@ -100,7 +101,9 @@ namespace PageSetter
                 if (!told && watch.ElapsedMilliseconds > 15000) { told = true; News = "'" + p.Name + "' ka intezaar hai. Browser me login ka page khula ho to usi Google account se login karein."; Drive.Raise(); }
                 foreach (string f in Came(places))
                 {
+                    bool old = before.ContainsKey(f);
                     if (before.ContainsKey(Key(f)) || !Same(f, p.Place)) continue;
+                    if (old && !string.Equals(Path.GetDirectoryName(f), down, StringComparison.OrdinalIgnoreCase)) continue;        // the user has just saved a file of that name
                     try
                     {
                         using (FileStream s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None)) if (s.Length < 100 || s.ReadByte() != 'P' || s.ReadByte() != 'K') continue;      // still on its way
@@ -108,7 +111,7 @@ namespace PageSetter
                         if (!Keep(f, Copy(p.Place))) return "Data save nahi hua. Disk me jagah dekhein.";
                     }
                     catch (Exception e) { if (!Disk.Wrong(e)) throw; continue; }      // the browser or a virus scanner still has it
-                    Disk.Delete(f);                                             // it came for us alone
+                    if (!old) Away(f);                                          // it came for us alone
                     return null;
                 }
             }
@@ -139,15 +142,20 @@ namespace PageSetter
         // ---------- what the browser has saved ----------
         [DllImport("shell32.dll")] static extern int SHGetKnownFolderPath(ref Guid id, int flags, IntPtr user, out IntPtr path);
 
-        static string[] Places()
+        static string Downloads()
         {
-            List<string> all = new List<string>();
             Guid downloads = new Guid("374DE290-123F-4565-9164-39C4925E467B");
             IntPtr p;
-            if (SHGetKnownFolderPath(ref downloads, 0, IntPtr.Zero, out p) == 0) { all.Add(Marshal.PtrToStringUni(p)); Marshal.FreeCoTaskMem(p); }
-            else all.Add(Path.Combine(Environment.GetEnvironmentVariable("USERPROFILE") ?? "", "Downloads"));
-            all.Add(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)); all.Add(Environment.GetFolderPath(Environment.SpecialFolder.Personal));      // where a user may save it, when the browser asks
-            return all.FindAll(delegate(string x) { return x != "" && Directory.Exists(x); }).ToArray();
+            if (SHGetKnownFolderPath(ref downloads, 0, IntPtr.Zero, out p) != 0) return Path.Combine(Environment.GetEnvironmentVariable("USERPROFILE") ?? "", "Downloads");
+            string place = Marshal.PtrToStringUni(p);
+            Marshal.FreeCoTaskMem(p);
+            return place;
+        }
+
+        static string[] Places(string down)
+        {
+            string[] all = { down, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.Personal) };       // the last two: where a user may save it, when the browser asks
+            return Array.FindAll<string>(all, delegate(string x) { return x != "" && Directory.Exists(x); });
         }
 
         static List<string> Came(string[] places)
@@ -157,6 +165,19 @@ namespace PageSetter
                 try { all.AddRange(Directory.GetFiles(d, "*.xlsx")); }
                 catch (Exception e) { if (!Disk.Wrong(e)) throw; }
             return all;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct Task { public IntPtr Window; public int What; public string From, To; public short How; public int Stopped; public IntPtr Names; public string Title; }       // the last three are not used: with 32 bits they stand elsewhere
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperation(ref Task t);
+
+        /// <summary>Into the Recycle Bin: should it be the user's own file after all, it is not lost.</summary>
+        static void Away(string file)
+        {
+            Task t = new Task();
+            t.What = 3; t.From = file + "\0"; t.How = 0x454;                    // delete, so that it can be undone, without a question or a window
+            int wrong = SHFileOperation(ref t);
+            if (wrong != 0) Disk.Log("Recycle Bin: " + wrong);
         }
 
         /// <summary>A file as it is now: one that is written over counts as new.</summary>

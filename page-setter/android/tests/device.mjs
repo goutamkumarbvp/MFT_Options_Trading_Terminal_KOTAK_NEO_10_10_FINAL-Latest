@@ -81,9 +81,9 @@ async function where(what) {
 }
 const tap = async (what) => { sh(`input tap ${(await where(what)).join(' ')}`); await rest(350); }, hold = async (what) => { const at = await where(what); sh(`input swipe ${at.join(' ')} ${at.join(' ')} 800`); await rest(500); };
 const type = (t) => sh(`input text ${quote(t.replaceAll(' ', '%s'))}`), key = (k) => sh(`input keyevent ${k}`), ENTER = 66, BACK = 4, HOME = 3;
-/** Writes with the keys of the keyboard on the screen. While it takes in new settings of its own it misses keys: then the page hears nothing at all, and the user presses again. */
+/** Writes with the keys of the keyboard on the screen. While it takes in new settings of its own it misses keys: then the page hears of no key, only that the keyboard begins anew, and the user presses again. */
 async function touch(t) {
-  const heard = () => page(() => window.pressed.length);
+  const heard = () => page(() => window.pressed.filter((x) => /^(keydown|beforeinput)/.test(x)).length);
   const named = (all, what) => all.find((n) => [n.says, n.text].some((t) => what.test(t))), all = await until('the keys', () => { const all = nodes().filter((n) => /inputmethod|latin/.test(n.pkg) && shown(n)); return named(all, /^m$/i) && all; });
   for (const c of t) { const n = named(all, { ' ': /^space/i, '\n': /^(enter|next|done|go|return)/i }[c] ?? RegExp(`^${c}$`, 'i')); assert.ok(n, `a key for ${JSON.stringify(c)}`);
     for (let i = 0, was = await heard(), now = was; now === was; i++) { assert.ok(i < 3, `the keyboard takes ${JSON.stringify(c)}`); if (i) note('missed by the keyboard:', JSON.stringify(c)); sh(`input tap ${middle(n.box).join(' ')}`); for (const end = Date.now() + 4000; now === was && Date.now() < end; now = await heard()) await rest(20); }

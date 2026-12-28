@@ -97,7 +97,7 @@ Page Setter Drive ki files ko khud padh kar yaad rakhta hai. Nayi ya badli hui f
 Google Sheet ki file computer par nahi hoti, sirf uska link hota hai. Isliye uska data aapke browser se aata hai, jahan aap apne Google account se login hain:
 
 1. Window me **"Google Sheets ka data lao"** dabayein. Bracket me likha hota hai ki kitni sheets baaki hain.
-2. Browser khulta hai aur sheet apne aap download hoti hai. Page Setter use padh kar **Downloads** se hata deta hai. Ek baar me 25 sheets tak aati hain.
+2. Browser khulta hai aur sheet apne aap download hoti hai. Page Setter use padh kar **Downloads** se Recycle Bin me daal deta hai. Ek baar me 25 sheets tak aati hain.
 3. Login maange to usi Google account se login karein jisme woh sheet hai.
 
 - Uske baad Google Sheet baaki files jaisi hi hai: sawal me, `/drive` me aur table bharne me.

@@ -367,6 +367,14 @@ namespace PageSetter
             return all;
         }
 
+        /// <summary>Whether one window stands before another.</summary>
+        public static bool Before(IntPtr one, IntPtr other)
+        {
+            IntPtr first = IntPtr.Zero;
+            EnumWindows(delegate(IntPtr h, IntPtr l) { if (h == one || h == other) first = h; return first == IntPtr.Zero; }, IntPtr.Zero);
+            return first == one;
+        }
+
         public static List<IntPtr> WordWindows() { return Windows(word); }
         public static List<IntPtr> ExcelWindows() { return Windows(excel); }
 

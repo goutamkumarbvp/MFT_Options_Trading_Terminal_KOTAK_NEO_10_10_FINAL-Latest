@@ -82,7 +82,7 @@ namespace PageSetter
                     case "SORT": return "Kram: '" + First + "' " + (Down ? "bade se chhota" : "chhote se bada");
                     case "FILTER": return "Filter: '" + First + "' " + Second;
                     case "COLOUR": return "Rang: '" + First + "' " + Second;
-                    case "SUMMARY": return "Nayi sheet me hisaab: har '" + First + "' ka " + (Counts ? "ginti" : (Average ? "ausat " : "jod ") + Third);
+                    case "SUMMARY": return "Nayi sheet me hisaab: har '" + First + "' " + (Counts ? "ki ginti" : (Average ? "ka ausat " : "ka jod ") + Third);
                 }
                 return Parts[0].Trim();
             }
@@ -145,6 +145,9 @@ namespace PageSetter
             foreach (object o in area.Obj("Rows").Obj("Item", 1).All("Value2")) all.Add(Plain(o).Trim());
             return all;
         }
+
+        /// <summary>Where the headings stand, and what they are, after Rowed.</summary>
+        public string Frame { get { return Top + "\n" + Left + "\n" + string.Join("\n", Heads().ToArray()); } }
 
         /// <summary>Why nothing can be done with this table, or null.</summary>
         public string Bare { get { return high < 2 || Heads().FindAll(delegate(string h) { return h != ""; }).Count == 0 ? "Pehle us table ke kisi khane me click karein jis par kaam karna hai. Uski pehli row me heading honi chahiye." : null; } }
@@ -299,17 +302,24 @@ namespace PageSetter
             finally { if (numbers != null) beside.Do("ClearContents"); }
         }
 
+        /// <summary>Names with which SUMIF finds others too, as it takes them for a pattern, a comparison, a date or a number, of which it sees only 15 digits.</summary>
+        static readonly Regex odd = new Regex(@"^(?![1-9]\d{0,14}$)\P{L}|[~*?]|^.{256}", RegexOptions.Singleline);
+
+        /// <summary>Numbers and dates look as in the column they come from.</summary>
+        void Look(W cells, int column) { string f = sheet.Obj("Range", Cells(column, 2)).Str("NumberFormat"); if (f != "" && f != "@") cells.Set("NumberFormat", f); }
+
         /// <summary>A new sheet with one row for each different value of a column. All in it are formulas, so it goes on being right when the table changes.</summary>
         string Sum(Act a, int by, int of)
         {
             object[] keys = sheet.Obj("Range", Cells(by, 2)).All("Value2");
             Dictionary<string, bool> seen = new Dictionary<string, bool>();
             List<int> rows = new List<int>();
+            bool empty = false;                                                 // rows without a name count as well, else the total would be wrong
             for (int i = 0; i < keys.Length; i++)
             {
-                string k = Plain(keys[i]).Trim().ToLowerInvariant();
-                if (k == "" || seen.ContainsKey(k)) continue;
-                seen[k] = true; rows.Add(i);
+                string k = Plain(keys[i]).ToLowerInvariant();
+                if (k == "") empty = true;
+                else if (!seen.ContainsKey(k)) { seen[k] = true; rows.Add(i); }
             }
             if (rows.Count == 0 || rows.Count > 2000) return "'" + a.First + "' me " + rows.Count + " alag naam hain, inka hisaab nahi ban sakta";
             string here = Own, keyed = here + Cells(by, 2), figures = of == 0 ? "" : here + Cells(of, 2);
@@ -317,17 +327,24 @@ namespace PageSetter
             a.Back = to.Str("Name");
             Put(to.Obj("Range", "A1"), a.First); Put(to.Obj("Range", "B1"), a.Counts ? "Ginti" : (a.Average ? "Ausat " : "Jod ") + a.Third);
             to.Obj("Range", "A1:B1").Obj("Font").Set("Bold", true);
-            object[,] names = new object[rows.Count, 1];
-            for (int i = 0; i < rows.Count; i++) names[i, 0] = "=" + here + "$" + Letters(Left + by - 1) + "$" + (Top + 1 + rows[i]);
-            int last = rows.Count + 1;
-            to.Obj("Range", "A2:A" + last).Set("Formula", names);
-            to.Obj("Range", "B2:B" + last).Set("Formula", a.Counts ? "=COUNTIF(" + keyed + ",A2)" : (a.Average ? "=AVERAGEIF(" : "=SUMIF(") + keyed + ",A2," + figures + ")");
+            int last = rows.Count + (empty ? 2 : 1);
+            object[,] names = new object[last - 1, 1], all = new object[last - 1, 1];
+            for (int i = 0; i < last - 1; i++)
+            {
+                bool none = i == rows.Count;
+                string name = none ? "\"\"" : "A" + (i + 2), same = "(" + keyed + "=" + name + ")", what = a.Counts ? "" : "," + figures;
+                names[i, 0] = none ? "(khali)" : "=" + here + "$" + Letters(Left + by - 1) + "$" + (Top + 1 + rows[i]);
+                all[i, 0] = !none && !odd.IsMatch(keys[rows[i]] as string ?? "a") ? (a.Counts ? "=COUNTIF(" : a.Average ? "=AVERAGEIF(" : "=SUMIF(") + keyed + "," + name + what + ")" :
+                    "=SUMPRODUCT(--" + same + what + ")" + (a.Average ? "/SUMPRODUCT(" + same + "*ISNUMBER(" + figures + "))" : "");
+            }
+            to.Obj("Range", "A2:A" + last).Set("Formula", names); Look(to.Obj("Range", "A2:A" + last), by);
+            to.Obj("Range", "B2:B" + last).Set("Formula", all); if (of > 0) Look(to.Obj("Range", "B2:B" + (last + 1)), of);
             if (!a.Average)
             {
                 Put(to.Obj("Range", "A" + (last + 1)), "Kul"); to.Obj("Range", "B" + (last + 1)).Set("Formula", "=SUM(B2:B" + last + ")");
                 to.Obj("Range", "A" + (last + 1) + ":B" + (last + 1)).Obj("Font").Set("Bold", true);
             }
-            for (int c = 1; c <= 2; c++) Fit(to.Obj("Range", c == 1 ? "A1:A" + last : "B1:B" + last).Obj("Columns").Obj("Item", 1), 50);
+            foreach (string c in new string[] { "A", "B" }) Fit(to.Obj("Range", c + "1:" + c + (last + 1)).Obj("Columns").Obj("Item", 1), 50);
             a.Print = Print(to.Obj("UsedRange"));
             return null;
         }
