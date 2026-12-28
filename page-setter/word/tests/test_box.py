@@ -13,7 +13,7 @@ def said(text): return seen(text, window_())
 def place(h): return win32gui.GetWindowRect(h)
 def page_of_ai(): return next((h for h in tops() if win32gui.GetClassName(h) == 'Chrome_WidgetWin_1'), 0)
 def story():
-    d = Doc('Document1'); app.show(d); u = User(d); yield from until(window_, 25); w = window_(); check('Word file khulte hi aaya', w)
+    d = Doc('Document1'); app.show(d); u = User(d); yield from until(window_, 25); w = window_(); check('Word file khulte hi aaya', w, (front(), panel(), calls.get('Window.Selection get 0', 0), [win32gui.GetWindowText(h) for h in tops()]))
     a, b = place(w), place(d.hwnd); check('page ke kone me, Word ke andar', b[0] < a[0] and a[2] <= b[2] and b[1] < a[1] and a[3] <= b[3], (a, b)); check('likhna nahi roka: Word hi saamne', front() == 'OpusApp', front())
     check('sab AI, aur Drive', all(any(t.startswith(x) for t, h, r, v in controls(w) if v) for x in ('ChatGPT', 'Claude', 'Gemini', 'Drive', 'Apna AI app')), controls(w))
     yield from u.type('Mera lekh'); yield from u.enter(); yield 1
@@ -38,7 +38,7 @@ def story():
     s = Sheet('Hisaab', [['Naam', 'Rakam'], ['A', 10], ['B', 20], ['C', 30]]); k = Book(r'C:\Data\Hisaab.xlsx', s); xl.open(k); s.click('D2'); yield 1.5; check('Excel file khulte hi aaya', window_() and front() == 'XLMAIN', front())
     s.chosen = [(2, 2, 4, 2)]; s.active = (2, 2); n = len(asked()); yield from write('kul kitna'); yield from until(lambda: len(asked()) > n, 12); check('chune hue khane saath gaye', asked()[-1]['q'].startswith('kul kitna\n\n10\n20\n30'), asked()[-1]['q'][:80])
     yield from until(lambda: 'Kul 60 hai.' in str(s.rows())); check('jawab bagal me', s['C2'] == 'Kul 60 hai.', s.rows())
-    yield from until(window_); s.click('F2'); n = len(asked()); yield 0.6; yield from write('saal ke mahine'); yield from until(lambda: 'January' in str(s.rows()), 15); check('khali khana: jawab usi me', s['F2'] == 'Mahina' and s['G4'] == 28.0, s.rows())
+    yield from until(window_); s.click('F2'); n = len(asked()); yield 0.6; yield from write('saal ke mahine'); yield from until(lambda: s['G4'] != '', 15); check('khali khana: jawab usi me', s['F2'] == 'Mahina' and s['G4'] == 28.0, s.rows())
     # not wanted at all
     yield from until(window_); click('Har file ke saath khulo', dx=8, of=window_()); yield 0.6; win32gui.PostMessage(window_(), win32con.WM_CLOSE, 0, 0); f = Doc('Document3'); app.show(f); yield 2; check('tick hataya: nayi file par nahi aata', not window_(), front())
 run(story(), 100); finish()
