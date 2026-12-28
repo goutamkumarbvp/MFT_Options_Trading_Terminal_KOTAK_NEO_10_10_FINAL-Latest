@@ -8,7 +8,7 @@ import { Lists, sign } from './lists.js';
 import { REL, TOP, relations } from './parts.js';
 import { CM } from './plan.js';
 import { Styles } from './styles.js';
-import { decode, encode, parse } from './xml.js';
+import { encode, parse } from './xml.js';
 import { unzip, zip } from './zip.js';
 
 export const EMU = 12700;                                                       // in one pt

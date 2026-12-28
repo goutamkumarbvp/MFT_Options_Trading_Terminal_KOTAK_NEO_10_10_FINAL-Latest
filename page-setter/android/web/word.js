@@ -8,7 +8,6 @@ import { letters } from './letters.js';
 import { Look } from './look.js';
 import { Pages } from './page.js';
 import { Paper } from './paper.js';
-import { elements } from './paste.js';
 import { phone } from './phone.js';
 import { photo } from './picture.js';
 import { print } from './print.js';

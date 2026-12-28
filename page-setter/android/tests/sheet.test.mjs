@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Book } from '../web/xlsx.js';
-import { answered, back, close, device, file, item, key, line, news, p, rest, restart, says, start, type, waiting } from './user.mjs';
+import { answered, back, close, compose, device, file, item, key, line, news, p, rest, restart, says, start, type, waiting } from './user.mjs';
 import { BOLD, DAY, OPEN, TEXT, cells, workbook } from './workbook.mjs';
 
 const blank = async () => { await p.tap('.door.green'); await rest(500); }, job = (n) => p.tap(`#jobs button:nth-child(${n})`), tool = (t) => p.tap(`#dress [aria-label="${t}"]`);
@@ -47,6 +47,7 @@ test('writing: the second tap, the keys of a keyboard, giving up, more than one 
   await tap('B2'); assert.equal(await entry(), 'pehla'); assert.equal(await writing(), false); await tap('B2'); assert.equal(await writing(), true); await type(' aur doosra'); await key('Escape'); assert.equal(await entry(), 'pehla', 'given up');
   await tap('B3'); await tap('B2'); await type('naya'); assert.equal(await writing(), true); await key('ArrowDown'); assert.equal(await chosen(), 'B3', 'what is typed takes the place of what was there'); await key('Escape');
   await tap('C2'); await tap('C2'); await type('Line ek'); await key('Alt+Enter'); await type('Line do'); await tap('D4'); assert.equal(await writing(), false, 'a tap on another cell ends the writing');
+  await tap('B5'); await compose('Naam'); await key('Tab'); await compose('Ram'); await key('Tab'); assert.equal(await chosen(), 'D5', 'the keys of a keyboard, in the middle of a word'); assert.deepEqual((await rows())[4].slice(1), ['Naam', 'Ram']); await p.tap('#undo'); await p.tap('#undo');
   await tap('B3'); await key('F2'); await type('teen'); await back(); assert.equal(await entry(), '', 'the back key gives it up');
   const b = await saved(), s = b.sheets[0]; assert.deepEqual(cells(s), [['', '', ''], ['', 'naya', 'Line ek\nLine do']]); assert.equal(s.look(2, 3).wrap, true);
   await tap('A1'); await key('Control+End'); assert.equal(await chosen(), 'C2'); await key('ArrowRight'); await key('Control+ArrowDown'); assert.equal(await chosen(), 'D1048576'); await key('Control+Home'); await key('ArrowRight'); await key('Control+ArrowDown'); assert.equal(await chosen(), 'B2'); await key('Delete'); assert.equal((await rows())[1][1], ''); await p.tap('#undo'); assert.equal((await rows())[1][1], 'naya');
@@ -98,6 +99,7 @@ test('answers: a long text, no room below, a merged cell, a text without "ai:"',
 
   await p.tap('.leaf >> nth=2'); await write('A2', 'ai: kul kitna hua'); await rest(150); await answered('4,500.50'); s = (await saved()).sheet('Beech'); assert.deepEqual([s.value(3, 1), s.seen(3, 1).text, s.value(2, 2)], [4500.5, '4,500.50', 'bhara']);
   await p.tap('.leaf >> nth=3'); await write('A1', 'gpt: mera naam kya hai'); await rest(150); await answered('Ram'); assert.deepEqual((await rows('Joda'))[0], ['mera naam kya hai', '', '', 'Ram']);
+  await tap('A5'); await key('F2'); await type('Holi kab hai'); await key('Control+Alt+g'); await rest(150); assert.match(sent(), /^Holi kab hai/); await answered('4 March'); assert.deepEqual((await rows('Joda'))[4].slice(0, 2), ['Holi kab hai', '4 March']);
   await write('A4', '2 aur 5 jama karo'); await key('Escape'); await tap('A4'); await job(2); await item('Chune hue khane ka sawal'); await rest(200); assert.match(sent(), /^2 aur 5 jama karo\n/); await answered('7'); s = (await saved()).sheet('Joda'); assert.deepEqual([s.value(4, 1), s.value(4, 2)], ['2 aur 5 jama karo', 7]);
   await tap('B6'); await job(2); await p.fill('dialog textarea', 'Holi kab hai'); await p.tap('dialog .button.main'); await rest(200); assert.match(sent(), /^Holi kab hai/); await p.tap('.leaf >> nth=0'); await answered('Phalgun me'); assert.deepEqual(await leaves(), ['GST', 'Bhara', 'Beech', '*Joda'], 'its sheet is there again'); assert.equal((await saved()).sheet('Joda').value(6, 2), 'Phalgun me', 'the empty cell takes it');
 });

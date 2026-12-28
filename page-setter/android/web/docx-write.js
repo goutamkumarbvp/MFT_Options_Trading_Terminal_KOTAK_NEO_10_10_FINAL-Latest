@@ -6,7 +6,7 @@ import { encode } from './xml.js';
 import { zip } from './zip.js';
 
 /** Writes the blocks of one part of the file: of its body, a header or a footer. */
-export class Writer {
+class Writer {
   added = [];                                                                   // new relationships of this part
 
   /** used: { lists, photos }, to which the lists and the new pictures in it are added. */

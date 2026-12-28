@@ -15,7 +15,7 @@ const inside = (sheet, r, c) => { const m = sheet.merge(r, c); return m !== unde
 const size = ([top, left, bottom, right]) => (bottom - top + 1) * (right - left + 1), holds = ([top, left, bottom, right], r, c) => r >= top && r <= bottom && c >= left && c <= right;
 
 /** The cells around this one up to the next empty row and column, like Ctrl+* in Excel. */
-export function region(sheet, r, c) {
+function region(sheet, r, c) {
   const box = [r, c, r, c], some = (top, left, bottom, right) => { for (let y = Math.max(1, top); y <= Math.min(bottom, sheet.last); y++) for (let x = Math.max(1, left); x <= Math.min(right, sheet.wide); x++) if (!bare(sheet, y, x)) return true; return false; };
   for (let more = true; more;) {
     const [top, left, bottom, right] = box;

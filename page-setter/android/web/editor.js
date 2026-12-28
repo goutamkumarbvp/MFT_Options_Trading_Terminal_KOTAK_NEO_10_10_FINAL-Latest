@@ -310,7 +310,6 @@ export class Editor {
 
   key(e) {
     const k = e.key.toLowerCase();
-    if (e.isComposing) return;
     if (k === 'tab') { e.preventDefault(); this.tab(e.shiftKey); return; }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const work = { z: () => e.shiftKey ? this.redo() : this.undo(), y: () => this.redo(), b: () => this.toggle('bold'), i: () => this.toggle('italic'), u: () => this.toggle('under'), l: () => this.align(0), e: () => this.align(1), r: () => this.align(2), j: () => this.align(3), enter: () => this.pageBreak() }[k];

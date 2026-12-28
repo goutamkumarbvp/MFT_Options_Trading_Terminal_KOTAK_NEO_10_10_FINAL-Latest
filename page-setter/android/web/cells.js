@@ -10,7 +10,7 @@ import { safe } from './text.js';
 export const HIGH = 1048576, WIDE = 16384;
 const MOST = 300000;                                                            // letters: more does not get through the clipboard of a phone
 const SAME = /^=?[-+(]*(?:\$?[A-Z]{1,3}\$?\d+\b(?!\()|(?:SUM|SUMIFS?|SUBTOTAL|SUMPRODUCT|MAX|MIN|MAXIFS|MINIFS|AVERAGE|AVERAGEIFS?|IF|IFS|IFERROR|IFNA|ROUND|ROUNDUP|ROUNDDOWN|LARGE|SMALL|MEDIAN|INDEX|ABS|EDATE|EOMONTH)\()/i;             // these give what looks like the cells that they read
-export const meets = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1], holds = (a, b) => a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3];
+const meets = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1], holds = (a, b) => a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3];
 
 /** The part of an area that anything is in. */
 export const used = (sheet, [top, left, bottom, right]) => [top, left, Math.max(top, Math.min(bottom, sheet.last)), Math.max(left, Math.min(right, sheet.wide))];

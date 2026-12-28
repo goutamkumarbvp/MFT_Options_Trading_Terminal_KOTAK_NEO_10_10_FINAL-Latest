@@ -53,4 +53,4 @@ jobs:
         if: always()
         run: |
           python3 -m pip install -q --break-system-packages pillow
-          cd "$RUNNER_TEMP/seen" && for f in *.png; do python3 -c "import sys; from PIL import Image; i = Image.open(sys.argv[1]).convert('RGB'); i.resize((i.width // 2, i.height // 2)).save('/tmp/x.jpg', quality=55)" "$f" && echo "@@@ $f" && base64 -w 6000 /tmp/x.jpg; done; [ ! -f print.pdf ] || { echo "@@@ print.pdf"; base64 -w 6000 print.pdf; }; echo '@@@'
+          cd "$RUNNER_TEMP/seen" && for f in *.png; do python3 -c "import sys; from PIL import Image; i = Image.open(sys.argv[1]).convert('RGB'); i.resize((i.width * 2 // 3, i.height * 2 // 3)).save('/tmp/x.jpg', quality=80)" "$f" && echo "@@@ $f" && base64 -w 6000 /tmp/x.jpg; done; [ ! -f print.pdf ] || { echo "@@@ print.pdf"; base64 -w 6000 print.pdf; }; echo '@@@'

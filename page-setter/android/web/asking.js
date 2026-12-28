@@ -3,7 +3,7 @@
 import { NAMES, OWNAI, Question, ai, ownWord, page } from './ai.js';
 import { named } from './grid.js';
 import { mine, phone } from './phone.js';
-import { button, choice, field, h, icon, line, menu, row, sheet, tool } from './ui.js';
+import { button, choice, field, h, icon, menu, row, sheet, tool } from './ui.js';
 
 const LONG = 20 * 60000, MOST = 10;                                             // ms that a question waits; files
 const place = (kind) => kind === 'xlsx' ? 'sheet' : 'page';

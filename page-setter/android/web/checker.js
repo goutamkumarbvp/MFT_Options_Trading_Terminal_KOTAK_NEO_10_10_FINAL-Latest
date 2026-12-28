@@ -139,7 +139,7 @@ export const isOpinion = (answer) => R.line.test(answer.replace(/\r\n?/g, '\n'))
 const same = (s) => s.trim() === '' ? ' ' : s.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-');
 
 /** What is different in the better text, word by word. */
-export function compare(text, better) {
+function compare(text, better) {
   const a = text.match(every(R.pieces)) ?? [], b = better.match(every(R.pieces)) ?? [], p = a.map(same), q = b.map(same), wide = b.length + 1, found = [];
   const alike = new Uint16Array((a.length + 1) * wide);                         // how much is alike from here to the end
   for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1, k = i * wide + j; j >= 0; j--, k--) alike[k] = p[i] === q[j] ? alike[k + wide + 1] + 1 : Math.max(alike[k + wide], alike[k + 1]);

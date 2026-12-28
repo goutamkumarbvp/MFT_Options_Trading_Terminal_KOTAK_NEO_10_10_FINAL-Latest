@@ -15,4 +15,6 @@ Pictures inside text copied from Word do not reach the browser; open the `.docx`
 
 [Page Setter for Word](word/README.md) does the same live in Microsoft Word for Windows, from Word 2007 to Microsoft 365, with templates of the user's own. It brings the answers of ChatGPT, Claude, Gemini or the user's own AI into Word and Excel, also about files, and fills tables with the data they find in Google Drive.
 
+[Page Setter for Android](android/README.md) is all of that as an app for phones and tablets, with a Word page and an Excel sheet of its own.
+
 Tests (Playwright with Chromium): `node page-setter/tests/run.js`. `tests/fixture.docx` was made with python-docx.

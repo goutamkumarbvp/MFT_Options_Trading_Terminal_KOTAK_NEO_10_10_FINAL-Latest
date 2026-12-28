@@ -1,7 +1,7 @@
 // The screen with an Excel file: its cells, the line above them to write in, its bars and its sheets. What happens to the cells is the work of cells.js and excel.js.
 import { Question, ai } from './ai.js';
 import { blocks } from './answer.js';
-import { HIGH, WIDE, barred, clear, copy, down, dress, entry, join, meets, movable, part, paste, room, sums, tabled, taken, type, used, whole } from './cells.js';
+import { HIGH, WIDE, barred, clear, copy, down, dress, entry, join, movable, part, paste, room, sums, tabled, taken, type, used, whole } from './cells.js';
 import { SHUT, answer, data, jump, table } from './excel.js';
 import { NOTABLE, filled, wanted } from './filling.js';
 import { find, unfind } from './finder.js';
@@ -105,8 +105,12 @@ export class Excel {
     if (this.late) { const { text, html } = this.late; setTimeout(() => { if (this.late?.text === text) this.app.asking.take(text, html); }); }                    // there may be room for the answer now
   }
 
-  undo() { if (this.writing) { this.stop(); return; } this.step(this.book.undo()?.before); }
-  redo() { this.step(this.book.redo()?.after); }
+  undo() {
+    const { writing: w } = this;
+    if (w) this.stop();
+    if (!w || this.typed.value === w.was) this.step(this.book.undo()?.before);                                         // else it was what is being written that he took back
+  }
+  redo() { if (this.done()) this.step(this.book.redo()?.after); }
   step(to) {
     if (!to) return;
     if (to.sheet !== this.sheet) this.go(to.sheet);
@@ -221,7 +225,7 @@ export class Excel {
     typed.addEventListener('beforeinput', (e) => { if (/^insert(LineBreak|Paragraph)$/.test(e.inputType) && !this.breaks) { e.preventDefault(); this.next(1, 0); } this.breaks = false; });
     typed.addEventListener('keydown', (e) => {
       const { writing: w } = this;
-      if (e.isComposing || !w) return;
+      if (!w) return;
       const way = { Enter: [e.shiftKey ? -1 : 1, 0], Tab: [0, e.shiftKey ? -1 : 1], ...w.fresh ? { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] } : {} }[e.key];
       if (e.key === 'Enter' && e.altKey) { e.preventDefault(); this.sign('\n'); } else if (e.key === 'Escape') { this.stop(); main.focus(); } else if (way) { e.preventDefault(); this.next(...way); }
     });
@@ -490,6 +494,7 @@ export class Excel {
 
   /** Asks what stands in the chosen cell, or for the data that is missing in the table around it. */
   askHere() {
+    if (!this.done()) return;
     const { sheet, app } = this, { settings } = app.store, [r, c] = this.here, text = sheet.typed(r, c), q = Question.inCell(text, settings), t = q ? undefined : table(sheet, r, c);
     if (q) this.send(q, q.text); else if (text.trim() !== '' && (t.grid.problem || !t.grid.ids)) this.send(new Question(text.trim(), ai(settings.ai, settings))); else this.fillTable(t);
   }

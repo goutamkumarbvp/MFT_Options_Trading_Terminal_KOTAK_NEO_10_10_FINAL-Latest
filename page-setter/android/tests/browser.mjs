@@ -13,7 +13,7 @@ if (!process.env.WEB) execFileSync(process.execPath, [path.join(here, '../tools/
 
 /** more: other files, by their names, that the page can fetch. phone: the window of one. device: the whole app on this Phone. */
 export async function open({ device, page = device ? 'index.html' : 'page.html', more = {}, phone = !!device, prepare, ...options } = {}) {
-  const browser = await chromium.launch({ channel: process.env.CHANNEL }), context = await browser.newContext({ ...(phone ? devices['Pixel 7'] : { viewport: { width: 860, height: 1000 } }), ...options }), p = await context.newPage(), wrong = [];
+  const browser = await chromium.launch({ channel: process.env.CHANNEL, executablePath: process.env.CHROME }), context = await browser.newContext({ ...(phone ? devices['Pixel 7'] : { viewport: { width: 860, height: 1000 } }), ...options }), p = await context.newPage(), wrong = [];
   p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') wrong.push(m.text()); if (process.env.LOG) console.log(`  [${m.type()}] ${m.text().slice(0, 400)}`); });
   p.on('pageerror', (e) => { wrong.push(String(e.stack ?? e)); if (process.env.LOG) console.log('  [error]', String(e.stack ?? e).slice(0, 900)); });
   await context.route('https://app.test/**', (r) => {

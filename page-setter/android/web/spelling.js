@@ -26,7 +26,7 @@ function consonants(w) {
   return s;
 }
 
-export class Spelling {
+class Spelling {
   words = new Map();                                                            // each word with how common it is: 9 very, 1 rare, 0 right but never a suggestion
   shown = new Map();                                                            // how a word is written that is kept in another form
   shelves = new Map();                                                          // the words that can be suggested, by first letter and length

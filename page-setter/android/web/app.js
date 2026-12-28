@@ -44,6 +44,7 @@ class App {
     for (const id of ['undo', 'redo']) $(id).addEventListener('mousedown', (e) => e.preventDefault());
     $('name').addEventListener('click', () => this.rename(this.doc));
     $('news').addEventListener('click', () => { $('news').hidden = true; });
+    addEventListener('keydown', (e) => { if (e.ctrlKey && e.altKey && e.code === 'KeyG' && this.doc && !document.querySelector('dialog[open]')) { e.preventDefault(); this.screen.askHere(); } });             // as on Windows
     const size = new ResizeObserver(() => this.lift());
     for (const id of ['home', 'main', 'table']) size.observe($(id));            // a bar has come or gone
     const door = (name, kind, text, small, work) => h('button', { type: 'button', class: 'door ' + kind, onclick: work }, icon(name), h('span', {}, text, h('small', {}, small)));
@@ -84,10 +85,12 @@ class App {
 
   /** Which letter new pages follow. */
   formats() {
-    const { templates, settings } = this.store;
-    const d = sheet('Letter ka format', this.templateList(() => d.close()), row('add', 'Word file se template jodo', () => { d.close(); this.learn(); }, 'Aapka purana letter: uska letterhead, margin aur format'), settings.template && row('letter', `'${settings.template}' ka naya letter`, () => { d.close(); this.letter(settings.template); }, 'Us file ki copy khulegi'));
+    const { templates } = this.store;
+    const d = sheet('Letter ka format', this.templateList(() => d.close()), row('add', 'Word file se template jodo', () => { d.close(); this.learn(); }, 'Aapka purana letter: uska letterhead, margin aur format'), this.another(() => d.close()));
     return templates;
   }
+  /** A new letter like the template that is chosen. */
+  another(shut) { const { template } = this.store.settings; return template && row('letter', `'${template}' ka naya letter`, () => { shut(); this.letter(template); }, 'Us file ki copy khulegi'); }
 
   // ---------- documents ----------
   screenOf(kind) { return (this.screens ??= {})[kind] ??= import(kind === 'docx' ? './word.js' : './sheet.js').then((m) => new m[kind === 'docx' ? 'Word' : 'Excel'](this)); }
@@ -329,7 +332,7 @@ class App {
   pages() {
     const { store, screen } = this, { settings } = store, wide = screen.pages.fluid;
     const d = sheet('Page', button('Abhi set karo', () => { d.close(); screen.set(); }, { class: 'main', icon: 'set' }), toggle('Likhte aur paste karte hi apne aap set karo', settings.auto, (on) => store.change({ auto: on })), this.margins(),
-      h('p', { class: 'label' }, 'Letter ka format'), this.templateList(() => d.close()), row('add', 'Word file se template jodo', () => { d.close(); this.learn(); }), row('letter', 'Khule document se template banao', () => { d.close(); this.learnHere(); }),
+      h('p', { class: 'label' }, 'Letter ka format'), this.templateList(() => d.close()), row('add', 'Word file se template jodo', () => { d.close(); this.learn(); }), row('letter', 'Khule document se template banao', () => { d.close(); this.learnHere(); }), this.another(() => d.close()),
       h('hr'), row(wide ? 'page' : 'phone', wide ? 'Page dikhao' : 'Phone jitna chauda dikhao', () => { d.close(); screen.view(!wide); }), row('old', 'Purani copy kholo', () => { d.close(); this.copies(); }, 'Set hone se pehle wala document'));
   }
 

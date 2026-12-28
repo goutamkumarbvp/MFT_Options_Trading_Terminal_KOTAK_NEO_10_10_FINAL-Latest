@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { letter, rich, sample } from './fixture.mjs';
-import { answered, back, close, device, file, item, key, line, news, p, rest, restart, says, start, type, waiting } from './user.mjs';
+import { answered, back, close, compose, device, file, item, key, line, news, p, rest, restart, says, start, type, waiting } from './user.mjs';
 
 const word = async () => { await p.tap('.door.blue'); await p.waitForFunction(() => document.querySelector('#doc').children.length); await p.tap('#doc'); await rest(400); };
 const text = () => p.evaluate(() => [...document.querySelectorAll('#doc > *')].map((e) => e.innerText.trim())), tab = async (n) => { await p.evaluate(() => document.activeElement.blur()); await p.tap(`#tabs button:nth-child(${n})`); };
@@ -33,6 +33,11 @@ test('undo and redo, and the buttons for letters and lists', async () => {
   assert.equal(await p.evaluate(() => document.querySelector('#doc').lastElementChild.localName), 'h1');
 });
 
+test('the keys of a keyboard, in the middle of a word', async () => {
+  await word(); await compose('Naam'); await key('Tab'); await compose('Ram'); await key('Enter'); await compose('Pata'); await key('Control+e'); await rest(100);
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#doc p')].map((e) => [e.textContent, getComputedStyle(e).textAlign])), [['Naam\tRam', 'justify'], ['Pata', 'center']]); assert.equal(await p.evaluate(() => document.activeElement.id), 'doc');
+});
+
 test('a question goes to the app of the AI, and its answer to the page', async () => {
   await word(); await line('/gpt Holi par do line likho'); await rest(200);
   const sent = device.last('send');
@@ -58,6 +63,7 @@ test('AIs without an app open in the browser', async () => {
   await line('/gemini Doosra sawal'); await rest(200);
   assert.equal(device.last('browse').url, 'https://gemini.google.com/app'); assert.match(device.last('copy'), /^Doosra sawal/);
   assert.match(await p.textContent('#waiting'), /Gemini me likhne ki jagah dabakar rakhein, Paste karein aur bhejein/);
+  await p.tap('#waiting [aria-label="Intezaar band karo"]'); await type('Holi kab hai'); await key('Control+Alt+g'); await rest(200); assert.match(device.last('browse').url, /q=Holi%20kab%20hai/, 'the keys of a keyboard, as on Windows'); assert.equal((await text()).at(-1), 'Holi kab hai');
 });
 
 test("the user's own AI: by a link, and an app of the phone", async () => {
@@ -114,6 +120,7 @@ test('a template: new pages follow it, until it is taken away', async () => {
   await back(); await restart(); await p.tap('#docs .row > button'); await rest(500); assert.match(await p.textContent('.head'), /ABC PUBLIC SCHOOL/);
   await tab(5); assert.equal(await p.inputValue('.four input >> nth=0'), '4'); await p.fill('.four input >> nth=2', '4.5'); await key('Tab'); await rest(400); assert.match(await news(), /Nayi margin lag gayi/); assert.equal(device.json('templates.json').School.left, 4.5);
   await back(); await back(); await p.tap('.pick:has-text("Letter ka format")'); await item("'School' ka naya letter"); await rest(700); assert.match((await text()).join('\n'), /The Manager/); assert.equal(await p.textContent('#name strong'), 'School - naya letter');
+  await tab(5); await item("'School' ka naya letter"); await rest(700); assert.match((await text()).join('\n'), /The Manager/); assert.equal(device.json('docs.json').length, 3);
   await tab(5); await p.tap('dialog [aria-label="School hatao"]'); await p.tap('.ask .button.main'); await rest(500); await back(); assert.equal(await p.isVisible('.head'), false); assert.equal(device.my.has('templates/School.docx'), false);
 });
 

@@ -1,5 +1,5 @@
 // Bullets and numbers of lists, as a Word file defines them.
-import { attribute, letters, paragraph, partsOf } from './format.js';
+import { letters, paragraph, partsOf } from './format.js';
 
 const signs = { '\uF0B7': '•', '\uF0A7': '▪', '\uF0D8': '➢', '\uF0FC': '✓', '\uF0FE': '☑', '\uF076': '❖', '\uF0E8': '➔', '\uF0E0': '→', '\uF06E': '■', '\uF0A8': '◻', '\uF06F': '□', '\uF0D0': '✎', '\uF02D': '-', '\uF0BE': '–', '\uF071': '❑', '\uF0F0': '⇨', '\uF0AE': '→', '\uF0C5': '⊕', '\uF0A3': '☐', '\uF0D7': '⋅', '\uF0B0': '°', '\uF0B1': '±', '\uF0B4': '×', '\uF0A2': '○', '\uF09F': '•', '\uF04A': '☺', '\uF028': '☎', '\uF02A': '✉', '\uF0FB': '✗', '\uF0FD': '☒', '\uF052': '☑', '\uF050': '✓', '\uF04F': '✗' };
 

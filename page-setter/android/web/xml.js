@@ -7,7 +7,7 @@ export const decode = (s) => s.includes('&') ? s.replace(/&(?:#x([0-9a-fA-F]+)|#
 /** Text as XML source, without letters that XML does not allow. */
 export const encode = (s) => s.replace(/[&<>"\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? '');
 
-export class Element {
+class Element {
   kids = [];                                                                    // the elements in it
 
   /** from, to: its place in the source; open: the end of its first tag, shut: the beginning of its last one. */

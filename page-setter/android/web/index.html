@@ -10,7 +10,7 @@
 <script>
 document.documentElement.classList.toggle('dark', location.hash === '#dark');
 // What this app needs came to Android System WebView in 2022. An older one can be updated, on all phones that this app can be installed on. What tells so has to work in the oldest one.
-if (!window.CompressionStream || !window.Highlight || !CSS.supports('selector(:has(a))')) addEventListener('DOMContentLoaded', function () { document.getElementById('old').hidden = false; });
+if (!window.CompressionStream || !window.Highlight || !CSS.supports('selector(:has(a))')) { window.phoneDone = function () {}; addEventListener('DOMContentLoaded', function () { document.getElementById('old').hidden = false; }); }
 else document.write('<script type="module" src="app.js"><\/script>');
 </script>
 </head>
