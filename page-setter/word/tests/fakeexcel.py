@@ -52,7 +52,7 @@ class Sheet:
         v = s.value(c); look = s.looks.get(c, 'General'); wide = s.widths.get(c[1], WIDE)
         if v is True or v is False: return str(v).upper()
         if type(v) is str: return v
-        if look == 'dd-mm-yyyy': t = (datetime.date(1899, 12, 30) + datetime.timedelta(v)).strftime('%d-%m-%Y')
+        if re.fullmatch('dd.mm.yyyy', look): t = (datetime.date(1899, 12, 30) + datetime.timedelta(v)).strftime(f'%d{look[2]}%m{look[5]}%Y')
         elif set(look) == {'0'}: t = f'{v:0{len(look)}.0f}'
         elif look.startswith('#,##0'): t = f'{v:,.{len(look.partition(".")[2])}f}'
         else: t = f'{v:.15g}'; t = f'{v:.5E}' if len(t) > 11 else t
@@ -167,6 +167,7 @@ class XlWorkbook(Xl):
     def FullName(s): return s.book.path
     def Worksheets(s): return XlSheets(s.book)
     def Activate(s): xl.now = s.book
+    def Date1904(s): return s.book.mac
 
 
 class XlWorkbooks(Xl):
@@ -189,7 +190,7 @@ class XlWindow(Xl):
 
 
 class Book:
-    def __init__(s, path, *sheets): s.path = path; s.sheets = list(sheets); s.sheet = s.sheets[0]
+    def __init__(s, path, *sheets, mac=False): s.path = path; s.mac = mac; s.sheets = list(sheets); s.sheet = s.sheets[0]
 
 
 class Excel:

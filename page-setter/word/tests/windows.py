@@ -31,11 +31,12 @@ os.makedirs(OUT, exist_ok=True); os.makedirs(HOME, exist_ok=True)
 ctypes.windll.user32.SetProcessDPIAware(); ctypes.windll.user32.SystemParametersInfoW(0x2001, 0, None, 3)        # a program may come to the front by itself, as with a click
 win32com.client.Dispatch('Shell.Application').MinimizeAll()                      # the desktop, with nothing of the runner in front of it
 
-# the names that Word has, from Microsoft's own package
-nuget = 'https://api.nuget.org/v3-flatcontainer/microsoft.office.interop.word/15.0.4797.1004/microsoft.office.interop.word.15.0.4797.1004.nupkg'
-z = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(nuget).read())); dll = os.path.join(OUT, 'Microsoft.Office.Interop.Word.dll')
-open(dll, 'wb').write(z.read(next(n for n in z.namelist() if n.endswith('Microsoft.Office.Interop.Word.dll'))))
-print(run([sys.executable, os.path.join(HERE, 'interop.py'), dll, os.path.join(OUT, 'word15.json')]).stdout.decode()); os.remove(dll)
+# the names that Word and Excel have, from Microsoft's own packages
+for of, version in ('Word', '15.0.4797.1004'), ('Excel', '15.0.4420.1017'):
+    name = f'Microsoft.Office.Interop.{of}'; nuget = f'https://api.nuget.org/v3-flatcontainer/{name}/{version}/{name}.{version}.nupkg'.lower()
+    z = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(nuget).read())); dll = os.path.join(OUT, name + '.dll')
+    open(dll, 'wb').write(z.read(next(n for n in z.namelist() if n.endswith(name + '.dll'))))
+    print(run([sys.executable, os.path.join(HERE, 'interop.py'), dll, os.path.join(OUT, of.lower() + '15.json')]).stdout.decode()); os.remove(dll)
 
 def by_bat():
     """In a folder with blanks in its name."""
@@ -97,12 +98,16 @@ except (Exception, SystemExit) as e: said.append(check('bina ruke poora hua', Fa
 tell('error' if bad else 'notice', 'Setup' if SETUP else 'RUN-ALL.bat', '\n'.join(said))
 subprocess.run([EXE, 'quit'], timeout=30)
 
-exe = os.path.join(OUT, 'tests.exe'); src = os.path.join(WORD, 'src'); shutil.copy(os.path.join(HERE, 'answer.md'), OUT)
+exe = os.path.join(OUT, 'tests.exe'); src = os.path.join(WORD, 'src'); shutil.copy(os.path.join(HERE, 'answer.md'), OUT); shutil.copytree(os.path.join(HERE, 'drive'), os.path.join(OUT, 'drive'))
 r = run([NET, '/nologo', '/codepage:65001', '/main:PageSetter.Tests', '/out:' + exe, *(f'/resource:{src}\\{n}.txt,{n}' for n in ('words-en', 'words-hi')), '/r:System.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Xml.dll', os.path.join(HERE, 'Tests.cs'), src + r'\*.cs'])
 text = r.stdout.decode('utf-8', 'replace') + (run([exe], cwd=OUT).stdout.decode('utf-8', 'replace') if r.returncode == 0 else '')
 lines = [x for x in text.splitlines() if 'FAIL' in x or 'error' in x or re.match(r'\d+ ok', x)]; ok = r.returncode == 0 and re.search(r'^\d+ ok, 0 FAIL', text, re.M)
 if not ok: bad.append('quick checks')
 tell('notice' if ok else 'error', 'Quick checks', '\n'.join(lines) or text[-3000:])
+t = time.time(); code = run([EXE, 'read', os.path.join(OUT, 'drive', 'Seniority List.pdf'), os.path.join(OUT, 'pdf.txt')]).returncode; took = time.time() - t
+pdf = open(os.path.join(OUT, 'pdf.txt'), encoding='utf-8-sig').read() if os.path.exists(os.path.join(OUT, 'pdf.txt')) else ''
+tell('notice' if 'Kiran Verma' in pdf else 'error', f'Windows reads a PDF: {took:.1f} s, exit code {code}', pdf)
+if 'Kiran Verma' not in pdf: bad.append('PDF')
 
 os.makedirs(r'C:\Meri AI', exist_ok=True); print(run([NET, '/nologo', '/target:winexe', r'/out:C:\Meri AI\meri-ai.exe', '/r:System.Windows.Forms.dll', os.path.join(HERE, 'OwnAi.cs')]).stdout.decode('utf-8', 'replace'))
 for name in TESTS:

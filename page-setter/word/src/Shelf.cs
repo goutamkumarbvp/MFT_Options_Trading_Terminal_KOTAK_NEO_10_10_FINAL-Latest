@@ -104,7 +104,7 @@ namespace PageSetter
             if (Drive.Places.Length == 0)
                 return !Drive.Looked ? "Google Drive dhoondh raha hoon..." : s.DriveFolder != "" ? "Yeh folder abhi nahi mil raha: " + s.DriveFolder :
                     "Google Drive is computer par nahi mila. 'Drive lagao' dabayein, install karke apne Google account se sign in karein.";
-            return n.ToString("#,##0") + " files judi hain" + (left > 0 ? ". " + left.ToString("#,##0") + " ko padhna baaki hai..." : late > 0 ? ". " + late.ToString("#,##0") + " kal padhi jayengi, taaki internet zyada na lage." : ", sab padh li.");
+            return n == 0 ? "Google Drive juda hai, par usme abhi koi file nahi dikhi." : n.ToString("#,##0") + " files judi hain" + (left > 0 ? ". " + left.ToString("#,##0") + " ko padhna baaki hai..." : late > 0 ? ". " + late.ToString("#,##0") + " kal padhi jayengi, taaki internet zyada na lage." : ", sab padh li.");
         }
 
         /// <summary>Only the files that have all the words: first those with them in the name, then those with them inside.</summary>
