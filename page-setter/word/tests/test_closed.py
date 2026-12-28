@@ -16,7 +16,7 @@ def story():
         yield from until(lambda: page(x)); yield from v.type('Mera document, jo main band karunga.'); yield 1.2
         leave(x); old = x; yield wait
         if wait: check('khali window: bataya', seen('document nahi'), [c[0] for c in controls() if c[3]][:3])
-        x = Doc(f'Document{i}'); v = opened(x, old); yield from until(lambda: page(x)); yield 0.6
+        x = Doc(f'Document{i}'); v = opened(x, old); yield from until(lambda: page(x)); yield from settled()
         check(f'usi window me naya document ({wait} s baad): page set', page(x) and x.saved and x.undo == 0, (x.page, x.saved, x.undo)); yield from v.line('MERA NAYA LEKH'); yield from v.line('Isme bhi sab kuch apne aap set hona chahiye.', 40); yield 1.3; uniform(x, 'usi window me likhna')
     # an old file is set, closed without saving, and opened again as it was: it is set again. In a window of its own, then in the same one
     for own in (True, False):

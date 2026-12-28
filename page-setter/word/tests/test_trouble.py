@@ -1,10 +1,10 @@
 # What goes wrong on real computers: a damaged settings file, a locked one, a Page Setter that runs as administrator. And taking the program off the computer.
 # trouble:temp: there is no folder for temporary files, so an answer cannot be put into Word. Nothing else may wait for that.
 from user import *
-import shutil, winreg, win32file, win32event, win32security
+import shutil, winreg, win32api, win32file, win32event, win32security
 app.windows()
 home = os.path.expandvars(r'%LOCALAPPDATA%\PageSetter'); exe = home + r'\PageSetter.exe'; settings = home + r'\settings.txt'; spare = os.path.join(OUT, 'spare.exe'); shutil.copy(exe, spare)
-link = os.path.join(os.path.expandvars(r'%USERPROFILE%\Desktop'), 'Page Setter.lnk'); apps = r'Software\Microsoft\Windows\CurrentVersion\Uninstall\PageSetter'
+links = [os.path.expandvars(x) + r'\Page Setter.lnk' for x in (r'%USERPROFILE%\Desktop', r'%APPDATA%\Microsoft\Windows\Start Menu\Programs')]; apps = r'Software\Microsoft\Windows\CurrentVersion\Uninstall\PageSetter'
 d = Doc('Document1'); app.show(d); u = User(d)
 def start(*how): return subprocess.Popen([exe, *how], **NONE)
 def box(): return next((h for h in tops() if win32gui.GetClassName(h) == '#32770' and win32gui.GetWindowText(h).startswith('Page Setter')), 0)
@@ -15,6 +15,7 @@ def listed():
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, apps) as k: return [winreg.QueryValueEx(k, n)[0] for n in ('DisplayName', 'DisplayVersion', 'UninstallString')]
     except OSError: return None
+def version(): v = win32api.GetFileVersionInfo(exe, '\\')['FileVersionMS']; return f'{v >> 16}.{v & 0xFFFF}'
 def new(name):
     n = Doc(name); app.show(n); yield from until(lambda: page(n)); return n
 def story():
@@ -22,9 +23,9 @@ def story():
     took = yield from gone(); check('band hona: turant', took < 4, took)
     # the computer was switched off while it was written, or someone has been at it
     open(settings, 'wb').write(b'\0' * 300 + b'\r\nTop = 1e999\r\nLeft = 99999999999999999999\r\nRight = abc\r\nSize = -5\r\nAuto = shayad\r\nBottom = 3\r\n')
-    start('new'); yield from until(lambda: seen('Word se juda hai')); check('kharab settings file: phir bhi juda', seen('Word se juda hai') and not box(), [c[0] for c in controls() if c[3]])
+    start(); yield from until(lambda: seen('Word se juda hai')); check('kharab settings file: phir bhi juda', seen('Word se juda hai') and not box(), [c[0] for c in controls() if c[3]])
     n = yield from new('Document2'); check('kharab ki jagah default, sahi wali rahi', page(n) or (n.page['TopMargin'], n.page['LeftMargin'], round(n.page['BottomMargin'], 1)) == (72, 72, 85.0), n.page)
-    yield from until(lambda: os.path.exists(link)); check('Windows ki app list me, desktop par', listed() == ['Page Setter', '5.0', f'"{exe}" remove'] and os.path.exists(link), (listed(), os.path.exists(link)))
+    p = start('new'); yield from until(lambda: p.poll() is not None); check('Windows ki app list me, desktop aur Start menu me', listed() == ['Page Setter', version(), f'"{exe}" remove'] and all(map(os.path.exists, links)), (listed(), [*map(os.path.exists, links)]))
     # something else has the file open
     click('Neeche page number lagao'); yield from until(lambda: os.path.exists(settings) and 'Numbers = False' in open(settings, encoding='utf-8-sig').read()); yield 1
     h = win32file.CreateFile(settings, win32file.GENERIC_READ | win32file.GENERIC_WRITE, 0, None, win32file.OPEN_EXISTING, 0, None)
@@ -40,7 +41,7 @@ def story():
     os.makedirs(home + r'\templates', exist_ok=True); mine = home + r'\templates\Mera.txt'; open(mine, 'w').write('Top = 3\n')
     start('quiet'); yield from until(lambda: panel(), 15); yield 1; start('remove'); yield from until(box); click('&No', of=box()); yield 1; check('Nahi: kuch nahi hata', os.path.exists(exe) and os.path.exists(settings) and listed())
     start('remove'); yield from until(box); click('&Yes', of=box()); yield from until(lambda: not os.path.exists(exe), 25); yield 0.5
-    check('hataya: program, setting, icon, list se', not os.path.exists(exe) and not os.path.exists(link) and not listed() and not panel(), (os.listdir(home), os.path.exists(link), listed()))
+    check('hataya: program, setting, icon, list se', not os.path.exists(exe) and not any(map(os.path.exists, links)) and not listed() and not panel(), (os.listdir(home), [*map(os.path.exists, links)], listed()))
     check('template aur copies nahi hati', os.listdir(home) in (['templates'], ['backup', 'templates']) and os.path.exists(mine), os.listdir(home))
     shutil.copy(spare, exe); os.remove(spare); shutil.rmtree(home + r'\templates')
 def nowhere():

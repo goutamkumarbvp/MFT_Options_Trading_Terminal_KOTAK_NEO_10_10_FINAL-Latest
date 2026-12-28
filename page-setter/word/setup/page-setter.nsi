@@ -147,8 +147,8 @@ Function Open
   Exec '${EXE} ai'
   ExecWait '${EXE} word' $0
   ${If} $0 = 1
-    MessageBox MB_OK|MB_ICONINFORMATION "Microsoft Word nahi mila. Word ya Excel khud kholein, Page Setter apne aap jud jayega."
+    MessageBox MB_OK|MB_ICONINFORMATION|MB_TOPMOST|MB_SETFOREGROUND "Microsoft Word nahi mila. Word ya Excel khud kholein, Page Setter apne aap jud jayega."
   ${ElseIf} $0 = 2
-    MessageBox MB_OK|MB_ICONEXCLAMATION "Page Setter chalu nahi hua. Antivirus ne roka ho to use allow karein, phir desktop ke icon se kholein."
+    MessageBox MB_OK|MB_ICONEXCLAMATION|MB_TOPMOST|MB_SETFOREGROUND "Page Setter chalu nahi hua. Antivirus ne roka ho to use allow karein, phir desktop ke icon se kholein."
   ${EndIf}
 FunctionEnd

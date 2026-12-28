@@ -1,7 +1,7 @@
 """Page Setter on a real Windows, without Word: installed as a user does it, the quick checks, then tests with the stand-in for Word.
 windows.py work test[:data]...     work: a folder for what comes out. SETUP: the setup to install it with; without it, RUN-ALL.bat does it"""
 import ctypes, glob, io, os, re, shutil, subprocess, sys, time, urllib.request, winreg, zipfile
-import win32api, win32con, win32gui
+import win32api, win32com.client, win32con, win32gui
 HERE = os.path.dirname(os.path.abspath(__file__)); WORD = os.path.dirname(HERE)
 OUT = os.path.abspath(sys.argv[1]); TESTS = sys.argv[2:]
 HOME = os.path.expandvars(r'%LOCALAPPDATA%\PageSetter'); EXE = os.path.join(HOME, 'PageSetter.exe'); NET = os.path.expandvars(r'%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe')
@@ -29,6 +29,7 @@ def picture(name):
 
 os.makedirs(OUT, exist_ok=True); os.makedirs(HOME, exist_ok=True)
 ctypes.windll.user32.SetProcessDPIAware(); ctypes.windll.user32.SystemParametersInfoW(0x2001, 0, None, 3)        # a program may come to the front by itself, as with a click
+win32com.client.Dispatch('Shell.Application').MinimizeAll()                      # the desktop, with nothing of the runner in front of it
 
 # the names that Word has, from Microsoft's own package
 nuget = 'https://api.nuget.org/v3-flatcontainer/microsoft.office.interop.word/15.0.4797.1004/microsoft.office.interop.word.15.0.4797.1004.nupkg'
