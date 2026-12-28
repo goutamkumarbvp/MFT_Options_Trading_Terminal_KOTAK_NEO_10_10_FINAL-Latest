@@ -22,7 +22,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Page Setter")]
 [assembly: AssemblyProduct("Page Setter")]
-[assembly: AssemblyVersion("6.1.0.0")]
+[assembly: AssemblyVersion("6.2.0.0")]
 
 namespace PageSetter
 {
@@ -136,7 +136,7 @@ namespace PageSetter
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (how == "word") return OpenWord();
-            if (how == "ai") OpenAi();
+            if (how == "ai") { if (!Ai.Chosen(Standard.Load()).Direct) OpenAi(); }        // else there is no page: the window tells whether it is running
             else if (how == "remove") Remove();
             else if (how == "quit") Wait(delegate { return !Signal("Quit", true); });
             else if (how == "new") Settle();
@@ -219,7 +219,7 @@ namespace PageSetter
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
             findings = new Findings(engine);
             shelf = new Shelf(engine, Attach);
-            box = new Box(engine, delegate(string to) { ai.SelectedIndex = Array.IndexOf(Ai.Names, to); if (to == Ai.Own && engine.S.AiLink == "") Open(); return true; }, delegate(bool on) { return popup.Checked = on; }, Attach);
+            box = new Box(engine, delegate(string to) { ai.SelectedIndex = Array.IndexOf(Ai.Names, to); if (to == Ai.Own && engine.S.AiLink == "") Open(); return true; }, Pick, delegate(bool on) { return popup.Checked = on; }, Attach);
 
             // always in sight: is Word joined, what happened last, what to do next
             TableLayoutPanel both = Rows(), all = Rows();
@@ -276,7 +276,7 @@ namespace PageSetter
             first.Margin = Pad(3, 2, 3, 2);
             Put(other, first);
             ai.DropDownStyle = ComboBoxStyle.DropDownList; ai.Items.AddRange(Ai.Names); ai.Width = Px(170); ai.Margin = Pad(0, 2, 8, 0); ai.AccessibleName = "AI";
-            Put(other, Line(ai, Push("AI kholo", delegate { if (!Program.OpenAi()) engine.Tell("AI nahi khula. Browser ya uska address dekh lein."); })));
+            Put(other, Line(ai, Push("AI kholo", delegate { OpenAi(); })));
             ownName.MaxLength = 24;
             Put(own, Line(Field("Naam", ownName, 100), Field("Website link ya .exe ka path", ownLink, 226)));
             Put(own, Hint("Website link se hi sawal leti ho to link aise likhein:\nexample.com/?q={sawal}"));
@@ -339,7 +339,7 @@ namespace PageSetter
             tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Open(); };
 
             ThreadStart changed = delegate { try { BeginInvoke(new MethodInvoker(Fresh)); } catch (InvalidOperationException) { } };
-            engine.Changed += changed; Drive.Changed += changed;
+            engine.Changed += changed; Drive.Changed += changed; Local.Changed += changed;
             Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e)
             {
                 Disk.Log(e.Exception);
@@ -376,6 +376,23 @@ namespace PageSetter
             ready = true;
         }
 
+        /// <summary>Another model of the AI on this computer is to answer.</summary>
+        bool Pick(string model)
+        {
+            Standard s = engine.S.Copy();
+            s.Model = model;
+            engine.S = s;
+            return s.Save();
+        }
+
+        void OpenAi()
+        {
+            Ai a = Ai.Chosen(engine.S);
+            string model = a.Direct ? Local.Model(a, engine.S.Model, 2000) : "";
+            if (model != "") engine.Tell(a.Name + " chalu hai (" + model + "). Word ya Excel me sawal likhein, jawab bina Copy dabaye aayega.");
+            else if (!Program.OpenAi()) engine.Tell("AI nahi khula. Browser ya uska address dekh lein.");
+        }
+
         void Changed(object sender, EventArgs e)
         {
             if (!ready) return;
@@ -395,6 +412,7 @@ namespace PageSetter
             if (sender == forms) s.Template = Form;
             if (!s.Save() || !kept) engine.Tell("Yeh setting save nahi hui. Disk bhari ho to jagah banayein.");
             engine.S = s;
+            Local.Own(Ai.Asks(s));
             if (sender == forms) { engine.Choose(Form); Fill(Form); }
             Fresh();
         }
@@ -527,7 +545,7 @@ namespace PageSetter
             if (engine.Form != form) Fill();                                    // the user has gone to a document with another template
             drop.Visible = letter.Visible = Form != "";
             string word = Ai.OwnWord(engine.S);
-            how.Text = "Word me likhein:  /ai aapka sawal   aur Enter dabayein.\nSeedha bhi:  /gpt   /claude   /gemini" + (word == "" ? "" : "   /" + word) + "\nExcel ke khane me:  ai: aapka sawal  (gpt: claude: gemini:)\nBina AI, seedha Drive se:  /drive Ram Kumar ka PF No.\nKisi bhi line ya khane par Ctrl+Alt+G bhi chalta hai.";
+            how.Text = "Word me likhein:  /ai aapka sawal   aur Enter dabayein.\nSeedha bhi:  /gpt  /claude  /gemini  /copilot  /computer" + (word == "" ? "" : "  /" + word) + "\nExcel ke khane me:  ai: aapka sawal  (gpt: claude: gemini:)\nBina AI, seedha Drive se:  /drive Ram Kumar ka PF No.\nKisi bhi line ya khane par Ctrl+Alt+G bhi chalta hai.";
             own.Visible = Ai.Names[ai.SelectedIndex] == Ai.Own;
             if (engine.Guide != guiding) Guide(!guiding);
         }
@@ -592,7 +610,7 @@ namespace PageSetter
                 Fresh();
                 Rectangle r = Screen.PrimaryScreen.WorkingArea;
                 Location = new Point(r.Right - PreferredSize.Width - Px(24), r.Top + Px(60));
-                clock.Start(); engine.Start(); Drive.Start(engine.S.DriveFolder);
+                clock.Start(); engine.Start(); Drive.Start(engine.S.DriveFolder); Local.Own(Ai.Asks(engine.S)); Local.Start();
             }
             if (quiet) { quiet = false; on = false; }
             base.SetVisibleCore(on);
@@ -619,6 +637,7 @@ namespace PageSetter
                 told = true;
                 return;
             }
+            Native.EndMenu();                                                   // one that is open would keep the program
             clock.Stop(); engine.Stop(); tray.Visible = false;
             if (key) UnregisterHotKey(Handle, 1);
             base.OnFormClosing(e);

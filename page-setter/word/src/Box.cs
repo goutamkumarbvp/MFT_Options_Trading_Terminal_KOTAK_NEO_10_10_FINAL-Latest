@@ -11,23 +11,24 @@ namespace PageSetter
         const int Wide = 262;
 
         readonly Engine engine;
-        readonly Converter<string, bool> choose;
+        readonly Converter<string, bool> choose, pick;
         readonly FlowLayoutPanel who = new FlowLayoutPanel();
         readonly TextBox words = new TextBox();
         readonly Label says = new Label();
-        readonly Button chat, none;
+        readonly Button chat, none, stop, work;
         readonly CheckBox each = new CheckBox();
         readonly List<IntPtr> shut = new List<IntPtr>();                        // the windows for which the user has closed it
         IntPtr host, wanted;                                                    // the window of Word or Excel it stands beside; the one for which the user has asked for it
         Point off;                                                              // how far the user has moved it away from its corner
         bool drive, filling, moving;                                            // drive: the answer is to come from the files in Google Drive, without an AI
-        string shown;                                                           // the choice of AIs as it stands there
+        string shown, last = "";                                                // the choice of AIs as it stands there; the last question
 
         /// <param name="choose">Takes the name of the AI the user has chosen here.</param>
+        /// <param name="pick">Takes the model of the AI on this computer that he has chosen.</param>
         /// <param name="popup">Takes whether it comes with every file.</param>
-        public Box(Engine engine, Converter<string, bool> choose, Converter<bool, bool> popup, MethodInvoker attach) : base("AI se poochho")
+        public Box(Engine engine, Converter<string, bool> choose, Converter<string, bool> pick, Converter<bool, bool> popup, MethodInvoker attach) : base("AI se poochho")
         {
-            this.engine = engine; this.choose = choose;
+            this.engine = engine; this.choose = choose; this.pick = pick;
             FormBorderStyle = FormBorderStyle.FixedToolWindow; ShowInTaskbar = false;
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
             TableLayoutPanel rows = Rows();
@@ -42,13 +43,14 @@ namespace PageSetter
             words.KeyDown += delegate(object o, KeyEventArgs e)
             {
                 if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; Native.Front(host); }
+                if (e.KeyCode == Keys.Up && words.Text == "") { e.SuppressKeyPress = true; words.Text = last; words.Select(last.Length, 0); }
                 if (e.KeyCode == Keys.A && e.Control) { e.SuppressKeyPress = true; words.SelectAll(); }
                 if (e.KeyCode != Keys.Enter || e.Shift) return;
                 e.SuppressKeyPress = true;
-                Ask();
+                Ask(null);
             };
             rows.Controls.Add(words);
-            FlowLayoutPanel line = Line(Push("Poochho", delegate { Ask(); }), Push("File jodo", delegate { attach(); }), none = Push("Hatao", delegate { engine.Files = new string[0]; engine.Tell("File hata di. Ab sawal bina file ke jayega."); }));
+            FlowLayoutPanel line = Line(Push("Poochho", delegate { Ask(null); }), work = Push("Text par kaam ▼", delegate { Works(); }), Push("File jodo", delegate { attach(); }), none = Push("Hatao", delegate { engine.Files = new string[0]; engine.Tell("File hata di. Ab sawal bina file ke jayega."); }), stop = Push("Roko", delegate { engine.Do(engine.Forget); engine.Tell("Rok diya."); }));
             line.Margin = Pad(0, 6, 0, 4);
             Put(rows, line);
             says.UseMnemonic = false; says.BackColor = Color.FromArgb(238, 243, 250); says.Padding = Pad(6, 4, 6, 4); says.Margin = Pad(0, 0, 0, 4);
@@ -68,48 +70,108 @@ namespace PageSetter
         protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.ExStyle |= 8; return p; } }       // always on top; it is only there while Word or Excel is in front
 
         /// <summary>Asks the chosen AI. The answer comes into the file by itself.</summary>
-        void Ask()
+        /// <param name="work">What it is to do with text that is there already, or null.</param>
+        void Ask(Work work)
         {
             string text = words.Text.Trim();
-            if (text == "") { engine.Tell("Pehle yahan sawal likhein."); return; }
-            engine.Ask(text, drive ? Ai.Files : null, delegate { try { BeginInvoke(new MethodInvoker(delegate { if (words.Text.Trim() == text) words.Text = ""; })); } catch (InvalidOperationException) { } });
+            bool order = work != null && work.Order != null;
+            if (order) text = work.Label;
+            else if (text == "") { engine.Tell("Pehle yahan sawal likhein."); words.Focus(); return; }
+            else last = text;
+            if (work != null && drive) { engine.Tell("Yeh kaam AI karta hai. Pehle upar ChatGPT, Claude, Gemini ya koi aur AI chunein."); return; }
+            engine.Ask(text, drive ? Ai.Files : null, work, order ? (System.Threading.ThreadStart)delegate { } : delegate { try { BeginInvoke(new MethodInvoker(delegate { if (words.Text.Trim() == text) words.Text = ""; })); } catch (InvalidOperationException) { } });
+        }
+
+        /// <summary>What can be done with the text in the page.</summary>
+        void Works()
+        {
+            ContextMenu m = new ContextMenu();
+            foreach (Work x in Work.All)
+            {
+                Work one = x;
+                m.MenuItems.Add(one == null ? new MenuItem("-") : new MenuItem(one.Label, delegate { Ask(one); }));
+            }
+            m.Show(work, new Point(0, work.Height));
+        }
+
+        /// <summary>The AIs there is no button for.</summary>
+        void Others(Control below)
+        {
+            ContextMenu m = new ContextMenu();
+            string now = engine.S.Ai;
+            foreach (string name in Ai.Names)
+            {
+                if (Array.IndexOf(main, name) >= 0) continue;
+                string one = name;
+                string[] models = name == Ai.Computer ? Local.Models : new string[0];
+                if (models.Length > 1)
+                    foreach (string model in models)
+                    {
+                        string its = model;
+                        Add(m, name + ": " + model, now == name && engine.Model == model, delegate { pick(its); Take(one); });
+                    }
+                else Add(m, name == Ai.Own && engine.S.AiName != "" ? engine.S.AiName : name + (models.Length > 0 ? ": " + models[0] : ""), now == name, delegate { Take(one); });
+            }
+            m.Show(below, new Point(0, below.Height));
+        }
+
+        static void Add(ContextMenu m, string text, bool on, EventHandler click)
+        {
+            MenuItem i = new MenuItem(text.Replace("&", "&&"), click);
+            i.RadioCheck = true; i.Checked = on;
+            m.MenuItems.Add(i);
+        }
+
+        /// <summary>The user has chosen who is to answer.</summary>
+        void Take(string name)
+        {
+            drive = name == Ai.Files;
+            if (!drive) choose(name);
+            BeginInvoke(new MethodInvoker(delegate { Fresh(); words.Focus(); }));       // not here: the button that was pressed goes with it
         }
 
         // ---------- what it shows ----------
+        static readonly string[] main = { Ai.Gpt, "Claude", "Google Gemini" };
+
         /// <summary>Shows the AIs, the settings and the news as they are now.</summary>
         public void Fresh()
         {
             Standard s = engine.S;
-            string own = s.AiName == "" ? Ai.Own : s.AiName, now = own + "\n" + (drive ? Ai.Files : s.Ai);
+            string own = s.AiName == "" ? Ai.Own : s.AiName, on = drive ? Ai.Files : s.Ai, now = own + "\n" + on + "\n" + s.AiLink + "\n" + Local.Models.Length;
             if (now != shown)
             {
                 shown = now;
                 SuspendLayout();
                 while (who.Controls.Count > 0) who.Controls[0].Dispose();
-                foreach (string name in new string[] { Ai.Gpt, "Claude", "Google Gemini", Ai.Files, Ai.Own }) Add(name, name == Ai.Own ? own : name == Ai.Files ? "Drive" : name.Replace("Google ", ""), name == (drive ? Ai.Files : s.Ai));
+                List<string> all = new List<string>(main);
+                all.Add(Ai.Files);
+                if (Local.Models.Length > 0) all.Add(Ai.Computer);
+                if (s.AiLink != "") all.Add(Ai.Own);
+                if (!all.Contains(s.Ai)) all.Add(s.Ai);
+                foreach (string name in all) { string one = name; Add(name == Ai.Own ? own : name == Ai.Files ? "Drive" : name.Replace("Google ", "").Replace("Microsoft ", ""), name == on, delegate { Take(one); }); }
+                Button more = Add("Aur AI ▼", false, null);
+                more.Click += delegate { Others(more); };
                 ResumeLayout(true);
             }
             filling = true; each.Checked = s.Popup; filling = false;
             string[] f = engine.Files;
             none.Visible = f.Length > 0;
+            Question q = engine.Open;
+            stop.Visible = q != null && q.To.Direct;
             says.Text = (f.Length == 0 ? "" : "File judi hai: " + System.IO.Path.GetFileName(f[0]) + (f.Length > 1 ? " aur " + (f.Length - 1) : "") + "\n") +
                 (engine.News != "" ? engine.News : "Jawab isi file me aayega, jahan cursor hai.");
             chat.Visible = Native.There(Browser.Window);
         }
 
-        void Add(string name, string text, bool on)
+        Button Add(string text, bool on, EventHandler click)
         {
             Button b = new Button();
             b.Text = text; b.AccessibleName = text + (on ? " (chuna hua)" : ""); b.AutoSize = true; b.AutoSizeMode = AutoSizeMode.GrowAndShrink; b.UseMnemonic = false;
             b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderColor = on ? Blue : Color.Silver; b.BackColor = on ? Blue : Color.White; b.ForeColor = on ? Color.White : Color.Black;
             b.Margin = Pad(0, 0, 4, 4);
-            b.Click += delegate
-            {
-                drive = name == Ai.Files;
-                if (!drive) choose(name);
-                BeginInvoke(new MethodInvoker(delegate { Fresh(); words.Focus(); }));        // not here: this button goes with it
-            };
+            b.Click += click;
             who.Controls.Add(b);
+            return b;
         }
 
         // ---------- where it is ----------
@@ -181,7 +243,8 @@ namespace PageSetter
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (Keep(e)) { shut.Add(host); wanted = IntPtr.Zero; Native.Front(host); }
+            bool here = Native.FrontWindow == Handle;                           // else the user has gone on to another file already
+            if (Keep(e)) { shut.Add(host); wanted = IntPtr.Zero; if (here) Native.Front(host); }
             base.OnFormClosing(e);
         }
     }

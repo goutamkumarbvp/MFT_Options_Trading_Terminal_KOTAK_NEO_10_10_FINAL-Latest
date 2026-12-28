@@ -29,7 +29,7 @@ jobs:
         include:
           - tests: new_page typing paste letter old_file documents
           - tests: grammar wide_table closed window template:typed template:more
-          - tests: own_ai:program speed trouble long drive:alone
+          - tests: own_ai:program speed trouble long drive:alone local:alone local:more
           - {tests: 'beside letter window template:typed speed', setup: Page-Setter-Setup.exe}
     steps:
       - uses: actions/checkout@v7

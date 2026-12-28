@@ -161,7 +161,8 @@ namespace PageSetter
         }
 
         /// <summary>Writes the data into the table.</summary>
-        public void Write(List<KeyValuePair<Cell, string>> all)
+        /// <param name="show">Not when the user may be writing somewhere else by now.</param>
+        public void Write(List<KeyValuePair<Cell, string>> all, bool show)
         {
             W app = sheet.Obj("Application"), done = null;
             bool old = sheet.Obj("Parent").Yes("Date1904");                     // a file from a Mac counts the days in another way: a date goes in as it is shown
@@ -174,7 +175,7 @@ namespace PageSetter
                 if (!columns.Contains(x.Key.Column)) columns.Add(x.Key.Column);
             }
             foreach (int c in columns) Fit(area.Obj("Columns").Obj("Item", c), 50);
-            Show(done);
+            if (show) Show(done);
         }
 
         // ---------- a question ----------
@@ -247,7 +248,7 @@ namespace PageSetter
                 for (int r = 0; r < rows.Count; r++) if (c < rows[r].Length && rows[r][c].Length > width) { to.Obj("Item", r + 1, c + 1).Set("WrapText", true); tall = true; }
             }
             if (tall) { to.Set("VerticalAlignment", -4160); to.Obj("Rows").Do("AutoFit"); }
-            Show(to);
+            if (!open.To.Direct) Show(to);
             return null;
         }
 

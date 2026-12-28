@@ -307,7 +307,7 @@ namespace PageSetter
             foreach (string cell in new string[] { "gemini: x", " Gemini : x", "/gemini x", "/gemini: x" }) Is("in a cell: " + cell, Asks(Question.InCell(cell, s)), "Google Gemini: x");
             Is("in a cell: the chosen one, two lines", Asks(Question.InCell("ai: Diwali\naur Holi", s)), "Claude: Diwali\naur Holi");
             foreach (string cell in new string[] { "", "ai", "ai:", "ai x", "Name: Ram", "ask: x", "Search: x", "12:30", "https://claude.ai", "=A1", "Total ai: x" }) Is("no question in a cell: " + cell, Asks(Question.InCell(cell, s)), null);
-            s.AiName = "Meta AI"; Is("own name", Asks("/metaai x", s) + ", " + Asks("/meta x", s) + ", " + Asks(Question.InCell("metaai: x", s)), "Meta AI: x, , Meta AI: x");
+            s.AiName = "Jio AI"; Is("own name", Asks("/jioai x", s) + ", " + Asks("/jio x", s) + ", " + Asks(Question.InCell("jioai: x", s)), "Jio AI: x, , Jio AI: x");
             s.AiName = "मेरा साथी"; Is("own name in Hindi", Asks("/मेरासाथी x", s), "मेरा साथी: x");
             s.AiName = "Claude"; Is("own name that is taken", Asks("/claude x", s) + Ai.OwnWord(s) + Ai.Called("claude", s).Home, "Claude: xhttps://claude.ai/new");
 
@@ -404,6 +404,21 @@ namespace PageSetter
 
             q = new Question("", Ai.Called("gpt", s)); q.Rows = asked; q.Text = ask;
             Is("table in the browser", q.IsAnswer("| HRMS ID | Name |\n|---|---|\n| 1001 | Ram |", null, "chrome") && !q.IsAnswer(q.Full, null, "chrome") && !q.IsAnswer(" ", null, "chrome"), true);
+
+            // text that is in Word already
+            q = new Question("Galtiyan theek karo", Ai.Called("claude", s)); q.Work = Work.All[0]; q.Old = "Ram have went home.\nSita is here.";
+            Is("work: what the AI gets", q.Full.StartsWith(Work.All[0].Order) && q.Full.EndsWith("\n\nRam have went home.\nSita is here."), true);
+            Is("work: in the browser", q.IsAnswer("Ram has gone home.\r\nSita is here.", null, "chrome") && q.IsAnswer("Ram have went home.\r\nSita is here.", null, "chrome") && !q.IsAnswer(q.Full, null, "chrome"), true);
+
+            // the AI on this computer
+            Is("other AIs", Ai.Called("copilot", s).Name + "|" + Ai.Called("perplexity", s).Name + "|" + Ai.Called("grok", s).Name + "|" + Ai.Called("deepseek", s).Name + "|" + Ai.Called("meta", s).Name + "|" + Ai.Called("computer", s).Name,
+                "Microsoft Copilot|Perplexity|Grok|DeepSeek|Meta AI|Computer ka AI");
+            Is("only that one is asked directly", Array.FindAll(Ai.Names, delegate(string n) { Standard z = new Standard(); z.Ai = n; return Ai.Chosen(z).Direct; }).Length, 1);
+            Is("a cell with a word that is no question", Question.InCell("Computer: 2 nag", s) == null && Question.InCell("meta: 5", s) == null && Question.InCell("grok: kya hai", s) != null, true);
+            Is("own address for programs", Local.Is("http://192.168.1.5:8080/v1") && Local.Is("http://localhost:1234/v1/") && !Local.Is("https://www.perplexity.ai/search?q={sawal}") && !Local.Is("https://a.in/v1/chat") && !Local.Is(@"C:\AI\a.exe"), true);
+            string hard = "Ek \"do\"\\\n\tतीन \uD83D\uDE00 \u2028<>\0";
+            Is("JSON there and back", Local.Plain(Local.Quoted(hard).Substring(1, Local.Quoted(hard).Length - 2)), hard);
+            Is("JSON: cut off", Local.Plain("a\\u12") + Local.Plain("b\\"), "au12b\\");
 
             // cut-off and mixed-up text must neither fail nor get lost
             string all = File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(Tests).Assembly.Location), "answer.md"));

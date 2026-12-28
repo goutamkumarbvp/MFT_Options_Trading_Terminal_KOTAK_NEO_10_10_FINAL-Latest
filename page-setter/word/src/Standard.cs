@@ -85,6 +85,7 @@ namespace PageSetter
         public bool Justify = true;
         public bool Auto = true, Proof = true;                                  // set by itself; look for mistakes by itself
         public string Ai = PageSetter.Ai.Gpt, AiName = "", AiLink = "";         // who answers /ai; the name and address of the user's own AI
+        public string Model = "";                                               // the one of the AI on this computer, "" for any
         public string Template = "";                                            // the one chosen for new documents; "": this standard
         public string DriveFile = "";                                           // the name of the file in Google Drive with the data for tables, "" for any
         public string DriveFolder = "";                                         // where the files are that are looked through, "" for Google Drive, wherever that is on this computer

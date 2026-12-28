@@ -16,7 +16,7 @@ def story():
     # the taskbar of a test Windows that has just started takes the front
     d = Doc('Document1'); yield from until(lambda: win32gui.FindWindow('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from until(window_, 25); w = window_(); check('Word file khulte hi aaya', w, (front(), panel(), calls.get('Window.Selection get 0', 0), [win32gui.GetWindowText(h) for h in tops()]))
     a, b = place(w), place(d.hwnd); check('page ke kone me, Word ke andar', b[0] < a[0] and a[2] <= b[2] and b[1] < a[1] and a[3] <= b[3], (a, b)); check('likhna nahi roka: Word hi saamne', front() == 'OpusApp', front())
-    check('sab AI, aur Drive', all(any(t.startswith(x) for t, h, r, v in controls(w) if v) for x in ('ChatGPT', 'Claude', 'Gemini', 'Drive', 'Apna AI app')), controls(w))
+    check('sab AI, aur Drive', all(any(t.startswith(x) for t, h, r, v in controls(w) if v) for x in ('ChatGPT', 'Claude', 'Gemini', 'Drive', 'Aur AI')), controls(w))
     yield from u.type('Mera lekh'); yield from u.enter(); yield 1
     yield from write('bharat ki rajdhani kya hai'); yield from until(asked, 12); q = asked()[-1]; check('sawal AI me gaya', 'rajdhani kya hai' in q['q'] and q['url'].startswith('https://chatgpt.com/?q='), q)
     screen = win32api.GetSystemMetrics(0); yield from until(lambda: page_of_ai() and place(page_of_ai())[2] == screen); h = page_of_ai(); r = place(h)

@@ -3,7 +3,9 @@
 - **Word + Page Setter:** Word me kuch bhi likhein ya paste karein, page apne aap set ho jata hai.
 - **Word + AI:** Word me `/ai aapka sawal` likhkar Enter dabayein. Jawab usi jagah Word me aata hai aur apne aap set hota hai.
 - **AI ka box har file ke saath:** Word ya Excel ki file khulte hi page ke paas ek chhota box aata hai. AI chunein, wahin sawal likhein, jawab usi file me aata hai.
-- **AI aap chunte hain:** ChatGPT, Claude, Google Gemini ya aapka apna AI app.
+- **AI aap chunte hain:** ChatGPT, Claude, Google Gemini, Microsoft Copilot, Perplexity, Grok, DeepSeek, Meta AI ya aapka apna AI app.
+- **Computer ka AI:** AI aapke computer par hi ho (muft Ollama ya LM Studio), to jawab bina Copy dabaye, bina internet ke seedha page me aata hai.
+- **Likhe hue text par ek click me kaam:** galtiyan theek, behtar, chhota, sarkari bhasha, Hindi ya English. Naya text purane ki jagah aa jata hai.
 - **Apna template:** apne office ke letter ki Word file jodein. Har naya letter usi ke letterhead aur format me apne aap set hota hai. Koi template na chunein to default format chalta hai.
 - **Google Drive ki sari files judi:** Page Setter aapki Drive ki Excel, Word, PDF aur doosri files khud padhta hai. Sawal ke saath sahi file ka data har AI ko milta hai, aur jawab usi Word ya Excel page me aata hai.
 - **Table me data bharna:** Word ya Excel ki table me HRMS ID ya PF No. likhein. Naam, pad, vetan jaisa baaki data seedha aapki Drive ki file se turant bhar jata hai.
@@ -133,18 +135,47 @@ Kuch dabana nahi hai: likhna rukte hi Page Setter poore document ko jaanch leta 
 Word ya Excel ki koi bhi file kholte hi page ke daayein kone me **"AI se poochho"** ka chhota box aata hai.
 
 1. Page me wahan click karein jahan jawab chahiye. Excel me khali khane par.
-2. Box me AI chunein: **ChatGPT, Claude, Gemini, Drive** ya apna AI app.
+2. Box me AI chunein: **ChatGPT, Claude, Gemini, Drive**. Baaki sab **"Aur AI ▼"** me hain.
 3. Sawal likhkar **Enter** dabayein. AI Word ke daayein, chhoti window me khulta hai (Chrome, Edge aur Brave me; doosre browser me naye tab me).
 4. Jawab poora hone par uske neeche **Copy** dabayein. Jawab usi file me aa jata hai, aur Word me page set bhi ho jata hai.
 
 - **Usi chat me aage poochhein:** box me **"Wahi chat kholo"** dabayein, AI ki window me hi agla sawal likhein aur jawab par Copy dabayein. Har jawab wahan aata hai jahan cursor hai.
 - **Kuch chun kar poochhein:** Word me paragraph, ya Excel me kai khane chun lein, phir box me likhein "ise chhota karo" ya "inka total batao". Chuna hua hissa sawal ke saath jata hai.
+- Khali khane me **teer upar (↑)** dabane se pichhla sawal wapas aata hai.
 - **Drive** chunne par koi AI nahi khulta: jawab seedha aapki Drive ki files se, bina Copy dabaye aata hai.
 - Box ko mouse se kahin bhi khiska sakte hain. **X** se woh us file ke liye band hota hai. Phir chahiye to khali line par **Ctrl+Alt+G**, ya window me **"AI ka box"**.
 - Har file ke saath na chahiye to **"Har file ke saath khulo"** se tick hatayein.
 - Nayi AI window khulne par pichhli chhoti window band ho jati hai. Woh chat aapke AI account ki list me rehti hai.
 
-**Copy kyun dabana padta hai:** ChatGPT, Claude aur Gemini ki website se jawab apne aap uthana unke niyamon ke khilaaf hai. API key bhi nahi lagti, isliye yeh ek click aapka hai.
+**Copy kyun dabana padta hai:** ChatGPT, Claude aur Gemini ki website se jawab apne aap uthana unke niyamon ke khilaaf hai. API key bhi nahi lagti, isliye yeh ek click aapka hai. Yeh click bhi na karna ho to neeche "Computer ka AI" dekhein.
+
+### Likhe hue text par kaam
+
+Word me text chunein, ya us paragraph me click karein. Phir box me **"Text par kaam ▼"** dabakar kaam chunein:
+
+| Kaam | Kya hota hai |
+|---|---|
+| Galtiyan theek karo, Behtar likho, Sarkari bhasha me likho, Chhota karo, Vistar se likho | Naya text purane ki jagah aa jata hai |
+| Hindi me badlo, English me badlo | Anuvaad purane text ki jagah aa jata hai |
+| Saaransh neeche likho | Saaransh chune hue text ke neeche aata hai |
+| Poore page ka saaransh | Poora document AI ko jata hai, saaransh wahan aata hai jahan cursor hai |
+| Mera sawal, poore page ke baare me | Pehle box me sawal likhein. Poora document sawal ke saath jata hai |
+
+- Pasand na aaye to Word me **Ctrl+Z**.
+- AI ne paragraph jod ya tod diye hon, ya text me photo ya link ho, to purana text nahi badalta: naya uske neeche aata hai.
+- Table me ek baar me ek khane ka text chunein. Excel me naya text chune hue khano ke paas aata hai, purana waisa hi rehta hai.
+
+### Computer ka AI: bina Copy, bina internet
+
+ChatGPT, Claude aur Gemini me ek baar Copy dabana padta hai. AI aapke computer par hi chale to woh bhi nahi. Na account chahiye, na API key, aur aapka text computer se bahar nahi jata.
+
+1. **[Ollama](https://ollama.com/download/windows)** install karein (muft, Windows 10 ya 11). Page Setter me "Computer ka AI" chunkar **"AI kholo"** dabane se bhi yahi page khulta hai. **LM Studio** ho to usme "Local Server" chalu karein.
+2. Ollama kholkar ek model chunein aur usme ek baar kuch bhi poochein: model download ho jata hai (kuch GB). 8 GB RAM wale computer par chhota model lein, jaise `gemma3:4b`. 16 GB ya zyada ho to bada.
+3. Box me **"Computer ka AI"** chunein. Ab sawal likhkar Enter dabayein: jawab apne aap page me aata hai, aur aap tab tak apna kaam karte rehte hain. **"Roko"** se jawab ruk jata hai.
+
+- Ek se zyada model hon to **"Aur AI ▼"** me se chunein.
+- **Sach yeh hai:** chhota model ChatGPT jitna achha nahi hota, Hindi me aur bhi kam. Purane computer par jawab me kai minute lag sakte hain. Naam, number aur date khud dekh lein.
+- Jodi hui Excel, Word ya PDF file ka text use mil jata hai. Photo aur scan ke liye ChatGPT, Claude ya Gemini chunein.
 
 ### Seedha page me likhkar
 
@@ -161,6 +192,9 @@ Word me pehle se likhi kisi bhi line ko poochne ke liye cursor us line par rakhk
 | ChatGPT | `/gpt aapka sawal` | Sawal bhara hota hai. Apne aap na jaye to Enter |
 | Claude | `/claude aapka sawal` | Enter. Sawal na dikhe to pehle Ctrl+V |
 | Google Gemini | `/gemini aapka sawal` | Ctrl+V, phir Enter |
+| Copilot, DeepSeek, Meta AI | `/copilot`, `/deepseek`, `/meta` | Ctrl+V, phir Enter |
+| Perplexity, Grok | `/perplexity`, `/grok` | Sawal na dikhe to Ctrl+V, phir Enter |
+| Computer ka AI | `/computer aapka sawal` | Kuch nahi khulta, jawab apne aap aata hai |
 | Apna AI app | `/` ke baad uska naam, jaise `/meriai aapka sawal` | Ctrl+V, phir Enter |
 
 **Google Drive:** sawal me jiska naam, HRMS ID ya vishay ho, uska data Drive ki files se apne aap saath jata hai. File ka naam likhenge, jaise `/gemini Google Drive ki file "Budget" ka saaransh likho`, to us file ka text jata hai. Bahut lambi, ya scan ki hui file ho to woh file khud saath judti hai: chhoti window batati hai ki kab Ctrl+V dabana hai.
@@ -179,7 +213,7 @@ Word me pehle se likhi kisi bhi line ko poochne ke liye cursor us line par rakhk
 
 ### Excel me poochna
 
-Kisi khane me `ai: aapka sawal` likhkar Enter dabayein. Kisi ek AI ke liye `gpt:`, `claude:`, `gemini:` ya apne app ka naam likhein. Excel me `/` dabane se menu khul jata hai, isliye wahan naam ke baad `:` likhte hain.
+Kisi khane me `ai: aapka sawal` likhkar Enter dabayein. Kisi ek AI ke liye `gpt:`, `claude:`, `gemini:`, `copilot:`, `grok:` ya apne app ka naam likhein. Computer ke AI ke liye use window me chunkar `ai:` likhein. Excel me `/` dabane se menu khul jata hai, isliye wahan naam ke baad `:` likhte hain.
 
 - Ek line ka jawab daayein wale khane me aata hai, lamba jawab ya table sawal ke neeche.
 - Pehle se likhi cheez ke upar kabhi nahi likha jata. Jagah na ho to window batati hai ki kitni khali row chahiye.
@@ -191,6 +225,7 @@ Kisi khane me `ai: aapka sawal` likhkar Enter dabayein. Kisi ek AI ke liye `gpt:
 2. **Naam** likhein, jaise `Meri AI`. Word me use `/meriai` se bulayenge.
 3. Doosre khane me uska address likhein:
    - **Website:** uska link, jaise `https://example.com/chat`. Agar woh website link se hi sawal leti ho to link me sawal ki jagah `{sawal}` likhein, jaise `https://example.com/?q={sawal}`.
+   - **Office ka apna AI server** (OpenAI jaisa API, bina key ke): uska address, jo `/v1` par khatam hota ho, jaise `http://192.168.1.20:8000/v1`. Tab jawab bina Copy dabaye aata hai.
    - **Computer ka app:** uski `.exe` file ka poora path, jaise `C:\Meri AI\meri-ai.exe`.
 4. **"AI kholo"** dabakar dekh lein ki sahi khulta hai.
 
@@ -205,7 +240,7 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 - **Saath me likhne wale:** OneDrive ya SharePoint ka document kisi aur ke paas bhi khula ho to apne aap kuch nahi badalta. "Abhi set karo" tab bhi chalta hai.
 - Kruti Dev jaise purane Hindi font nahi badle jate, warna akshar bigad jate.
 - Track Changes chalu ho ya document protected ho, to apne aap kuch nahi badalta.
-- Program khud internet par nahi jata aur koi file upload nahi karta. AI ko sirf woh jata hai jo aapke sawal ka hai: sawal, usse milta Drive ka data (tick hata kar band kar sakte hain), aapki jodi hui files, table ki heading aur row, ya woh paragraph jinki jaanch aap AI se karate hain.
+- Program khud internet par nahi jata aur koi file upload nahi karta. "Computer ka AI" se baat isi computer ke andar hoti hai. AI ko sirf woh jata hai jo aapke sawal ka hai: sawal, usse milta Drive ka data (tick hata kar band kar sakte hain), aapki jodi hui files, table ki heading aur row, ya woh paragraph jinki jaanch aap AI se karate hain.
 - Claude, Gemini aur apne app ke liye, aur Drive ke data wale har sawal ke liye, sawal clipboard par rakha jata hai (taaki Ctrl+V se lag sake), aur file wale sawal me file bhi. Pehle se copy ki hui cheez usse hat jati hai.
 
 ## Dikkat ho to
@@ -215,6 +250,7 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 - **Jawab Word ya Excel me nahi aaya:** AI me jawab ke neeche wala Copy button dabayein. Sawal bhejne ke 20 minute baad intezaar band ho jata hai.
 - **Excel me kuch nahi hota:** khane me likhna Enter se poora karein, khula dialog band karein. Sheet protected ho to Review > Unprotect Sheet.
 - **Google Drive nahi mila:** Google Drive app chalu karke sign in karein (ghadi ke paas uska icon), phir ek minute rukein. Files kisi aur jagah hon to "Folder chuno".
+- **"Is computer par chalta hua AI nahi mila":** Ollama ya LM Studio kholein, usme kam se kam ek model ho, phir dobara poochein.
 - **Drive ki file ka data nahi aata:** "Files dekho" me file ko dhoondhein. **"Andar"** me "sirf naam" likha ho to us file ka text padha nahi ja sakta (scan, password ya Google Sheet).
 - **Table nahi bhari:** upar wali row me heading aur har row me ID honi chahiye. AI ne table ki jagah kuch aur likha ho to usse kahein ki file dekhkar wahi table bhar kar de, phir us jawab ke neeche Copy dabayein.
 - **Page Setter achanak band ho jaye:** woh kuch pal me khud dobara chalu ho jata hai aur Word se jud jata hai.
