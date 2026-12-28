@@ -46,10 +46,11 @@ def story():
 
     # the AI does not take Ctrl+V: dragged from the small window; then the button
     answers({**says, 'by hand': True, 'stay': 25}); app.front(e); yield 0.5; v.click(e.main.end - 1); yield from v.line('/gemini haath se file di'); yield from until(lambda: win32gui.FindWindow(None, 'gemini.google.com - Google Chrome') and seen('mouse se pakad kar')); yield 0.8
+    g = win32gui.GetWindowRect(win32gui.FindWindow(None, 'gemini.google.com - Google Chrome')); tx, ty = (g[0] + g[2]) // 2, (g[1] + g[3]) // 2
     for go in range(3):                                                         # a person tries again when the file did not come along
         r = next(c for c in controls() if 'mouse se pakad kar' in c[0])[2]; x, y = r[0] + 40, r[1] + 14; still(x, y); win32api.mouse_event(2, 0, 0, 0, 0)
-        for i in range(1, 21): yield 0.05; win32api.SetCursorPos((x + (300 - x) * i // 20, y + (400 - y) * i // 20))
-        for i in range(12): yield 0.1; win32api.SetCursorPos((300 + i % 2, 400))   # over the page for a moment, as with a hand: a slow computer begins late
+        for i in range(1, 21): yield 0.05; win32api.SetCursorPos((x + (tx - x) * i // 20, y + (ty - y) * i // 20))
+        for i in range(12): yield 0.1; win32api.SetCursorPos((tx + i % 2, ty))   # over the page for a moment, as with a hand: a slow computer begins late
         win32api.mouse_event(4, 0, 0, 0, 0); yield from until(lambda: len(asked()) > n, 6)
         if len(asked()) > n: break
         print('kheenchna dobara', go + 1)

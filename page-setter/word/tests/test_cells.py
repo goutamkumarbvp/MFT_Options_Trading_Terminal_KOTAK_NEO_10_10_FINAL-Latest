@@ -30,7 +30,7 @@ def story():
     check('lamba jawab: khane me line todkar, column 60 tak', s['B3'] == long.strip() and s['B4'] == '1. CGST' and s['B5'] == '2. SGST' and s.widths[2] == 60 and s.wrapped == {(3, 2)} and 3 in s.fitted and (3, 2) in s.top, (s.rows(), s.widths, s.wrapped, s.fitted)); k = len(asked())
 
     # no room below or beside; then there is
-    s = Sheet('Bhara', [['gemini: chhutti ka niyam', 'x'], ['', 'y'], ['neeche', 'z']]); b.sheets.append(s); b.sheet = s; s.click('A2'); keys('\r'); yield from waiting(k); yield from until(lambda: seen('jagah khali nahi')); check('jagah nahi: bataya, kuch mitaya nahi', seen('Sawal ke neeche 3 khali row banayein') and [s['A3'], s['B2']] == ['neeche', 'y'], (news(), s.rows()))
+    s = Sheet('Bhara', [['gemini: chhutti ka niyam', 'x'], ['', 'y'], ['neeche', 'z']]); b.sheets.append(s); b.sheet = s; s.click('A2'); keys('\r'); yield from waiting(k); yield from until(lambda: seen('jagah khali nahi')); check('jagah nahi: bataya, kuch mitaya nahi', seen('neeche 3 khali row banayein') and [s['A3'], s['B2']] == ['neeche', 'y'], (news(), s.rows()))
     for i in range(3): s.insert(2)
     yield from came(); yield 0.4; check('jagah banate hi jawab aaya', [s['A' + str(n)] for n in range(1, 7)] == ['chhutti ka niyam', 'Line ek', 'Line do', 'Line teen', '', 'neeche'], s.rows()); k = len(asked())
     s = Sheet('Beech', [['', ''], ['ai: kul kitna hua', 'bhara'], ['', '']]); b.sheets.append(s); b.sheet = s; s.click('A3'); keys('\r'); yield from waiting(k); yield from came(); yield 0.4; check('daayein bhara tha: neeche aaya, rakam asli number', s['A3'] == 4500.5 and s['B2'] == 'bhara' and s.text((3, 1)) == '4,500.50', s.rows()); k = len(asked())

@@ -22,7 +22,7 @@ for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):              
 def browsers(): return [h for h in tops() if win32gui.GetClassName(h) == 'Chrome_WidgetWin_1' and win32gui.GetWindowText(h)]
 def story():
     d = Doc('Document1'); app.show(d); u = User(d); yield from window(); yield from choose('Apna AI app'); yield from fill('Naam', 'Nakal'); yield from fill('Website link ya .exe ka path', 'http://localhost:8123/?q={sawal}')
-    app.front(d); yield 0.6; yield from u.type('Mera lekh'); yield from u.enter(); yield 1; box = lambda: next((h for h in tops() if win32gui.GetWindowText(h) == 'AI se poochho'), 0); yield from until(box); old = browsers()
+    win32gui.PostMessage(panel(), win32con.WM_CLOSE, 0, 0); yield 0.6; app.front(d); yield 0.6; yield from u.type('Mera lekh'); yield from u.enter(); yield 1; box = lambda: next((h for h in tops() if win32gui.GetWindowText(h) == 'AI se poochho'), 0); yield from until(box); old = browsers()
     f = next(h for t, h, r, v in controls(box()) if 'EDIT' in win32gui.GetClassName(h).upper()); r = win32gui.GetWindowRect(f); at(r[0] + 20, r[1] + 12, f); yield 0.4; keys('RAJDHANI KYA HAI'); yield 0.2; keys('\r')
     yield from until(lambda: any('q=rajdhani' in p for p in paths), 30); check('sawal asli browser me pahuncha', any('q=rajdhani' in p for p in paths), (paths, news()))
     screen = win32api.GetSystemMetrics(0); mine = lambda: [h for h in browsers() if h not in old and win32gui.GetWindowRect(h)[2] == screen and win32gui.GetWindowRect(h)[2] - win32gui.GetWindowRect(h)[0] <= max(480, screen // 2)]

@@ -133,7 +133,7 @@ namespace PageSetter
             else if (Visible) Hide();
         }
 
-        /// <summary>Stands in the lower right corner of that window, beside the page, or where the user has moved it. Without room beside our own windows it stays away.</summary>
+        /// <summary>Stands in the lower right corner of that window, beside the page, or where the user has moved it. Without room beside our own windows it stays away, unless the user has asked for it.</summary>
         void Stand(IntPtr h)
         {
             if (h != host) { host = h; off = Point.Empty; shut.RemoveAll(delegate(IntPtr x) { return !Native.There(x); }); }
@@ -144,7 +144,11 @@ namespace PageSetter
             p = new Point(Math.Max(all.Left, Math.Min(p.X, all.Right - Width)), Math.Max(all.Top, Math.Min(p.Y, all.Bottom - Height)));
             if (moving) return;
             Rectangle at = Beside(new Rectangle(p, Size));
-            if (at.Left < all.Left) { if (Visible) Hide(); return; }
+            if (at.Left < all.Left)                                             // no room beside them
+            {
+                if (h != wanted) { if (Visible) Hide(); return; }
+                at.Location = p;
+            }
             if (Location != at.Location) Location = at.Location;
             if (!Visible) Show();
         }
