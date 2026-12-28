@@ -9,7 +9,6 @@ import android.graphics.Color;
 import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
@@ -33,7 +32,7 @@ public class MainActivity extends Activity {
     private boolean seen, keys;                                                 // the page is seen; the keyboard is
     private Bridge bridge;
     private FrameLayout all;
-    private View low;                                                           // behind the bar at the lower edge
+    private View low;                                                           // behind the page and the bar at the lower edge: seen while the keyboard goes, until the page has grown
     WebView web;
     boolean again, gone;                                                        // Android had closed the app, and opens it as it was; the page had broken down
 
@@ -47,7 +46,7 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(Color.TRANSPARENT);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        all.addView(low, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM));
+        all.addView(low);
         all.addView(web);
         setContentView(all);
         colours();
@@ -93,7 +92,8 @@ public class MainActivity extends Activity {
             if (up != keys) { keys = up; bridge.say("keys", up); }
             FrameLayout.LayoutParams place = (FrameLayout.LayoutParams) web.getLayoutParams();
             place.setMargins(left, top, right, bottom); web.setLayoutParams(place);
-            low.getLayoutParams().height = bottom; low.requestLayout();
+            FrameLayout.LayoutParams under = (FrameLayout.LayoutParams) low.getLayoutParams();
+            under.setMargins(left, top, right, 0); low.setLayoutParams(under);
             return insets.consumeSystemWindowInsets();
         });
     }
