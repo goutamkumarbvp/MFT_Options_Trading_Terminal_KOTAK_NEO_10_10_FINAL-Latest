@@ -19,6 +19,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -108,10 +110,19 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return bridge.load(r.getUrl()); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }                       // the app never leaves its own page
-            @Override public void onPageCommitVisible(WebView v, String url) { seen = true; v.invalidate(); }
+            @Override public void onPageCommitVisible(WebView v, String url) { seen = true; v.invalidate(); closeFonts(); }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail why) { gone = true; recreate(); return true; }
         });
         web.loadUrl(Bridge.HOME + "index.html" + (dark() ? "#dark" : ""));
+    }
+
+    /**
+     * When it starts, a WebView before version 118 takes some fonts of its own from Google Play services, and forgets to close their files. While they are open, Android
+     * ends this app whenever Play services begin again, which they do by themselves. Files that are forgotten are closed when the memory is tidied up.
+     */
+    private void closeFonts() {
+        Matcher m = Pattern.compile("Chrome/(\\d+)").matcher(web.getSettings().getUserAgentString());
+        if (m.find() && Integer.parseInt(m.group(1)) < 118) for (int after : new int[] { 1500, 5000, 20000 }) web.postDelayed(() -> new Thread(() -> Runtime.getRuntime().gc()).start(), after);
     }
 
     /** Opens another screen for a. What the user does there goes to Bridge.came(). */

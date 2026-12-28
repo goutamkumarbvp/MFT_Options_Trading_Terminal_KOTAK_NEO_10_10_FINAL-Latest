@@ -81,10 +81,13 @@ async function where(what) {
 }
 const tap = async (what) => { sh(`input tap ${(await where(what)).join(' ')}`); await rest(350); }, hold = async (what) => { const at = await where(what); sh(`input swipe ${at.join(' ')} ${at.join(' ')} 800`); await rest(500); };
 const type = (t) => sh(`input text ${quote(t.replaceAll(' ', '%s'))}`), key = (k) => sh(`input keyevent ${k}`), ENTER = 66, BACK = 4, HOME = 3;
-/** Writes with the keys of the keyboard on the screen. */
+/** Writes with the keys of the keyboard on the screen. While it takes in new settings of its own it misses keys: then the page hears nothing at all, and the user presses again. */
 async function touch(t) {
+  const heard = () => page(() => window.pressed.length);
   const named = (all, what) => all.find((n) => [n.says, n.text].some((t) => what.test(t))), all = await until('the keys', () => { const all = nodes().filter((n) => /inputmethod|latin/.test(n.pkg) && shown(n)); return named(all, /^m$/i) && all; });
-  for (const c of t) { const n = named(all, { ' ': /^space/i, '\n': /^(enter|next|done|go|return)/i }[c] ?? RegExp(`^${c}$`, 'i')); assert.ok(n, `a key for ${JSON.stringify(c)}`); sh(`input tap ${middle(n.box).join(' ')}`); }
+  for (const c of t) { const n = named(all, { ' ': /^space/i, '\n': /^(enter|next|done|go|return)/i }[c] ?? RegExp(`^${c}$`, 'i')); assert.ok(n, `a key for ${JSON.stringify(c)}`);
+    for (let i = 0, was = await heard(), now = was; now === was; i++) { assert.ok(i < 3, `the keyboard takes ${JSON.stringify(c)}`); if (i) note('missed by the keyboard:', JSON.stringify(c)); sh(`input tap ${middle(n.box).join(' ')}`); for (const end = Date.now() + 4000; now === was && Date.now() < end; now = await heard()) await rest(20); }
+  }
   return all;
 }
 const text = () => page(() => [...document.querySelectorAll('#doc > *')].map((e) => e.innerText.replace(/\u200B/g, '').trim())), news = () => page(() => document.getElementById('news').hidden ? '' : document.getElementById('news').textContent);
@@ -132,7 +135,7 @@ step('start', async () => {
   const t = await until('Android starts it', () => { try { return sh(`am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${APP}/.MainActivity`); } catch (e) { note(e.message.split('\n')[1]); return ''; } }, 90000); note(/TotalTime: \d+/.exec(t)?.[0]);           // an emulator may go down once when it has just come up
   await join_();
   if (await wait('the app is ready', () => document.body && (!document.getElementById('old').hidden ? 'old' : document.body.classList.contains('ready') && 'new')) === 'old') { await rest(500); shot('too-old'); note(await page(() => navigator.userAgent)); await tap('#old .button'); await rest(1500); shot('too-old-tapped'); done = true; return; }
-  await rest(500); await place(); shot('start');
+  await rest(500); await place(); shot('start'); note('fonts:', fonts());
   note(await page(() => navigator.userAgent), 'letters', await page(() => `${innerWidth}x${innerHeight} @${devicePixelRatio}`), 'ready after', await page(() => Math.round(performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd)), 'ms');
   assert.equal(await page(() => document.getElementById('old').hidden), true); assert.doesNotMatch(sh(`dumpsys package ${APP}`), /android\.permission\.INTERNET/);
 });
@@ -257,6 +260,13 @@ step('a large file, and how fast it is', async () => {
   const times = await page(async () => { const all = []; for (let i = 0; i < 20; i++) { const t = performance.now(); document.execCommand('insertText', false, 'x'); await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); all.push(Math.round(performance.now() - t)); } return all; }); note('a letter takes', times.join(' '), 'ms', await page(() => document.querySelectorAll('#sheets > *').length), 'pages'); note(/TOTAL PSS:\s+\d+/.exec(sh(`dumpsys meminfo ${APP}`))?.[0]);
 });
 
+/** What holds the app to the fonts of Google Play services. */
+const fonts = () => sh("dumpsys activity providers | grep -A 14 'FontsProvider}' | grep pagesetter || true").replace(/\s+/g, ' ');
+step('Google Play services begin again, and the app stays', async () => {
+  await home(); const own = () => sh(`pidof ${APP} || true`), was = own(), play = sh('pidof com.google.android.gms.persistent || true'); note('the app is', was, 'and Play services', play, 'fonts:', fonts());
+  if (play) sh(`su 0 kill -9 ${play}`); await rest(5000); assert.equal(own(), was); assert.equal(await page(() => document.getElementById('home').hidden), false);
+});
+
 // ---------- one after the other ----------
 mkdirSync(OUT, { recursive: true });
 sh('settings put global hide_error_dialogs 1; echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome; settings put secure show_ime_with_hard_keyboard 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system screen_off_timeout 1800000; input keyevent 82');
@@ -269,12 +279,14 @@ sh('content call --method scan_volume --uri content://media --arg external_prima
 /** The time on the phone. An emulator may go down once when it has just come up. */
 const clock = () => until('Android answers', () => { try { return sh("logcat -G 16M; date '+%m-%d %H:%M:%S.000'"); } catch { return ''; } }, 90000);
 
-let bad = 0;
-for (const [name, work] of steps) {
+let bad = 0, twice = '';
+for (let i = 0; i < steps.length; i++) {
+  const [name, work] = steps[i];
   if (done || ONLY && name !== 'start' && !ONLY.test(name)) continue;
   const since = await clock(), begin = Date.now(); told = [];
   try { await work(); if (told.length) throw new Error('the page told: ' + told.join('\n')); console.log(`ok   ${name} (${Date.now() - begin} ms)`); } catch (e) {
-    bad++; console.log(`FAIL ${name} (${Date.now() - begin} ms)\n${e.stack}`); if (told.length) console.log(told.join('\n'));
+    const broken = twice !== name && /Cmdline: com\.google\.android\.inputmethod/.test(said(since));        // the keyboard app of the emulator itself: the step is done once more
+    if (broken) { twice = name; i--; } else bad++; console.log(`${broken ? 'the keyboard app broke down in' : 'FAIL'} ${name} (${Date.now() - begin} ms)\n${e.stack}`); if (told.length) console.log(told.join('\n'));
     try { note(JSON.stringify(await page(() => ({ text: [...document.querySelectorAll('#doc > *')].slice(0, 12).map((e) => e.textContent.slice(0, 80)), cells: [...document.querySelectorAll('.pane .c')].slice(0, 40).map((e) => e.textContent), news: document.getElementById('news').textContent, keys: window.pressed.slice(-90) })))); } catch (x) { note(x.message); }
     try { shot('FAIL'); note(nodes().filter((n) => n.text || n.says).slice(0, 40).map((n) => `${n.pkg.split('.').pop()}:${n.says || n.text}`).join(' | ').slice(0, 1500)); } catch (x) { note(x.message); }
     try { const all = said(since); writeFileSync(join(OUT, `${String(shots).padStart(2, '0')}-FAIL.txt`), all); note('what Android said:\n' + all.split('\n').filter((l) => /FATAL|Fatal signal|DEBUG  |AndroidRuntime|chromium|lowmemorykiller|am_(kill|proc_died|crash|anr|low_memory|wtf)|wm_\w*(finish|destroy|relaunch|restart|task)|has died|Force (stopp|remov)ing|Killing \d+:|WebViewUpdate|sandboxed_process/.test(l) && !/uiautomator/.test(l)).map((l) => l.slice(0, 300)).slice(-90).join('\n')); } catch (x) { note(x.message); }
