@@ -711,7 +711,7 @@ namespace PageSetter
                 }
             }
             if (why != null) { Tell("Jawab aa gaya hai. " + why); return false; }
-            if (data == null) { cells.Remove(open.Sheet + "\n" + open.Typed); Tell(open.To.Name + " ka jawab Excel me aa gaya." + Source(open) + (open.To.Direct ? "" : " Naye khane chune hue hain, na chahiye to Delete dabayein.")); }
+            if (data == null) { cells.Remove(open.Sheet + "\n" + open.Typed); Tell(open.To.Name + " ka jawab Excel me aa gaya" + (open.Spot == null ? "." : ": " + open.Spot.Replace("$", "") + ".") + Source(open) + (open.To.Direct ? "" : " Naye khane chune hue hain, na chahiye to Delete dabayein.")); }
             if (!open.To.Direct) talk = open.To;
             open = null; Guide = false; tries = 0;
             Raise();
@@ -1499,7 +1499,7 @@ namespace PageSetter
             int i = 0;
             foreach (string old in open.Old.Split('\n'))
             {
-                string[] now = old == "" ? new string[] { "" } : lines[i++].Split('\t');
+                string[] now = old == "" ? new string[] { "" } : (old.Substring(0, old.Length - old.TrimStart('\t').Length) + lines[i++]).Split('\t');       // with the empty cells at its beginning
                 if (now.Length != old.Split('\t').Length) return null;
                 all.Add(now);
             }

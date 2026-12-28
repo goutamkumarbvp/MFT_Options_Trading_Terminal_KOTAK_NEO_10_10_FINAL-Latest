@@ -164,7 +164,7 @@ Word me text chunein, ya us paragraph me click karein. Phir box me **"Text par k
 - Pasand na aaye to Word me **Ctrl+Z**.
 - AI ne paragraph jod ya tod diye hon, ya text me photo ya link ho, to purana text nahi badalta: naya uske neeche aata hai.
 - Word ki table me ek baar me ek khane ka text chunein.
-- Excel me kai khane ek saath chun sakte hain: har khane ka naya text usi ke bagal me aata hai, purana waisa hi rehta hai.
+- Excel me kai khane ek saath chun sakte hain. Har khane ka naya text usi row me, daayein taraf ki pehli khali jagah par aata hai. Purana waisa hi rehta hai.
 
 ### Computer ka AI: bina Copy, bina internet
 

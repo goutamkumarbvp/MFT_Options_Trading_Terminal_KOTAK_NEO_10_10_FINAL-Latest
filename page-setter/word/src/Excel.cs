@@ -63,12 +63,16 @@ namespace PageSetter
             all = all.Obj("Item", 1, 1).Obj("Resize", high, wide);
             x.Area = all.Str("Address");
             if (high * wide == 1 || x.cell.Obj("MergeArea").Str("Address") == x.Area) return x;
-            object[] has = all.All("Formula");
+            object[] has = all.All("Formula"), values = all.All("Value2");
             StringBuilder b = new StringBuilder();
             for (int r = 1; r <= high; r++)
             {
                 string line = "";
-                for (int c = 1; c <= wide; c++) line += (c > 1 ? "\t" : "") + (Plain(has[(c - 1) * high + r - 1]) == "" ? "" : all.Obj("Item", r, c).Str("Text").Trim().Replace('\n', ' '));
+                for (int c = 1; c <= wide; c++)
+                {
+                    string text = Held(has[(c - 1) * high + r - 1], values, (c - 1) * high + r - 1);
+                    line += (c > 1 ? "\t" : "") + (text == "" ? "" : Shown(all.Obj("Item", r, c), text));
+                }
                 b.Append(line.TrimEnd()).Append('\n');
             }
             x.Chose = b.ToString().TrimEnd();
@@ -110,16 +114,11 @@ namespace PageSetter
             for (int i = 0; i < texts.Length; i++)
             {
                 int row = i % high + 1, column = i / high + 1;
-                string text = Plain(texts[i]);
-                if (text.StartsWith("="))
-                {
-                    if (values == null) values = area.All("Value2");
-                    text = Plain(values[i]);
-                    if (text.Trim() == "") text = "=";                          // a formula that shows nothing, or an error: not an empty cell
-                }
+                if (values == null && Plain(texts[i]).StartsWith("=")) values = area.All("Value2");
+                string text = Held(texts[i], values, i);
                 if (text != "" || row > 5 || !Inside(area.Obj("Item", row, column))) cells.Add(new Cell(row, column, text, null));
             }
-            Grid = new Grid(cells); Grid.Shown = Shown;
+            Grid = new Grid(cells); Grid.Shown = delegate(Cell c) { return Shown(area.Obj("Item", c.Row, c.Column), c.Text); };
         }
 
         /// <summary>Finds all cells of the table. Among empty cells Excel sees only the part around the chosen one, so it is asked from the full ones beside and above it too: from the ID, or a heading, it sees all.</summary>
@@ -156,11 +155,20 @@ namespace PageSetter
             return value is bool ? (bool)value ? "TRUE" : "FALSE" : value as string ?? "";
         }
 
-        /// <summary>A cell as the user sees it, a date above all; but a number with all its digits.</summary>
-        string Shown(Cell c)
+        /// <summary>What a cell holds, for a formula what came out of it: "=" when that is nothing to see, or an error, as the cell is not empty.</summary>
+        static string Held(object formula, object[] values, int i)
         {
-            string s = Regex.Replace(area.Obj("Item", c.Row, c.Column).Str("Text"), @"\s+", " ").Trim();
-            return c.Text != "=" && (s == "" || s[0] == '#' || s.Contains("E+") || s.Replace(",", "") == c.Text) ? c.Text : s;
+            string s = Plain(formula);
+            if (!s.StartsWith("=")) return s;
+            s = Plain(values[i]);
+            return s.Trim() == "" ? "=" : s;
+        }
+
+        /// <summary>A cell as the user sees it, a date above all; but a number with all its digits.</summary>
+        static string Shown(W cell, string held)
+        {
+            string s = Regex.Replace(cell.Str("Text"), @"\s+", " ").Trim();
+            return held != "=" && (s == "" || s[0] == '#' || s.Contains("E+") || s.Replace(",", "") == held) ? held : s;
         }
 
         /// <summary>Writes the data into the table.</summary>
@@ -228,12 +236,14 @@ namespace PageSetter
             if (rows.Count == 0) return null;
 
             W own = open.Area == null ? Find(open.Typed).Obj("MergeArea") : sheet.Obj("Range", open.Area), q = own.Obj("Item", 1, 1), to = open.Spot == null ? null : sheet.Obj("Range", open.Spot);       // that is known when it was begun, and Excel was busy then
-            bool beside = same == null && (rows.Count > 1 || across > 1);       // where it is not tried first
             bool into = open.Area != null && Array.TrueForAll<object>(own.All("Formula"), delegate(object x) { return Plain(x) == ""; });       // the chosen cell is empty: it is for the answer
-            for (int i = into ? -1 : 0; i < 2 && to == null; i++)
+            List<int[]> places = new List<int[]>();                             // row and column, counted from the question
+            if (into) places.Add(new int[] { 1, 1 });
+            for (int i = 1; i <= (same == null ? 1 : 20); i++) places.Add(new int[] { 1, own.Obj("Columns").Int("Count") + i });       // for work also farther to the right: beside a name there may be its amount
+            places.Insert(places.Count - (same == null && (rows.Count > 1 || across > 1) ? 1 : 0), new int[] { own.Obj("Rows").Int("Count") + 1, 1 });
+            for (int i = 0; i < places.Count && to == null; i++)
             {
-                if (i >= 0) beside = !beside;
-                to = (i < 0 ? q : q.Obj("Item", beside ? 1 : own.Obj("Rows").Int("Count") + 1, beside ? own.Obj("Columns").Int("Count") + 1 : 1)).Obj("Resize", rows.Count, across);
+                to = q.Obj("Item", places[i][0], places[i][1]).Obj("Resize", rows.Count, across);
                 if (to.Str("MergeCells") != "False" || !Array.TrueForAll<object>(to.All("Formula"), delegate(object x) { return Plain(x) == ""; })) to = null;
             }
             if (to == null) return "" + (open.Area == null ? "Sawal" : "Chune hue khane") + " ke neeche aur daayein jagah khali nahi hai. Uske neeche " + rows.Count + " khali row banayein, jawab apne aap aa jayega.";
