@@ -6,6 +6,7 @@
 <title>Page Setter</title>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="sheet.css">
 <script>
 document.documentElement.classList.toggle('dark', location.hash === '#dark');
 // What this app needs came to Android System WebView in 2022. An older one can be updated, on all phones that this app can be installed on.
@@ -32,7 +33,15 @@ else document.write('<script type="module" src="app.js"><\/script>');
       <main id="main"><div id="room"><div id="stage"><div id="sheets"></div><div id="flow"><div id="gaps" aria-hidden="true"></div><div id="doc" class="w" contenteditable="true" spellcheck="false" autocapitalize="sentences" role="textbox" aria-multiline="true" aria-label="Page"></div></div><div id="edges"></div><div id="probe" class="w" aria-hidden="true"></div></div></div></main>
       <div class="tools" id="cells" hidden></div>
       <div class="tools" id="strip"></div>
-      <nav id="tabs"></nav>
+      <nav class="nav" id="tabs"></nav>
+    </div>
+    <div id="grid" hidden>
+      <div id="entry"><textarea id="typed" rows="1" aria-label="Khane me likhein" placeholder="Yahan likhein. Sawal: ai: aapka sawal" enterkeyhint="next" autocapitalize="sentences" autocomplete="off" spellcheck="false"></textarea></div>
+      <div id="table" tabindex="0" aria-label="Sheet"></div>
+      <div class="tools" id="keys"></div>
+      <div class="tools" id="dress"></div>
+      <div class="tools" id="leaves"></div>
+      <nav class="nav" id="jobs"></nav>
     </div>
     <aside id="side" hidden></aside>
   </div>

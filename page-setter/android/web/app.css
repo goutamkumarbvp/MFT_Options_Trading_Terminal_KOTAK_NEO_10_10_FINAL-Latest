@@ -128,14 +128,15 @@ dialog::backdrop { background: #0008; }
 .tools [aria-pressed="true"] { background: var(--hint); color: var(--link); }
 .tools i { width: 1px; height: 24px; background: var(--line); flex: none; margin: 0 4px; }
 .tools .button { flex: none; min-height: 40px; font-size: 0.875rem; padding: 6px 14px; margin-right: 6px; }
-.tools .some, #tabs .some { color: var(--bad); }
-#tabs { display: flex; background: var(--card); border-top: 1px solid var(--line); flex: none; }
-#tabs button { flex: 1; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 0.75rem; font-weight: 500; color: var(--soft); }
-#tabs span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#tabs button:active { background: var(--hint); }
-.writing #tabs { display: none; }
+.tools .some, .nav .some { color: var(--bad); }
+.nav { display: flex; background: var(--card); border-top: 1px solid var(--line); flex: none; }
+.nav button { flex: 1; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 0.75rem; font-weight: 500; color: var(--soft); }
+.nav span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav button:active { background: var(--hint); }
+.nav [aria-pressed="true"] { color: var(--link); }
+.writing .nav { display: none; }
 body:not(.writing) #strip { display: none; }
-@media (min-width: 700px) and (min-height: 500px) { .writing #tabs { display: flex; } body:not(.writing) #strip { display: flex; } }
+@media (min-width: 700px) and (min-height: 500px) { .writing .nav { display: flex; } body:not(.writing) #strip { display: flex; } }
 
 /* ---------- a question that waits, looking for text, messages ---------- */
 #waiting { background: var(--wait); border-bottom: 1px solid var(--wait-line); padding: 4px 4px 12px 16px; flex: none; max-height: 60%; overflow: auto; font-size: 0.9375rem; }

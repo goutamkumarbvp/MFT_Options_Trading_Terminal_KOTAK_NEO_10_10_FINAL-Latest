@@ -3,7 +3,8 @@ import { copy, paste } from './clip.js';
 import { spot, textOf } from './dom.js';
 import { WordFile } from './docx.js';
 import { Editor } from './editor.js';
-import { names as fonts } from './fonts.js';
+import { find, unfind } from './finder.js';
+import { letters } from './letters.js';
 import { Look } from './look.js';
 import { Pages } from './page.js';
 import { Paper } from './paper.js';
@@ -11,10 +12,9 @@ import { elements } from './paste.js';
 import { phone } from './phone.js';
 import { photo } from './picture.js';
 import { print } from './print.js';
-import { button, choice, field, h, icon, line, menu, row, sheet, sure, tool } from './ui.js';
+import { button, field, fingers, h, icon, line, menu, row, sheet, tool } from './ui.js';
 
 const ROLES = [['title', 'Title'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3'], ['body', 'Text']], SIDES = ['left', 'center', 'right', 'both'];
-const COLORS = ['auto', 'C00000', 'E36C0A', '9A6700', '2E7D32', '1F4E9C', '5B2C83', '666666'], SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
 const ROWS = 500, AROUND = 70, EDGE = 14;                                       // mistakes in the list, letters shown beside one, and px beside the text
 
 export class Word {
@@ -54,6 +54,9 @@ export class Word {
   }
 
   save() { return this.paper.save(); }
+  undo() { this.ed.undo(); }
+  redo() { this.ed.redo(); }
+  measure() { this.ed.measure(); }
   /** The first line of the text, as its name while it has none. */
   get title() { for (const e of this.ed.doc.children) { const t = textOf(e.querySelector?.('p') ?? e).replaceAll('\uFFFC', '').trim(); if (t) return t.slice(0, 60); } return ''; }
   ask(q) { this.there(() => { const { place } = this.ed; this.paper.ask(q, place?.z.p ?? this.ed.doc.lastElementChild); }); }
@@ -113,12 +116,8 @@ export class Word {
   sides() { menu('Line kahan se', [['left', 'Baayein se'], ['center', 'Beech me'], ['right', 'Daayein se'], ['both', 'Dono taraf barabar']].map(([n, text], i) => [n, text, () => this.there(() => this.ed.align(i))])); }
 
   letters() {
-    const { ed } = this, look = ed.place ? ed.now(ed.place) : {}, set = (what) => this.there(() => ed.letters(what)), all = [...new Set([...fonts, look.font].filter(Boolean))];
-    const font = h('select', { onchange: () => set({ font: font.value }) }, all.map((f) => h('option', { value: f }, f))), size = h('select', { onchange: () => set({ size: +size.value, sizeBi: +size.value }) }, [...new Set([...SIZES, look.size ?? 12])].sort((a, b) => a - b).map((n) => h('option', { value: String(n) }, String(n))));
-    font.value = look.font ?? fonts[0]; size.value = String(look.size ?? 12);
-    const color = (now) => h('div', { class: 'colors' }, COLORS.map((c) => h('button', { type: 'button', 'aria-label': c === 'auto' ? 'Kaala' : '#' + c, 'aria-pressed': String((now ?? 'auto') === c), style: `background:${c === 'auto' ? '#000' : '#' + c}`, onclick: () => { set({ color: c }); d.close(); } })));
-    const d = sheet('Akshar', h('div', { class: 'pair' }, field('Font', font), field('Size', size)), h('p', { class: 'label' }, 'Rang'), color(look.color),
-      row('font', 'Kaata hua (strike)', () => { set({ strike: !look.strike }); d.close(); }), row('close', 'Sab hatakar saada karo', () => { set({ clear: true }); d.close(); }));
+    const { ed } = this, look = ed.place ? ed.now(ed.place) : {}, set = (what) => this.there(() => ed.letters(what));
+    letters(look, (what) => set(what.size ? { ...what, sizeBi: what.size } : what), (shut) => [row('font', 'Kaata hua (strike)', () => { set({ strike: !look.strike }); shut(); }), row('close', 'Sab hatakar saada karo', () => { set({ clear: true }); shut(); })]);
   }
 
   // ---------- putting things in ----------
@@ -205,25 +204,15 @@ export class Word {
 
   // ---------- looking for text ----------
   finder() {
-    const bar = document.getElementById('finder'), { ed } = this;
-    if (!bar.hidden) { this.unfind(); return; }
-    let all = [], n = -1;
-    const find = h('input', { type: 'search', placeholder: 'Dhoondho', 'aria-label': 'Dhoondho', enterkeyhint: 'search', autocomplete: 'off' }), by = h('input', { placeholder: 'Iski jagah', 'aria-label': 'Iski jagah', autocomplete: 'off' }), count = h('span', { class: 'count' }, '');
-    const look = () => {
-      const w = find.value.toLowerCase();
-      all = w === '' ? [] : [...ed.doc.querySelectorAll('p,h1,h2,h3')].flatMap((p) => { const t = textOf(p).toLowerCase(), found = []; for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + w.length)) found.push({ p, at: i, end: i + w.length }); return found; });
-      count.textContent = w === '' ? '' : all.length ? `${Math.min(n + 1, all.length) || 1}/${all.length}` : 'Nahi mila';
-    };
-    const go = (by) => { look(); if (!all.length) return; n = (n + by + all.length) % all.length; const f = all[n], r = document.createRange(); count.textContent = `${n + 1}/${all.length}`; ed.kept = { a: { p: f.p, at: f.at }, z: { p: f.p, at: f.end }, one: false }; ed.show(f.p); this.light(f); };
-    const change = (which) => { ed.act(() => { for (const f of [...which].reverse()) ed.replace(f.p, f.at, f.end, by.value); }); look(); };
-    find.addEventListener('input', () => { n = -1; go(1); });
-    bar.replaceChildren(h('div', {}, find, count, tool('up', 'Pichhla', () => go(-1)), tool('down', 'Agla', () => go(1)), tool('close', 'Band karo', () => this.unfind())),
-      h('div', {}, by, button('Badlo', () => { look(); if (all[n]) { change([all[n]]); n--; go(1); } }), button('Sab badlo', () => { look(); const many = all.length; if (many) change(all); this.app.tell(many ? `${many} jagah badla.` : 'Nahi mila.'); })));
-    bar.onsubmit = (e) => { e.preventDefault(); go(1); };
-    bar.hidden = false; find.focus();
+    const { ed } = this;
+    find({
+      look: (w) => [...ed.doc.querySelectorAll('p,h1,h2,h3')].flatMap((p) => { const t = textOf(p).toLowerCase(), all = []; for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + w.length)) all.push({ p, at: i, end: i + w.length }); return all; }),
+      show: (f) => { ed.kept = { a: { p: f.p, at: f.at }, z: { p: f.p, at: f.end }, one: false }; ed.show(f.p); this.light(f); },
+      change: (all, by) => { ed.act(() => { for (const f of [...all].reverse()) ed.replace(f.p, f.at, f.end, by); }); return all.length; },
+      done: () => CSS.highlights.delete('found'), tell: this.app.tell.bind(this.app),
+    });
   }
   light({ p, at, end }) { const r = document.createRange(), [n, i] = spot(p, at, false), [m, k] = spot(p, end, true); r.setStart(n, i); r.setEnd(m, k); CSS.highlights.set('found', new Highlight(r)); }
-  unfind() { const bar = document.getElementById('finder'); if (bar.hidden) return false; bar.hidden = true; bar.replaceChildren(); CSS.highlights.delete('found'); return true; }
 
   // ---------- how large the page is ----------
   get room() { return this.pages.main.clientWidth; }
@@ -246,9 +235,8 @@ export class Word {
   /** Two fingers make the page larger, two taps make the text as wide as the screen. */
   hands(main) {
     let pinch, tap = 0, spot;
-    const of = ([a, b]) => ({ far: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
-    main.addEventListener('touchstart', (e) => { if (e.touches.length === 2 && !this.pages.fluid) { pinch = { ...of(e.touches), scale: this.pages.scale }; e.preventDefault(); } else pinch = undefined; }, { passive: false });
-    main.addEventListener('touchmove', (e) => { if (!pinch || e.touches.length !== 2) return; e.preventDefault(); const now = of(e.touches); this.zoom(pinch.scale * now.far / pinch.far, now.x, now.y); main.scrollLeft -= now.x - pinch.x; main.scrollTop -= now.y - pinch.y; pinch.x = now.x; pinch.y = now.y; }, { passive: false });
+    main.addEventListener('touchstart', (e) => { if (e.touches.length === 2 && !this.pages.fluid) { pinch = { ...fingers(e.touches), scale: this.pages.scale }; e.preventDefault(); } else pinch = undefined; }, { passive: false });
+    main.addEventListener('touchmove', (e) => { if (!pinch || e.touches.length !== 2) return; e.preventDefault(); const now = fingers(e.touches); this.zoom(pinch.scale * now.far / pinch.far, now.x, now.y); main.scrollLeft -= now.x - pinch.x; main.scrollTop -= now.y - pinch.y; pinch.x = now.x; pinch.y = now.y; }, { passive: false });
     main.addEventListener('touchend', () => { pinch = undefined; });
     main.addEventListener('click', (e) => {
       if (e.target.localName === 'img' && this.ed.doc.contains(e.target) && !this.ed.locked) { this.picture(e.target); return; }
@@ -271,5 +259,5 @@ export class Word {
     return [['find', 'Dhoondho aur badlo', () => this.finder()], pages.fluid ? ['page', 'Page dikhao', () => this.view(false)] : ['phone', 'Phone jitna chauda dikhao', () => this.view(true), 'Likhne aur padhne me aasan'], ['old', 'Purani copy kholo', () => app.copies(), 'Set hone se pehle wala document'], ['print', 'Print ya PDF', () => print(this.ed, app.called(app.doc)).catch(app.failed('Print nahi hua'))]];
   }
 
-  back() { return this.unfind() || this.shut(); }
+  back() { return unfind() || this.shut(); }
 }

@@ -43,7 +43,7 @@ export class Phone {
   create_(a) { const f = this.places.shift(); if (!f) return null; this.put(f.uri, this.whole(a)); return { name: a.name, write: true, ...f }; }
   save_(a) { if (!this.uris.has(a.uri)) throw new Error('File nahi mili.'); this.put(a.uri, this.whole(a)); }
   clip_() { return this.clip; }
-  copy_({ text }) { this.clip = { text, html: '', time: Date.now(), own: true }; this.log.push(['copy', text]); }
+  copy_({ text, html = '' }) { this.clip = { text, html, time: Date.now(), own: true }; this.log.push(['copy', text]); }
   apps_() { return this.all; }
   wait_(a) { this.log.push(['wait', a]); }
   send_(a) { this.log.push(['send', a]); }

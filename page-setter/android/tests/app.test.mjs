@@ -1,24 +1,13 @@
-// The whole app as the user has it on his phone: he taps, writes, goes to another app and comes back. The phone itself is phone.mjs.
+// The whole app with Word files.
 import assert from 'node:assert/strict';
-import { after, afterEach, beforeEach, test } from 'node:test';
-import { open } from './browser.mjs';
+import { test } from 'node:test';
 import { letter, rich, sample } from './fixture.mjs';
-import { Phone } from './phone.mjs';
+import { answered, back, close, device, file, item, key, line, news, p, rest, restart, says, start, type, waiting } from './user.mjs';
 
-let device, browser, p, wrong;
-const start = async () => { ({ browser, p, wrong } = await open({ device, deviceScaleFactor: 1 })); p.setDefaultTimeout(5000); };
-beforeEach(async () => { device = new Phone(); await start(); });
-afterEach(async (t) => { await browser?.close(); browser = undefined; assert.deepEqual(wrong, [], t.name); });
-after(() => browser?.close());
-
-const says = (name, value) => p.evaluate(([n, v]) => window.phoneSays(n, v), [name, value]), rest = (ms = 300) => new Promise((r) => setTimeout(r, ms)), key = (k) => p.keyboard.press(k), type = (t) => p.keyboard.type(t), line = async (t) => { await type(t); await key('Enter'); };
 const word = async () => { await p.tap('.door.blue'); await p.waitForFunction(() => document.querySelector('#doc').children.length); await p.tap('#doc'); await rest(400); };
-const text = () => p.evaluate(() => [...document.querySelectorAll('#doc > *')].map((e) => e.innerText.trim())), news = () => p.textContent('#news'), item = (t) => p.tap(`dialog .row:has-text("${t}") > button`), tab = async (n) => { await p.evaluate(() => document.activeElement.blur()); await p.tap(`#tabs button:nth-child(${n})`); };
-const back = async () => { await says('back'); await rest(250); }, answered = async (t, html) => { await rest(20); device.copied(t, html); await says('focus'); await rest(400); }, waiting = () => p.evaluate(() => !document.getElementById('waiting').hidden);
+const text = () => p.evaluate(() => [...document.querySelectorAll('#doc > *')].map((e) => e.innerText.trim())), tab = async (n) => { await p.evaluate(() => document.activeElement.blur()); await p.tap(`#tabs button:nth-child(${n})`); };
 /** The first of the documents that the app keeps: its record, and its text as Word would read it. */
 const kept = async () => { const [d] = device.json('docs.json'); return { ...d, text: await p.evaluate(async (path) => { const { WordFile } = await import('./docx.js'), { load } = await import('./phone.js'), f = await WordFile.open(await load(path)), box = document.createElement('div'); box.innerHTML = [...f.text()].flat().join(''); return [...box.children].map((e) => e.textContent); }, `docs/${d.id}.${d.kind}`) }; };
-/** Opens a file of the user with "File kholo". */
-const file = async (name, bytes, more) => { const f = device.put('content://phone/' + name, bytes, more); device.picks.push([f]); await p.tap('.door:has-text("File kholo")'); await rest(600); return f; };
 
 test('what is written is set and kept, and is there again when the app was closed', async () => {
   await word(); await line('Mera Lekh'); await line('Yeh pehla paragraph hai jo phone par likha gaya hai, aur apne aap set hota hai.'); await type('Doosri line.'); await rest(1900);
@@ -26,7 +15,7 @@ test('what is written is set and kept, and is there again when the app was close
   assert.deepEqual([d.title, d.kind, d.uri, d.text], ['Mera Lekh', 'docx', undefined, ['Mera Lekh', 'Yeh pehla paragraph hai jo phone par likha gaya hai, aur apne aap set hota hai.', 'Doosri line.']]);
   assert.equal(await p.textContent('#name'), 'Mera LekhApp me save hai');
   await type(' Aur kuch.'); await says('pause'); await rest(200);               // the app is left right after a letter: it is written at once
-  await browser.close(); await start();
+  await restart();
   assert.equal(await p.textContent('#docs .row span'), `Mera Lekh${await p.textContent('#docs small')}`);
   await p.tap('#docs .row > button'); await rest(500);
   assert.deepEqual((await text()).at(-1), 'Doosri line. Aur kuch.');
@@ -57,12 +46,12 @@ test('a question goes to the app of the AI, and its answer to the page', async (
 
 test('the phone closes the app while the user is in the AI', async () => {
   await word(); await line('Yeh line pehle se hai aur wahin rahegi, chahe app band ho jaye.'); await line('/gpt Bharat ki rajdhani'); await rest(200);
-  await browser.close(); await rest(20); device.copied('Bharat ki rajdhani Nai Dilli hai.'); await start(); await rest(900);
+  await close(); await rest(20); device.copied('Bharat ki rajdhani Nai Dilli hai.'); await start(); await rest(900);
   assert.deepEqual((await text()).filter(Boolean), ['Yeh line pehle se hai aur wahin rahegi, chahe app band ho jaye.', 'Bharat ki rajdhani Nai Dilli hai.']); assert.equal(await waiting(), false);
 });
 
 test('AIs without an app open in the browser', async () => {
-  device.apps = {}; await browser.close(); await start();
+  device.apps = {}; await restart();
   await word(); await line('/gpt Ek chhota sawal'); await rest(200);
   assert.match(device.last('browse').url, /^https:\/\/chatgpt\.com\/\?q=Ek%20chhota%20sawal/); assert.equal(device.last('send'), undefined);
   await p.tap('#waiting [aria-label="Intezaar band karo"]'); assert.equal(await waiting(), false);
@@ -122,7 +111,7 @@ test('a template: new pages follow it, until it is taken away', async () => {
   device.picks.push([device.put('content://phone/School.docx', await letter({ head: 'header', lines: [...sample] }))]);
   await p.tap('.pick:has-text("Letter ka format")'); await item('Word file se template jodo'); await rest(600); assert.match(await news(), /Template 'School' jud gaya\. Isme mila: letterhead/);
   await word(); assert.match(await p.textContent('.head'), /ABC PUBLIC SCHOOL/); await line('To,'); await line('The Collector, Patna'); await rest(1900);
-  await back(); await browser.close(); await start(); await p.tap('#docs .row > button'); await rest(500); assert.match(await p.textContent('.head'), /ABC PUBLIC SCHOOL/);
+  await back(); await restart(); await p.tap('#docs .row > button'); await rest(500); assert.match(await p.textContent('.head'), /ABC PUBLIC SCHOOL/);
   await tab(5); assert.equal(await p.inputValue('.four input >> nth=0'), '4'); await p.fill('.four input >> nth=2', '4.5'); await key('Tab'); await rest(400); assert.match(await news(), /Nayi margin lag gayi/); assert.equal(device.json('templates.json').School.left, 4.5);
   await back(); await back(); await p.tap('.pick:has-text("Letter ka format")'); await item("'School' ka naya letter"); await rest(700); assert.match((await text()).join('\n'), /The Manager/); assert.equal(await p.textContent('#name strong'), 'School - naya letter');
   await tab(5); await p.tap('dialog [aria-label="School hatao"]'); await p.tap('.ask .button.main'); await rest(500); await back(); assert.equal(await p.isVisible('.head'), false); assert.equal(device.my.has('templates/School.docx'), false);
@@ -166,7 +155,7 @@ test('text and files from other apps', async () => {
   await says('given', { text: 'Share kiya hua jawab.' }); await rest(400); assert.equal(await waiting(), false); assert.ok((await text()).includes('Share kiya hua jawab.'));
   await says('given', { text: 'Ek aur text jo khule page me jayega.' }); await item('Khule document me'); await rest(300); assert.ok((await text()).includes('Ek aur text jo khule page me jayega.'));
   await says('given', { open: device.put('content://mail/Rich.docx', await rich(), { write: false }) }); await rest(800); assert.equal(await p.textContent('#name strong'), 'Rich');
-  await browser.close(); device.given = { make: 'docx' }; await start(); await rest(500); assert.equal(await p.textContent('#name strong'), 'Naya page');
+  await close(); device.given = { make: 'docx' }; await start(); await rest(500); assert.equal(await p.textContent('#name strong'), 'Naya page');
 });
 
 test('the back key closes one thing after the other', async () => {
@@ -216,9 +205,9 @@ test('a photo of a bill from the camera', async () => {
 
 test('the app is as it was when the phone has closed it, but for a page that broke it down', async () => {
   await word(); await line('Yeh page khula tha.'); await says('pause'); await rest(200);
-  await browser.close(); device.again = true; await start(); await rest(400); assert.deepEqual((await text()).filter(Boolean), ['Yeh page khula tha.']);
-  await browser.close(); device.again = false; device.gone = true; await start(); await rest(300); assert.equal(await p.isVisible('#home'), true); assert.match(await news(), /Aapki files save hain/);
-  await browser.close(); device.gone = false; device.again = true; await start(); await rest(300); assert.equal(await p.isVisible('#home'), true, 'from the first screen he comes back to it');
+  await close(); device.again = true; await start(); await rest(400); assert.deepEqual((await text()).filter(Boolean), ['Yeh page khula tha.']);
+  await close(); device.again = false; device.gone = true; await start(); await rest(300); assert.equal(await p.isVisible('#home'), true); assert.match(await news(), /Aapki files save hain/);
+  await close(); device.gone = false; device.again = true; await start(); await rest(300); assert.equal(await p.isVisible('#home'), true, 'from the first screen he comes back to it');
 });
 
 test('dark, and with the large letters of the phone', async () => {
@@ -226,6 +215,6 @@ test('dark, and with the large letters of the phone', async () => {
   const size = () => p.evaluate(() => [...document.querySelectorAll('#doc > *')].map((e) => [Math.round(e.offsetHeight), getComputedStyle(e).fontSize])), bar = () => p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#tabs button')).fontSize)), was = await size(), small = await bar();
   await says('dark', true); assert.equal(await p.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(18, 21, 27)'); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#sheets > *')).backgroundColor), 'rgb(255, 255, 255)', 'paper is white');
   await says('dark', false); assert.equal(await p.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(242, 244, 248)');
-  await says('pause'); await rest(200); await browser.close(); device.letters = 1.3; device.again = true; await start(); await rest(500);
+  await says('pause'); await rest(200); await close(); device.letters = 1.3; device.again = true; await start(); await rest(500);
   assert.deepEqual(await size(), was); assert.ok(Math.abs(await bar() / small - 1.3) < 0.01);
 });

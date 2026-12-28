@@ -1,4 +1,8 @@
 // Small helpers for texts and patterns.
+
+/** A text as it stands in HTML. */
+export const safe = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
 const globals = new WeakMap();
 
 /** The same pattern for all its places in a text. */

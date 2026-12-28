@@ -5,24 +5,17 @@
 import { ink, lines } from './change.js';
 import { Formats, attribute, border, join, letters, lettersCss, paragraph, paragraphCss, partsOf } from './format.js';
 import { Lists, sign } from './lists.js';
+import { REL, TOP, relations } from './parts.js';
 import { CM } from './plan.js';
 import { Styles } from './styles.js';
 import { decode, encode, parse } from './xml.js';
 import { unzip, zip } from './zip.js';
 
 export const EMU = 12700;                                                       // in one pt
-export const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main', REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', TOP = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+export const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 export const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.';
 const chip = (n, text, more = '') => `<span class="x" contenteditable="false" data-x="${n}"${more}>${text}</span>`;
 const pt = (n) => Math.round(n * 100) / 100 + 'pt';
-
-/** The name of a file that a relationship of another file points to. */
-export function resolve(from, target) {
-  if (target.startsWith('/')) return target.slice(1);
-  const path = from.split('/').slice(0, -1);
-  for (const part of target.split('/')) if (part === '..') path.pop(); else if (part !== '.') path.push(part);
-  return path.join('/');
-}
 
 export class WordFile {
   raw = [''];                                                                   // XML that is kept as it is
@@ -49,10 +42,10 @@ export class WordFile {
   static async open(bytes) {
     const w = new WordFile();
     w.files = unzip(bytes);
-    const top = await w.relations('');
+    const top = await relations(w.files, '');
     w.main = Object.values(top).find((r) => /\/officeDocument$/.test(r.type))?.target ?? 'word/document.xml';
     if (!w.files.has(w.main)) throw new Error('no document in this file');
-    const [text, rels] = await Promise.all([w.xml(w.main), w.relations(w.main)]);
+    const [text, rels] = await Promise.all([w.xml(w.main), relations(w.files, w.main)]);
     w.rels = w.links = rels;
     const part = async (type) => { const r = Object.values(rels).find((r) => r.type.endsWith('/' + type)); return r && !r.outside && w.files.has(r.target) ? { name: r.target, root: await w.xml(r.target).catch(() => undefined) } : {}; };
     const [styles, numbering, settings, theme, foot, end] = await Promise.all(['styles', 'numbering', 'settings', 'theme', 'footnotes', 'endnotes'].map(part));
@@ -89,16 +82,9 @@ export class WordFile {
     return parse(s);
   }
 
-  /** What a file in the package points to: { id: { type, target, outside } }. */
-  async relations(name) {
-    const path = name.split('/'), file = [...path.slice(0, -1), '_rels', path.at(-1) + '.rels'].join('/'), all = {};
-    if (this.files.has(file)) for (const r of parse(await this.files.get(file).text()).kids) { const outside = r.get('TargetMode') === 'External'; all[r.get('Id')] = { type: r.get('Type'), target: outside ? r.get('Target') : resolve(name, r.get('Target')), outside }; }
-    return all;
-  }
-
   /** A header or footer: its file, and its content as HTML. */
   async edge(name) {
-    const root = await this.xml(name).catch(() => undefined), rels = await this.relations(name);
+    const root = await this.xml(name).catch(() => undefined), rels = await relations(this.files, name);
     if (!root) return { name, html: '', rels };
     this.rels = rels;
     const html = this.blocks(root.kids).join('');

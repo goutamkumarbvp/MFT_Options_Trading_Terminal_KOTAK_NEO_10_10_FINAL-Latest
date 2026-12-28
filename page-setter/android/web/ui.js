@@ -9,6 +9,9 @@ const paths = {
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1 .9-1 1.7M12 16.5v.01', trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', open: 'M4 19V5h6l2 2h8v12z', edit: 'M4 20l1-4L16 5l3 3L8 19z', copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   breaks: 'M6 3v6h12V3M6 21v-6h12v6M3 12h3M10.5 12h3M18 12h3', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', phone: 'M8 3h8v18H8zM11 18h2', word: 'M5 3h10l4 4v14H5zM15 3v4h4M8 11l1.5 6L12 12l2.5 5L16 11', sheet: 'M5 3h14v18H5zM5 9h14M5 15h14M12 3v18',
   old: 'M12 7v5l3 2M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4', letter: 'M4 6h16v12H4zM4 7l8 6 8-6', font: 'M4 18 9 6l5 12M5.7 14h6.6M15 18l2.5-6 2.5 6M15.8 16h3.4', color: 'M7 16 12 4l5 12M8.7 12h6.6M5 20h14', fill: 'M12 4v10m-4-4 4 4 4-4M5 19h14', send: 'M4 12 20 4l-5 16-3.5-6.5z',
+  sum: 'M18 5H6l6 7-6 7h12', lines: 'M4 4h16v16H4zM12 4v16M4 12h16', join: 'M4 5h16v14H4zM7 12h3M8.5 10.5 10 12l-1.5 1.5M17 12h-3M15.5 10.5 14 12l1.5 1.5', wrap: 'M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15 16l-2 2 2 2M4 18h5', bucket: 'M5 12l7-7 7 7-7 7zM12 5 9.5 2.5M20.5 16c.7 1.1 1 1.7 1 2.3a1 1 0 0 1-2 0c0-.6.3-1.2 1-2.3z',
+  filldown: 'M5 4h14M12 8v12M8 16l4 4 4-4', rowup: 'M4 14h16v6H4zM12 10V4M9 7h6', rowdown: 'M4 4h16v6H4zM12 14v6M9 17h6', colleft: 'M14 4h6v16h-6zM10 12H4M7 9v6', colright: 'M4 4h6v16H4zM14 12h6M17 9v6', width: 'M4 5v14M20 5v14M7 12h10M14.5 9.5 17 12l-2.5 2.5M9.5 9.5 7 12l2.5 2.5',
+  cut: 'M8.5 8.5 20 18M8.5 15.5 20 6M6 4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 15a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', paste: 'M8 5H5v16h14V5h-3M8 3h8v4H8z', erase: 'M9 19h11M5 14l9-9 5 5-9 9H9z', hide: 'M4 4l16 16M10 6c5-1 9 3 10 6-.4 1-1.2 2.3-2.4 3.4M6.5 8C5 9.2 4.3 10.7 4 12c1.5 4 6 7 11 5.5', pin: 'M4 4h16v16H4zM4 9h16M9 4v16',
 };
 
 /** An element. props: its attributes, on...: what it does; kids: elements and text. */
@@ -75,6 +78,9 @@ export function menu(title, items) {
   const d = sheet(title, items.filter(Boolean).map(([name, text, work, hint]) => row(name, text, () => { d.close(); work(); }, hint)));
   return d;
 }
+
+/** Two fingers on the screen: how far they are from each other, and what is between them. */
+export const fingers = ([a, b]) => ({ far: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
 
 /** A row of choices of which one is on. all: [[value, text]]. */
 export function choice(all, on, change, name) {

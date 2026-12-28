@@ -2,7 +2,7 @@
 // the answer comes back by the Copy or Share button there, and goes to where the question stands. This app itself never goes online.
 import { NAMES, OWNAI, Question, ai, ownWord, page } from './ai.js';
 import { named } from './grid.js';
-import { phone } from './phone.js';
+import { mine, phone } from './phone.js';
 import { button, choice, field, h, icon, line, menu, row, sheet, tool } from './ui.js';
 
 const LONG = 20 * 60000, MOST = 10;                                             // ms that a question waits; files
@@ -70,7 +70,7 @@ export class Asking {
     if (!q || this.busy) return;
     if (Date.now() - q.since > LONG) { await this.forget(); this.app.tell('20 minute tak jawab nahi aaya. Sawal dobara poochhein.'); return; }
     this.busy = true;
-    try { const c = await phone('clip'); if (c && !c.own && (c.time === undefined || c.time > q.since)) await this.take(c.text, c.html); } finally { this.busy = false; }
+    try { const c = await phone('clip'); if (c && !c.own && !mine(c.text) && (c.time === undefined || c.time > q.since)) await this.take(c.text, c.html); } finally { this.busy = false; }
   }
 
   /** The user says that what is on the clipboard is the answer. */

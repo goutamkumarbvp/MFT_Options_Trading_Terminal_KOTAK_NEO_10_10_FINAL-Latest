@@ -24,6 +24,13 @@ export async function give(bytes) {
 async function get(path) { const r = await fetch(path); if (!r.ok) throw new Error(r.status === 404 ? 'File nahi mili.' : 'File nahi khuli.'); return new Uint8Array(await r.arrayBuffer()); }
 const parts = (name) => name.split('/').map(encodeURIComponent).join('/');
 
+const flat = (s) => s.replace(/\s+/g, ' ').trim();
+let own;
+/** Keeps what the user has copied in this app, with all that the screens need when he pastes it here: { text, ... }. */
+export const copied = (what) => own = { ...what, flat: flat(what.text) };
+/** That, when this text from the clipboard is what was copied here. */
+export const mine = (text) => own?.flat && flat(text) === own.flat ? own : undefined;
+
 /** A file of the app's own folder. */
 export const load = (name) => get('/my/' + parts(name));
 export const put = async (name, data) => phone('put', { name, ...(typeof data === 'string' ? { text: data } : await give(data)) });

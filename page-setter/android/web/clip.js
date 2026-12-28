@@ -5,26 +5,24 @@ import { isParagraph } from './dom.js';
 import { lettersCss } from './format.js';
 import { inside } from './paras.js';
 import { elements, fromHTML, fromText, pictures, sure } from './paste.js';
+import { copied, mine } from './phone.js';
 import { photo } from './picture.js';
 import { read, seen } from './runs.js';
+import { safe } from './text.js';
 
 const MOST = 300000;                                                            // letters: more does not get through the clipboard of a phone
 const SIDES = ['left', 'center', 'right', 'justify'];
-let own;                                                                        // what was copied here last: { blocks, text, file, gone }
-
-const flat = (s) => s.replace(/\s+/g, ' ').trim();
-const safe = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /** Keeps what the editor has taken, and gives what other apps get: { text, html }. gone: it was cut, so it is not on the page any more. */
 export function copy({ blocks, text }, file, gone) {
-  own = { blocks, text: flat(text), file, gone };
+  copied({ blocks, text, file, gone });
   return { text, html: [true, false].map((photos) => page(blocks, file, photos)).find((html) => html.length < MOST) ?? '' };
 }
 
 /** What is on the clipboard, as a function that makes elements of it for a document; undefined when there is nothing for a page. data: as a paste event has it. */
 export async function paste(data, file) {
-  const text = data.getData('text/plain') ?? '', html = data.getData('text/html') ?? '', files = [...data.files ?? []];
-  if (own && own.text !== '' && flat(text) === own.text) {
+  const text = data.getData('text/plain') ?? '', html = data.getData('text/html') ?? '', files = [...data.files ?? []], own = mine(text);
+  if (own?.blocks) {
     const { blocks, file: from, gone } = own;
     own.gone = false;
     if (gone && from === file) return () => blocks.map((e) => e.cloneNode(true));

@@ -1,6 +1,7 @@
 // Writes a Word file: what has changed on the page goes into the XML, everything else stays as it was in the file.
-import { EMU, REL, TOP, TYPE, W, settings } from './docx.js';
+import { EMU, TYPE, W, settings } from './docx.js';
 import { join } from './format.js';
+import { REL, TOP } from './parts.js';
 import { encode } from './xml.js';
 import { zip } from './zip.js';
 

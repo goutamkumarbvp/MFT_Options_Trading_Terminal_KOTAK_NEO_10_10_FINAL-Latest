@@ -8,7 +8,7 @@ import { MARK, prints } from './setter.js';
 import { Store } from './store.js';
 import { button, choice, field, h, icon, line, menu, row, sheet, sure, toggle, tool, top } from './ui.js';
 
-const SOON = 1500, BRIEF = 6000;                                                // ms until a change is written, and that a message is seen
+const SOON = 1500, BRIEF = 6000;                                                // ms until a change is written, a large file later; and that a message is seen
 const TYPES = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
 const OFFICE = { docx: ['com.microsoft.office.word', 'Word'], xlsx: ['com.microsoft.office.excel', 'Excel'] };
 const $ = (id) => document.getElementById(id);
@@ -24,7 +24,7 @@ export function kindOf(bytes, name = '') {
 }
 
 export class App {
-  doc; screen; dirty = false; writing = Promise.resolve();
+  doc; screen; dirty = false; took = 0; writing = Promise.resolve();
 
   async start() {
     const info = this.info = await phone('start');
@@ -33,7 +33,7 @@ export class App {
     this.asking = new Asking(this);
     const was = this.asking.open?.doc ?? (info.again ? this.store.settings.open : '');                       // the phone had closed the app while the user was in the AI, or in another one
     this.bars();
-    on('back', () => this.back()); on('pause', () => { this.save(); this.store.flush(); }); on('focus', () => this.focus()); on('given', (x) => this.given(x)); on('dark', (yes) => document.documentElement.classList.toggle('dark', yes));
+    on('back', () => this.back()); on('pause', () => { this.save(); this.store.flush(); }); on('focus', () => this.focus()); on('given', (x) => this.given(x)); on('dark', (yes) => document.documentElement.classList.toggle('dark', yes)); on('keys', (up) => this.keys(up));
     this.home();
     document.body.classList.add('ready');
     this.store.letters();
@@ -47,7 +47,7 @@ export class App {
   bars() {
     const set = (id, picture, says, work) => { const b = $(id); b.append(icon(picture)); b.setAttribute('aria-label', says); b.title = says; b.addEventListener('click', work); };
     set('help', 'help', 'Kaise chalayein', () => this.help()); set('settings', 'settings', 'Settings', () => this.settings());
-    set('back', 'back', 'Wapas', () => this.back()); set('undo', 'undo', 'Undo', () => this.screen?.ed.undo()); set('redo', 'redo', 'Redo', () => this.screen?.ed.redo()); set('more', 'more', 'Aur', () => this.more());
+    set('back', 'back', 'Wapas', () => this.back()); set('undo', 'undo', 'Undo', () => this.screen?.undo()); set('redo', 'redo', 'Redo', () => this.screen?.redo()); set('more', 'more', 'Aur', () => this.more());
     for (const id of ['undo', 'redo']) $(id).addEventListener('mousedown', (e) => e.preventDefault());
     $('name').addEventListener('click', () => this.rename(this.doc));
     $('news').addEventListener('click', () => { $('news').hidden = true; });
@@ -60,14 +60,14 @@ export class App {
     const e = $('news');
     clearTimeout(this.quiet);
     e.textContent = text; e.hidden = !text;
-    e.style.bottom = innerHeight - Math.min(innerHeight, ...['cells', 'strip', 'tabs', 'side'].map($).filter((x) => x.offsetHeight).map((x) => x.getBoundingClientRect().top)) + 12 + 'px';                  // above the bars
+    e.style.bottom = innerHeight - Math.min(innerHeight, ...[...$('middle').querySelectorAll('.tools, .nav, aside')].filter((x) => x.offsetHeight).map((x) => x.getBoundingClientRect().top)) + 12 + 'px';                  // above the bars
     this.quiet = setTimeout(() => { e.hidden = true; }, Math.max(BRIEF, text.length * 80));
   }
   failed(what) { return (e) => { console.error(e); this.tell(`${what}: ${e.message}`); }; }
 
   // ---------- the first screen ----------
   home() {
-    for (const id of ['paper', 'word', 'grid']) if ($(id)) $(id).hidden = true;
+    for (const id of ['paper', 'word', 'grid']) $(id).hidden = true;
     $('home').hidden = false;
     this.doc = this.screen = undefined; this.store.change({ open: '' });
     this.fresh();
@@ -93,7 +93,7 @@ export class App {
   }
 
   // ---------- documents ----------
-  screenOf(kind) { return (this.screens ??= {})[kind] ??= import(kind === 'docx' ? './word.js' : './sheet.js').then((m) => new m[kind === 'docx' ? 'Word' : 'Sheet'](this)); }
+  screenOf(kind) { return (this.screens ??= {})[kind] ??= import(kind === 'docx' ? './word.js' : './sheet.js').then((m) => new m[kind === 'docx' ? 'Word' : 'Excel'](this)); }
 
   /** A new document, or one with these bytes. */
   async add(kind, bytes, more) { await this.show(await this.store.add(kind, bytes, more)); }
@@ -104,7 +104,7 @@ export class App {
     const kind = d.kind, screen = await this.screenOf(kind);
     this.doc = d; this.screen = screen; this.dirty = false; this.store.change({ open: d.id });
     this.tell(''); $('home').hidden = true; $('paper').hidden = false;
-    for (const id of ['word', 'grid']) if ($(id)) $(id).hidden = id !== (kind === 'docx' ? 'word' : 'grid');
+    for (const id of ['word', 'grid']) $(id).hidden = id !== (kind === 'docx' ? 'word' : 'grid');
     this.titled(); this.asking.show();
     try {
       const bytes = d.bare ? undefined : await this.store.load(d);
@@ -130,7 +130,7 @@ export class App {
   }
 
   /** The document has changed: it is written soon. */
-  changed() { this.dirty = true; clearTimeout(this.soon); this.soon = setTimeout(() => this.save(), SOON); this.titled(); }
+  changed() { this.dirty = true; clearTimeout(this.soon); this.soon = setTimeout(() => this.save(), Math.max(SOON, 15 * this.took)); this.titled(); }
 
   /** Writes the open document into the app's folder. */
   save() {
@@ -139,7 +139,8 @@ export class App {
     if (!this.dirty || !d) return this.writing;
     this.dirty = false;
     return this.writing = this.writing.then(async () => {
-      const bytes = await screen.save();
+      const begin = performance.now(), bytes = await screen.save();
+      this.took = performance.now() - begin;
       if (!bytes) throw new Error('file nahi bani');
       await this.store.write(d, bytes, screen.title);
       if (this.doc === d) this.titled();
@@ -223,6 +224,9 @@ export class App {
       if (!this.doc) { await this.add('docx'); await this.screen.put(text, html); } else menu('Yeh text kahan daalein', [['page', 'Khule document me', () => this.screen.put(text, html)], ['add', 'Naye page me', async () => { await this.add('docx'); await this.screen.put(text, html); }]]);
     }
   }
+
+  /** The keyboard has come or gone. When it is gone, the writing is over; but not when only another keyboard comes. */
+  keys(up) { clearTimeout(this.gone); if (!up) this.gone = setTimeout(() => document.activeElement?.blur(), 600); }
 
   /** The user is back. */
   async focus() {
@@ -335,7 +339,7 @@ export class App {
     const own = h('div', { class: 'own' }, field('Naam', name), field('Website link', link, 'Website link se hi sawal leti ho to link aise likhein: example.com/?q={sawal}'), button('Phone ka app chuno', async () => { const a = await this.asking.apps(); if (a) { name.value = a.name.slice(0, 24); link.value = 'app:' + a.app; store.change({ aiName: name.value, aiLink: link.value }); this.fresh(); } }, { icon: 'phone' }));
     const show = (id) => { own.hidden = id !== OWNAI; }, part = (id, title, ...kids) => h('section', { id: 'set-' + id }, h('h3', {}, title), kids);
     show(settings.ai);
-    const font = async () => { const [f] = await phone('pick', { types: ['*/*'] }) ?? []; if (!f) return; const n = await store.font(await this.read(f), f.name.replace(/[^\w.-]+/g, '_')).catch(() => undefined); this.tell(n ? `Font '${n}' jud gaya. Is font wali files ab sahi dikhengi.` : `'${f.name}' font file (.ttf) nahi hai.`); if (n) screen?.ed?.measure?.(); };
+    const font = async () => { const [f] = await phone('pick', { types: ['*/*'] }) ?? []; if (!f) return; const n = await store.font(await this.read(f), f.name.replace(/[^\w.-]+/g, '_')).catch(() => undefined); this.tell(n ? `Font '${n}' jud gaya. Is font wali files ab sahi dikhengi.` : `'${f.name}' font file (.ttf) nahi hai.`); if (n) screen?.measure(); };
     const d = sheet('Settings',
       part('page', 'Page', toggle('Likhte aur paste karte hi apne aap set karo', settings.auto, change('auto')), this.margins(), h('p', { class: 'label' }, 'Letter ka format'), this.templateList(), row('add', 'Word file se template jodo', () => { d.close(); this.learn(); }, 'Aapka purana letter: uska letterhead, margin aur format')),
       part('ai', 'AI: jawab kaun de', this.asking.chooser(show), own, h('p', { class: 'label' }, 'Sawal kahan khule'), choice([['auto', 'Apne aap'], ['app', 'AI ka app'], ['web', 'Browser']], settings.way, (way) => store.change({ way }), 'Sawal kahan khule'), h('p', { class: 'hint' }, 'AI me aapka apna account chalta hai. Google Drive bhi wahin jodi jati hai.')),
