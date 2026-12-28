@@ -101,6 +101,8 @@ const arrived = async () => { await until('the AI is there', async () => { if (s
 let shots = 0, done = false;
 const shot = (name) => { writeFileSync(join(OUT, `${String(++shots).padStart(2, '0')}-${name}.png`), adb('exec-out', 'screencap', '-p')); };
 const note = (...all) => console.log('   ', ...all);
+/** What Android and all apps have written since then. First into a file: who reads too slowly is cut off. */
+const said = (since) => { sh(`logcat -d -b main,system,crash,events -v time -T ${quote(since)} > /data/local/tmp/said.txt 2>&1 || true`); return adb('exec-out', 'cat', '/data/local/tmp/said.txt').toString(); };
 const steps = [], step = (name, work) => steps.push([name, work]);
 
 const open = async () => { sh(`am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${APP}/.MainActivity`); await join_(); await wait('the app is ready', () => document.body?.classList.contains('ready')); await place(); };
@@ -264,15 +266,15 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAUAQMAAADFiO34AAAABlBMVEV
 for (const [name, bytes] of [['Purana Letter.docx', await letter({ lines: sample })], ['Sab kuchh.docx', await rich()], ['Bada.docx', await letter({ lines: long })], ['Staff.xlsx', await workbook([{ name: 'Staff', rows: [['HRMS ID', 'Name', 'Basic'], ['IW1001', 'Ravi', 35400]] }])], ['bill.png', png], ['scan.pdf', Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF')]]) { const f = join(OUT, name); writeFileSync(f, bytes); adb('push', f, `/sdcard/Download/${name}`); }
 sh('content call --method scan_volume --uri content://media --arg external_primary || true'); sh(`am start -W -n ${AI}/.MainActivity`);
 
-let bad = 0;
+let bad = 0; sh('logcat -G 16M');
 for (const [name, work] of steps) {
   if (done || ONLY && name !== 'start' && !ONLY.test(name)) continue;
-  const begin = Date.now(); told = [];
+  const begin = Date.now(), since = sh("date '+%m-%d %H:%M:%S.000'"); told = [];
   try { await work(); if (told.length) throw new Error('the page told: ' + told.join('\n')); console.log(`ok   ${name} (${Date.now() - begin} ms)`); } catch (e) {
     bad++; console.log(`FAIL ${name} (${Date.now() - begin} ms)\n${e.stack}`); if (told.length) console.log(told.join('\n'));
     try { note(JSON.stringify(await page(() => ({ text: [...document.querySelectorAll('#doc > *')].slice(0, 12).map((e) => e.textContent.slice(0, 80)), cells: [...document.querySelectorAll('.pane .c')].slice(0, 40).map((e) => e.textContent), news: document.getElementById('news').textContent, keys: window.pressed.slice(-90) })))); } catch (x) { note(x.message); }
     try { shot('FAIL'); note(nodes().filter((n) => n.text || n.says).slice(0, 40).map((n) => `${n.pkg.split('.').pop()}:${n.says || n.text}`).join(' | ').slice(0, 1500)); } catch (x) { note(x.message); }
-    try { note('who closed the app:\n' + sh(`logcat -d -b main,system,crash,events -v time | grep -E "FATAL|Fatal signal|DEBUG  |AndroidRuntime|chromium|lowmemorykiller|am_(kill|proc_died|crash|low_memory|wtf)|has died|Force (stopp|remov)ing|Killing [0-9]+:|WebViewUpdate|sandboxed_process" | grep -vE "uiautomator|\\(  .* shell\\)" | cut -c1-260 | tail -70`)); } catch (x) { note(x.message); }
+    try { const all = said(since); writeFileSync(join(OUT, `${String(shots).padStart(2, '0')}-FAIL.txt`), all); note('what Android said:\n' + all.split('\n').filter((l) => /FATAL|Fatal signal|DEBUG  |AndroidRuntime|chromium|lowmemorykiller|am_(kill|proc_died|crash|anr|low_memory|wtf)|wm_\w*(finish|destroy|relaunch|restart|task)|has died|Force (stopp|remov)ing|Killing \d+:|WebViewUpdate|sandboxed_process/.test(l) && !/uiautomator/.test(l)).map((l) => l.slice(0, 300)).slice(-90).join('\n')); } catch (x) { note(x.message); }
     try { sh('cmd statusbar collapse; settings put system user_rotation 0; cmd uimode night no'); sh(`am force-stop ${APP}`); await open(); } catch (x) { note(x.message); }
   }
 }
