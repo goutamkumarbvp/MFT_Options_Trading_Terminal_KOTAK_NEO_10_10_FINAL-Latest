@@ -41,10 +41,6 @@ jobs:
         with: {name: Page-Setter-Setup}
       - run: python page-setter/word/tests/windows.py "${{ runner.temp }}\work" ${{ matrix.tests }}
         env: {SETUP: '${{ matrix.setup }}'}
-      - name: Pictures for the log
-        if: always() && matrix.setup
-        shell: bash
-        run: cd "$RUNNER_TEMP/work" && for f in *.png; do echo "@@@ $f"; base64 -w 6000 "$f"; done; echo '@@@'
       - uses: actions/upload-artifact@v7
         if: always()
         with: {name: 'page-setter-${{ strategy.job-index }}', path: '${{ runner.temp }}\work'}

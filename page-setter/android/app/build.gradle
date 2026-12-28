@@ -20,8 +20,8 @@ android {
         applicationId 'app.pagesetter'
         minSdk 24
         targetSdk 36
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
         resourceConfigurations += ['en']
     }
     signingConfigs { if (key) own { storeFile file(key); storePassword System.getenv('PAGE_SETTER_PASSWORD'); keyAlias 'pagesetter'; keyPassword System.getenv('PAGE_SETTER_PASSWORD') } }
