@@ -40,6 +40,7 @@ VIAddVersionKey LegalCopyright ""
 
 !define MUI_FINISHPAGE_TITLE "Page Setter lag gaya"
 !define MUI_FINISHPAGE_TEXT "Desktop aur Start menu me icon aa gaya hai.$\r$\n$\r$\nWord me likhein ya paste karein: page apne aap set hoga. AI se poochne ke liye likhein:  /ai aapka sawal$\r$\n$\r$\nGoogle Drive ki files ke liye Page Setter me $\"Google Drive ki sari files$\" dekhein."
+!define MUI_FINISHPAGE_TEXT_LARGE
 !define MUI_FINISHPAGE_BUTTON "Theek hai"
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "Page Setter, mera AI aur Word abhi kholo"

@@ -285,7 +285,12 @@ namespace PageSetter
 
             there = Path.Combine(there, "Niyam");                               // more than goes along with one question
             Directory.CreateDirectory(there);
-            for (int i = 1; i < 6; i++) File.WriteAllText(Path.Combine(there, "Niyam " + i + ".txt"), new StringBuilder().Insert(0, "Casual leave ke niyam me yeh likha hai ki chutti pehle se maangni chahiye.\n", 100).ToString());
+            for (int i = 1; i < 6; i++)
+            {
+                string f = Path.Combine(there, "Niyam " + i + ".txt");
+                File.WriteAllText(f, new StringBuilder().Insert(0, "Casual leave ke niyam me yeh likha hai ki chutti pehle se maangni chahiye.\n", 100).ToString());
+                File.SetLastWriteTime(f, new DateTime(2026, 12, i));
+            }
             Drive.Choose(there); Looked();
             Is("goes along: only so much", Sent("Google Drive ki files me casual leave ke niyam kya hain"), "Niyam 5.txt");
 
@@ -330,7 +335,7 @@ namespace PageSetter
             Is("the question itself", q.IsAnswer("rajdhani?", page, "chrome") || q.IsAnswer(q.Full, page, "chrome"), false);
             Is("a link", q.IsAnswer("https://chatgpt.com/share/1", null, "firefox"), false);
             Question two = new Question("Patna ya Delhi, in dono me se kaun sa shahar bada hai?", Ai.Called("gemini", s));
-            Is("an answer that stands in the question", two.IsAnswer("Delhi", page, "chrome") && !two.IsAnswer("Patna ya Delhi, in dono me se kaun sa", page, "chrome"), true);
+            Is("an answer that stands in the question", two.IsAnswer("Delhi", page, "chrome") && !two.IsAnswer("in dono me se", page, "chrome"), true);
             two.Data = "\n\nFile \"Staff.xlsx\":\nName | PF No\nRam | 0012345";
             Is("with data", two.Full.StartsWith("Patna ya Delhi, in dono me se kaun sa shahar bada hai?\n\n(Below is what my own files have about this.") && two.Full.EndsWith("\n\n--- From my files ---\n\nFile \"Staff.xlsx\":\nName | PF No\nRam | 0012345"), true);
             Is("with data: the answer", two.IsAnswer("0012345", page, "chrome") && !two.IsAnswer(two.Full, page, "chrome"), true);

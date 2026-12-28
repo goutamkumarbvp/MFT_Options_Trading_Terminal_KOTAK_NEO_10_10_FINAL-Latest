@@ -218,7 +218,7 @@ namespace PageSetter
             if (Read != null) return !text.Contains(proof) && Checker.IsOpinion(text);
             if (Rows != null) return text.Trim() != "" && !text.Contains(Grid.Begin);
             string t = Flat(text), q = Flat(Asked);
-            return t != "" && t != Flat(Text) && t != Flat(Full) && (t.Length < 25 || !q.Contains(t)) && !Regex.IsMatch(t, @"^https?://\S+$");       // a short answer can stand in the question: "Patna ya Delhi?"
+            return t != "" && t != Flat(Text) && t != Flat(Full) && (t.Split(' ').Length < 4 || !q.Contains(t)) && !Regex.IsMatch(t, @"^https?://\S+$");       // a short answer can stand in the question: "Patna ya Delhi?"
         }
 
         static string Flat(string s) { return Regex.Replace(s, @"\s+", " ").Trim(); }

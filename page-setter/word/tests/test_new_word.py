@@ -23,9 +23,9 @@ def story():
     # a file from an e-mail: Word lets nobody change it before the button is pressed. Three ways in which a program can meet that
     for shut in ('process', 'title', 'object') if V > 12 else ():
         m = Doc('Mail se aayi.docx', r'C:\Users\root\Downloads'); m.main.paras = [odd('Mail se aayi file ka text.'), P()]; m.shut = shut; opened(m)
-        yield from until(lambda: seen('sirf padhne ke liye')); check(f'Protected View ({shut}): bataya kya dabana hai', seen('sirf padhne ke liye') and seen('Enable Editing'), shown())
-        click('Abhi set karo'); yield from until(lambda: sum('Enable Editing' in t for t in shown()) == 2, 20); check('button dabane par bhi bataya', sum('Enable Editing' in t for t in shown()) == 2 and m.undo == 0, shown())
-        close(m); m.shut = None; opened(m); yield from until(lambda: seen('Word se juda hai') and seen('Mail se aayi.docx')); check('Enable Editing ke baad juda', seen('Word se juda hai') and seen('Mail se aayi.docx'), shown()); close(m)
+        yield from until(lambda: seen('sirf padhne ke liye') and seen('Enable Editing')); check(f'Protected View ({shut}): bataya kya dabana hai', seen('sirf padhne ke liye') and seen('Enable Editing'), shown())
+        click('Abhi set karo'); yield from until(lambda: sum('Enable Editing' in t for t in shown()) == 2, 20); check('button dabane par bhi bataya', sum('Enable Editing' in t for t in shown()) == 2 and m.undo == 0, (m.undo, shown()))
+        close(m); m.shut = None; opened(m); yield from until(lambda: seen('Word se juda hai') and seen('Mail se aayi.docx')); yield from settled(); check('Enable Editing ke baad juda', seen('Word se juda hai') and seen('Mail se aayi.docx'), shown()); close(m)
     # Read Mode refuses every change. In the second one, the page has a window that is not known
     k = Doc('Kitab.docx', mine); k.main.paras = [odd('Yeh page Word ne alag tarah se dikhaya hai.'), P()]; k.reading = True; k.drawn = 'Static'; opened(k); app.register()
     yield from until(lambda: seen('Kitab.docx')); click('Abhi set karo'); yield from until(lambda: page(k)); yield from settled(); check('page ki window anjaan: phir bhi juda aur set hua', page(k) and not k.reading, shown()); uniform(k, 'anjaan window'); close(k)
