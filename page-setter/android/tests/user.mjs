@@ -18,6 +18,8 @@ export const says = (name, value) => p.evaluate(([n, v]) => window.phoneSays(n, 
 export const key = (k) => p.keyboard.press(k), type = (t) => p.keyboard.type(t), line = async (t) => { await type(t); await key('Enter'); };
 /** The keyboard of a phone puts a word together; it is not yet done with it. */
 export const compose = async (t) => { const c = await p.context().newCDPSession(p); for (let i = 1; i <= t.length; i++) await c.send('Input.imeSetComposition', { text: t.slice(0, i), selectionStart: i, selectionEnd: i }); await c.detach(); };
+/** What it has put together is finished, or it puts in something else. */
+export const put = (t) => p.keyboard.insertText(t);
 export const news = () => p.textContent('#news'), item = (t) => p.tap(`dialog .row:has-text("${t}") > button`), back = async () => { await says('back'); await rest(250); };
 /** He comes back with an answer that he has copied. */
 export const answered = async (t, html) => { await rest(20); device.copied(t, html); await says('focus'); await rest(400); };

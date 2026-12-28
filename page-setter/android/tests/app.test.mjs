@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { letter, rich, sample } from './fixture.mjs';
-import { answered, back, close, compose, device, file, item, key, line, news, p, rest, restart, says, start, type, waiting } from './user.mjs';
+import { answered, back, close, compose, device, file, item, key, line, news, p, put, rest, restart, says, start, type, waiting } from './user.mjs';
 
 const word = async () => { await p.tap('.door.blue'); await p.waitForFunction(() => document.querySelector('#doc').children.length); await p.tap('#doc'); await rest(400); };
 const text = () => p.evaluate(() => [...document.querySelectorAll('#doc > *')].map((e) => e.innerText.trim())), tab = async (n) => { await p.evaluate(() => document.activeElement.blur()); await p.tap(`#tabs button:nth-child(${n})`); };
@@ -36,6 +36,18 @@ test('undo and redo, and the buttons for letters and lists', async () => {
 test('the keys of a keyboard, in the middle of a word', async () => {
   await word(); await compose('Naam'); await key('Tab'); await compose('Ram'); await key('Enter'); await compose('Pata'); await key('Control+e'); await rest(100);
   assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#doc p')].map((e) => [e.textContent, getComputedStyle(e).textAlign])), [['Naam\tRam', 'justify'], ['Pata', 'center']]); assert.equal(await p.evaluate(() => document.activeElement.id), 'doc');
+});
+
+test('a keyboard that sends the last word and Enter as one text', async () => {
+  const lines = () => p.evaluate(() => [...document.querySelectorAll('#doc > :is(p, h1), #doc td p')].map((e) => [e.localName + (e.dataset.n ?? ''), e.textContent.replaceAll('\u200B', '')]));
+  await word(); await compose('Mera'); await put('Mera'); await put(' '); await compose('lekh'); await put('lekh\n'); await compose('Yeh'); await put('Yeh\n'); await put('aur\n'); await put('\n'); await put('ant');
+  assert.deepEqual(await lines(), [['p', 'Mera lekh'], ['p', 'Yeh'], ['p', 'aur'], ['p', ''], ['p', 'ant']]);
+  await p.tap('#undo'); await p.tap('#undo'); await p.tap('#undo'); assert.deepEqual(await lines(), [['p', 'Mera lekh'], ['p', 'Yeh'], ['p', 'aur']]);
+  await key('Control+Home'); for (let i = 0; i < 5; i++) await key('ArrowRight'); await p.tap('#strip [aria-label="Heading ya text"]'); await item('Heading 1'); await compose('naya'); await put('naya\n'); await rest(60);
+  assert.deepEqual(await lines(), [['h1', 'Mera naya'], ['h1', 'lekh'], ['p', 'Yeh'], ['p', 'aur']], 'in the middle of a heading');
+  await key('Control+End'); await key('Enter'); await p.tap('#strip [aria-label="Bullet list"]'); await compose('ek'); await put('ek\n'); await compose('do'); await put('do'); await rest(60); assert.deepEqual((await lines()).slice(-2), [['p•', 'ek'], ['p•', 'do']]);
+  await compose('teen'); await put('teen char\npaanch'); await rest(300); assert.deepEqual((await lines()).slice(-2).map((l) => l[1]), ['doteen char', 'paanch'], 'its clipboard, too');
+  await key('Enter'); await put('/gpt Diwali kab '); await compose('hai'); await put('hai\n'); await rest(200); assert.match(device.last('send').text, /^Diwali kab hai\n/);
 });
 
 test('a question goes to the app of the AI, and its answer to the page', async () => {

@@ -8,6 +8,7 @@ import { find, unfind } from './finder.js';
 import { Wrong, altered, areaName, letters as column, place } from './formula.js';
 import { tables } from './grid.js';
 import { GridView } from './gridview.js';
+import { wordAndEnter } from './keyboard.js';
 import { colors, letters } from './letters.js';
 import { show } from './numbers.js';
 import { copied, phone } from './phone.js';
@@ -222,7 +223,12 @@ export class Excel {
     typed.addEventListener('focus', () => { if (!this.writing) this.write(); });
     typed.addEventListener('blur', (e) => { const w = this.writing; if (!w || document.activeElement === typed) return; if (this.done() && e.relatedTarget === main) this.left = w; });            // the window has another one in front: he goes on later
     typed.addEventListener('input', () => { if (this.writing) this.typing(); });
-    typed.addEventListener('beforeinput', (e) => { if (/^insert(LineBreak|Paragraph)$/.test(e.inputType) && !this.breaks) { e.preventDefault(); this.next(1, 0); } this.breaks = false; });
+    const enter = (text) => { const { selectionStart: at, value } = typed; if (this.writing && /^[^\n]*\n$/.test(text) && value[at - 1] === '\n') { this.sign('', at - 1, at); this.next(1, 0); } };           // the word is in, and a line end that nobody wants
+    wordAndEnter(typed, () => enter);
+    typed.addEventListener('beforeinput', (e) => {
+      if (/^insert(LineBreak|Paragraph)$/.test(e.inputType)) { e.preventDefault(); this.next(1, 0); }
+      else if (e.cancelable && e.inputType === 'insertText' && /\n$/.test(e.data)) { e.preventDefault(); this.sign(e.data); enter(e.data); }
+    });
     typed.addEventListener('keydown', (e) => {
       const { writing: w } = this;
       if (!w) return;
@@ -479,7 +485,7 @@ export class Excel {
     if (!s) return;
     const c = m ? [...m[1].toUpperCase()].reduce((n, x) => n * 26 + x.charCodeAt(0) - 64, 0) : 0, r = m ? +m[2] : 0;
     if (!r || !c || r > HIGH || c > WIDE) { this.app.tell(`'${s}' naam ka khana nahi hai.`); return; }
-    this.view.select(whole(this.sheet, [r, c, r, c]), [r, c]); this.view.reveal();
+    this.view.select(whole(this.sheet, [r, c, r, c]), [r, c]); this.view.reveal(); $('table').focus();
   }
 
   // ---------- questions and answers ----------

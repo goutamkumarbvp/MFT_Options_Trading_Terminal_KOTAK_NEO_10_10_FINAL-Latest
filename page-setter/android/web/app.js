@@ -17,7 +17,7 @@ const when = (t) => (new Date(t).toDateString() === new Date().toDateString() ? 
 const bare = (name) => name.replace(/\.[A-Za-z0-9]{1,5}$/, '');
 
 class App {
-  doc; screen; dirty = false; took = 0; writing = Promise.resolve();
+  doc; screen; dirty = false; took = 0; came = 0; writing = Promise.resolve();
 
   async start() {
     const info = this.info = await phone('start');
@@ -45,6 +45,7 @@ class App {
     $('name').addEventListener('click', () => this.rename(this.doc));
     $('news').addEventListener('click', () => { $('news').hidden = true; });
     addEventListener('keydown', (e) => { if (e.ctrlKey && e.altKey && e.code === 'KeyG' && this.doc && !document.querySelector('dialog[open]')) { e.preventDefault(); this.screen.askHere(); } });             // as on Windows
+    addEventListener('focusin', () => { this.came = performance.now(); });
     const size = new ResizeObserver(() => this.lift());
     for (const id of ['home', 'main', 'table']) size.observe($(id));            // a bar has come or gone
     const door = (name, kind, text, small, work) => h('button', { type: 'button', class: 'door ' + kind, onclick: work }, icon(name), h('span', {}, text, h('small', {}, small)));
@@ -230,7 +231,12 @@ class App {
   }
 
   /** The keyboard has come or gone. When it is gone, the writing is over; but not when only another keyboard comes. */
-  keys(up) { document.body.classList.toggle('keys', up); clearTimeout(this.gone); if (!up) this.gone = setTimeout(() => document.activeElement?.blur(), 600); }
+  keys(up) {
+    const e = document.activeElement;
+    document.body.classList.toggle('keys', up); clearTimeout(this.gone);
+    if (up) this.came = 0;
+    else if (performance.now() - this.came > 500) this.gone = setTimeout(() => { if (document.activeElement === e) e.blur(); }, 600);          // but not where he has only just gone to: it comes again for that
+  }
 
   /** The user is back. */
   async focus() {

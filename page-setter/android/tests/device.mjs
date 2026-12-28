@@ -80,11 +80,19 @@ async function where(what) {
 }
 const tap = async (what) => { sh(`input tap ${(await where(what)).join(' ')}`); await rest(350); }, hold = async (what) => { const at = await where(what); sh(`input swipe ${at.join(' ')} ${at.join(' ')} 800`); await rest(500); };
 const type = (t) => sh(`input text ${quote(t.replaceAll(' ', '%s'))}`), key = (k) => sh(`input keyevent ${k}`), ENTER = 66, BACK = 4, HOME = 3;
+/** Writes with the keys of the keyboard on the screen. */
+async function touch(t) {
+  const named = (all, what) => all.find((n) => [n.says, n.text].some((t) => what.test(t))), all = await until('the keys', () => { const all = nodes().filter((n) => /inputmethod|latin/.test(n.pkg) && shown(n)); return named(all, /^m$/i) && all; });
+  for (const c of t) { const n = named(all, { ' ': /^space/i, '\n': /^(enter|next|done|go|return)/i }[c] ?? RegExp(`^${c}$`, 'i')); assert.ok(n, `a key for ${JSON.stringify(c)}`); sh(`input tap ${middle(n.box).join(' ')}`); }
+  return all;
+}
 const text = () => page(() => [...document.querySelectorAll('#doc > *')].map((e) => e.innerText.replace(/\u200B/g, '').trim())), news = () => page(() => document.getElementById('news').hidden ? '' : document.getElementById('news').textContent);
 const item = async (t) => { await tap(['dialog[open] .row > button', t]); };
 const front = () => /pagesetter/.test(sh('dumpsys window | grep mCurrentFocus'));
-/** Back from another app. That one may still be seen for a moment, and take the next tap. */
-const back = async () => { key(BACK); await until('the app is in front again', front); await rest(900); };
+/** Back from another app. That one may still be seen for a moment, and take the next tap; so may what Android shows of a copied text for some seconds, above the bar at the bottom. */
+const back = async () => { key(BACK); await until('the app is in front again', front); await rest(900); }, clear = async () => { await until('nothing lies over the app', () => !/ClipboardOverlay/.test(sh('dumpsys window windows | grep "Window #"')), 20000); await rest(300); };
+/** Takes the files away that are attached for the AI. */
+const none = async () => { await clear(); await tap(['#tabs button', 'AI']); while (await page(() => document.querySelector('dialog[open] .files .chip .tool'))) await tap('dialog[open] .files .chip .tool'); key(BACK); await rest(400); };
 /** The app of the AI has come. Android asks once whether the app may tell the user something. */
 const arrived = async () => { await until('the AI is there', async () => { if (seen(/^Allow$/)) { shot('may-tell'); await press(/^Allow$/); } return seen('Test AI', AI); }, 25000); await rest(500); };
 
@@ -118,7 +126,7 @@ async function choose(name) {
 
 // ---------- what the user does ----------
 step('start', async () => {
-  const t = sh(`am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${APP}/.MainActivity`); note(/TotalTime: \d+/.exec(t)?.[0]);
+  const t = await until('Android starts it', () => { try { return sh(`am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${APP}/.MainActivity`); } catch (e) { note(e.message.split('\n')[1]); return ''; } }, 90000); note(/TotalTime: \d+/.exec(t)?.[0]);           // an emulator may go down once when it has just come up
   await join_();
   if (await wait('the app is ready', () => document.body && (!document.getElementById('old').hidden ? 'old' : document.body.classList.contains('ready') && 'new')) === 'old') { await rest(500); shot('too-old'); note(await page(() => navigator.userAgent)); await tap('#old .button'); await rest(1500); shot('too-old-tapped'); done = true; return; }
   await rest(500); await place(); shot('start');
@@ -127,12 +135,9 @@ step('start', async () => {
 });
 
 step('writing with the keys of the keyboard on the screen', async () => {
-  const find = (all, c) => all.find((n) => [n.says, n.text].some((t) => t.toLowerCase() === c)), at = (c) => find(all, c);
   await fresh(); await tap('#doc'); await rest(1500); shot('keyboard');
-  const all = await until('the keys', () => { const all = nodes().filter((n) => /inputmethod|latin/.test(n.pkg) && shown(n)); return find(all, 'm') && all; }); note(sh('settings get secure default_input_method'), all.length, 'keys', [...new Set(all.map((n) => n.says || n.text))].join(' ').slice(0, 400));
-  const touch = (c) => { const n = c === ' ' ? all.find((x) => /^space/i.test(x.says)) : c === '\n' ? all.find((x) => /^(enter|next|done|go|return)/i.test(x.says)) : at(c); assert.ok(n, `a key for ${JSON.stringify(c)}`); sh(`input tap ${middle(n.box).join(' ')}`); };
-  for (const c of 'mera lekh\n') touch(c); await rest(600); shot('keyboard-heading'); note(JSON.stringify(await text())); assert.deepEqual((await text()).slice(0, 1).map((t) => t.toLowerCase()), ['mera lekh']);
-  for (const c of 'yeh pehla paragraph hai ') touch(c); await rest(800); note(JSON.stringify(await text())); assert.match((await text())[1].toLowerCase(), /^yeh pehla paragraph hai/);
+  const all = await touch('mera lekh\n'); note(sh('settings get secure default_input_method'), all.length, 'keys', [...new Set(all.map((n) => n.says || n.text))].join(' ').slice(0, 400)); await rest(600); note('for the keyboard', /mCursorSelStart=\S+ mCursorSelEnd=\S+ mCursorCandStart=\S+ mCursorCandEnd=\S+/.exec(sh('dumpsys input_method'))?.[0]); shot('keyboard-heading'); note(JSON.stringify(await text()), JSON.stringify(await page(() => window.pressed.slice(-16)))); assert.deepEqual((await text()).slice(0, 1).map((t) => t.toLowerCase()), ['mera lekh']);
+  await touch('yeh pehla paragraph hai '); await rest(800); note(JSON.stringify(await text())); assert.match((await text())[1].toLowerCase(), /^yeh pehla paragraph hai/);
   key(67); key(67); key(67); await rest(300); assert.match((await text())[1].toLowerCase(), /^yeh pehla paragraph h/); shot('keyboard-text');
   const room = await page(() => { const s = getSelection().getRangeAt(0).getBoundingClientRect(); return [s.bottom, innerHeight]; }); note('cursor', room); key(BACK); await rest(900); assert.ok(await page(() => innerHeight) > room[1] + 100, 'the keyboard has gone, and gave its room back');
 });
@@ -199,7 +204,7 @@ step('the phone closes the app in the background', async () => {
 step('files for the AI: a PDF and a photo go with the question', async () => {
   await fresh(); await tap(['#tabs button', 'AI']); await tap(['dialog[open] .button', 'File jodo']); await rest(1500); await choose('scan.pdf'); await wait('it is there', () => /scan\.pdf/.test(document.querySelector('dialog[open] .files')?.textContent)); await tap(['dialog[open] .button', 'File jodo']); await rest(1500); await choose('bill.png'); await wait('both', () => /bill\.png/.test(document.querySelector('dialog[open] .files')?.textContent)); shot('files-for-ai');
   await tap('dialog[open] textarea'); type('is bill ka total kitna hai'); answer('Total 1,250 rupaye hai.'); key(BACK); await rest(600); await tap(['dialog[open] .button.main', 'Poochho']); await arrived(); shot('ai-files'); const a = asked(); note(JSON.stringify(a)); assert.deepEqual(a.files.map((f) => f.name), ['scan.pdf', 'bill.png']); assert.ok(a.files.every((f) => f.size > 60)); await press('Copy', AI); await back(); await wait('the answer', () => /1,250/.test(document.getElementById('doc').textContent));
-  await tap(['#tabs button', 'AI']); for (let i = 0; i < 2; i++) await tap('dialog[open] .files .chip .tool'); await rest(300); key(BACK); await rest(400);
+  await none(); await tap(['#tabs button', 'AI']); assert.equal(await page(() => document.querySelectorAll('dialog[open] .files .chip').length), 0); key(BACK); await rest(400);
 });
 
 step('the camera', async () => {
@@ -212,7 +217,7 @@ step('an AI in the browser', async () => {
   const got = [], server = createServer((q, r) => { got.push(q.url); r.setHeader('content-type', 'text/html'); r.end('<h1>Test page</h1>'); }).listen(8123);
   try {
     await home(); await tap('#settings'); await tap(['dialog[open] .choice button', 'Test AI']); const link = 'http://10.0.2.2:8123/?q={sawal}'; await tap('dialog[open] .own label:nth-of-type(2) input'); key(123); for (let i = 0; i < 24; i++) key(67); type(link); note(await page(() => document.querySelectorAll('dialog[open] .own input')[1].value)); key(BACK); await rest(300); key(BACK); await rest(500);
-    await fresh(); await tap('#doc'); type('/testai Bihar ki rajdhani'); key(ENTER); await until('the browser came', () => got.some((u) => u.startsWith('/?q=')), 30000); await rest(1500); shot('browser'); note(got.join(' ')); assert.match(decodeURIComponent(got.find((u) => u.startsWith('/?q='))), /^\/\?q=Bihar ki rajdhani\n/); await back(); shot('waiting'); assert.equal(await page(() => document.getElementById('waiting').hidden), false); await tap(['#waiting .tool', 'Intezaar band karo']);
+    await fresh(); await none(); await tap('#doc'); type('/testai Bihar ki rajdhani'); key(ENTER); await until('the browser came', () => got.some((u) => u.startsWith('/?q=')), 30000); await rest(1500); shot('browser'); note(got.join(' ')); assert.match(decodeURIComponent(got.find((u) => u.startsWith('/?q='))), /^\/\?q=Bihar ki rajdhani\n/); await back(); shot('waiting'); assert.equal(await page(() => document.getElementById('waiting').hidden), false); await tap(['#waiting .tool', 'Intezaar band karo']);
   } finally { server.close(); }
 });
 
@@ -220,10 +225,15 @@ step('an Excel sheet: writing, a formula, a question, and a table from the Drive
   await fresh('green'); shot('sheet'); const cell = async (r, c) => { const at = await wait(`row ${r}`, (r, c) => { const g = document.querySelector('#table').getBoundingClientRect(); return [g.x, g.y]; }, r, c); return at; }; await cell(1, 1);
   await tap('#typed'); await rest(900); for (const row of [['HRMS ID', 'Name', 'Basic'], ['IW1001', '', ''], ['IW1002', '', '']]) { for (const x of row) { if (x) type(x); key(61); } key(ENTER); } await rest(500); shot('sheet-writing'); note(await page(() => [...document.querySelectorAll('.pane .c')].map((e) => e.textContent).join('|')));
   key(BACK); await rest(600); await home(); await tap('#settings'); await tap(['dialog[open] .choice button', 'Test AI']); await tap(['dialog[open] .own .button', 'Phone ka app chuno']); await rest(500); await item('Test AI'); key(BACK); await rest(400); await tap(['#docs .row > button', '']); await rest(800);
-  answer('| HRMS ID | Name | Basic |\n|---|---|---|\n| IW1001 | Ravi Kumar | 35,400 |\n| IW1002 | Sita Devi | 44,900 |'); await tap(['#jobs button', 'Table']); await arrived(); shot('ai-table'); note(asked().text.slice(0, 700)); await press('Copy', AI); await back(); await wait('it is filled', () => /Sita Devi/.test(document.getElementById('table').textContent)); await rest(900); shot('sheet-filled'); note(await news());
+  answer('| HRMS ID | Name | Basic |\n|---|---|---|\n| IW1001 | Ravi Kumar | 35,400 |\n| IW1002 | Sita Devi | 44,900 |'); await tap(['#jobs button', 'Table']); await arrived(); shot('ai-table'); note(asked().text.slice(0, 700)); await press('Copy', AI); await back(); await wait('it is filled', () => /Sita Devi/.test(document.getElementById('table').textContent));
+  note('frames after', await page(() => new Promise((r) => { const t = performance.now(), all = [], f = () => { all.push(Math.round(performance.now() - t)); if (all.length < 6) requestAnimationFrame(f); else r(all.join(' ')); }; requestAnimationFrame(f); setTimeout(() => r('only ' + all.join(' ')), 5000); })), 'ms'); shot('sheet-filled-1'); await rest(900); shot('sheet-filled'); await clear(); shot('sheet-filled-3'); note(await news());
   await rest(2500); const { d, files } = kept(); assert.equal(d.kind, 'xlsx'); const sheet = await files.get('xl/worksheets/sheet1.xml').text(); assert.match(sheet, /<v>35400<\/v>/); assert.match(sheet, /<v>44900<\/v>/);
-  answer('**Nayi Dilli**'); await tap('#spot'); await rest(700); type('a6'); key(ENTER); await rest(500); await tap('#typed'); await rest(700); type('ai: bharat ki rajdhani kya hai'); key(ENTER); await arrived(); await press('Copy', AI); await back(); await wait('the answer is in the sheet', () => /Nayi Dilli/.test(document.getElementById('table').textContent)); await rest(900); shot('sheet-answer'); await tap(['#jobs button', 'Format']); await rest(300); shot('sheet-format');
+  answer('**Nayi Dilli**'); await tap('#spot'); await rest(700); type('a6'); key(ENTER); await rest(500); await tap('#typed'); await rest(700); type('ai: bharat ki rajdhani kya hai'); key(ENTER); await arrived(); await press('Copy', AI); await back(); await wait('the answer is in the sheet', () => /Nayi Dilli/.test(document.getElementById('table').textContent)); await clear(); shot('sheet-answer'); await tap(['#jobs button', 'Format']); await rest(300); shot('sheet-format');
   await home(); await tap('#help'); await rest(400); shot('help'); key(BACK); await rest(400);
+});
+
+step('the sheet, with the keys of the keyboard on the screen', async () => {
+  await fresh('green'); await tap('#typed'); await rest(900); await touch('ram\n'); await touch('sita\n'); await touch('gita'); await rest(400); shot('sheet-keyboard'); const cells = await page(() => [...document.querySelectorAll('.pane .c')].map((e) => e.textContent.trim().toLowerCase())); note(cells.join('|'), await page(() => document.getElementById('spot').textContent)); assert.deepEqual(cells.filter(Boolean), ['ram', 'sita', 'gita']); assert.equal(await page(() => document.getElementById('spot').textContent), 'A3');
 });
 
 step('a large file, and how fast it is', async () => {

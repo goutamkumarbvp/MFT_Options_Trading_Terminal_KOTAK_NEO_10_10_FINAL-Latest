@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Book } from '../web/xlsx.js';
-import { answered, back, close, compose, device, file, item, key, line, news, p, rest, restart, says, start, type, waiting } from './user.mjs';
+import { answered, back, close, compose, device, file, item, key, line, news, p, put, rest, restart, says, start, type, waiting } from './user.mjs';
 import { BOLD, DAY, OPEN, TEXT, cells, workbook } from './workbook.mjs';
 
 const blank = async () => { await p.tap('.door.green'); await rest(500); }, job = (n) => p.tap(`#jobs button:nth-child(${n})`), tool = (t) => p.tap(`#dress [aria-label="${t}"]`);
@@ -48,10 +48,12 @@ test('writing: the second tap, the keys of a keyboard, giving up, more than one 
   await tap('B3'); await tap('B2'); await type('naya'); assert.equal(await writing(), true); await key('ArrowDown'); assert.equal(await chosen(), 'B3', 'what is typed takes the place of what was there'); await key('Escape');
   await tap('C2'); await tap('C2'); await type('Line ek'); await key('Alt+Enter'); await type('Line do'); await tap('D4'); assert.equal(await writing(), false, 'a tap on another cell ends the writing');
   await tap('B5'); await compose('Naam'); await key('Tab'); await compose('Ram'); await key('Tab'); assert.equal(await chosen(), 'D5', 'the keys of a keyboard, in the middle of a word'); assert.deepEqual((await rows())[4].slice(1), ['Naam', 'Ram']); await p.tap('#undo'); await p.tap('#undo');
+  await tap('B5'); await compose('Naam'); await put('Naam\n'); await put('Ram\n'); await put('Sita'); await put('\n'); assert.equal(await chosen(), 'B8', 'a word and Enter as one text'); assert.deepEqual((await rows()).slice(4).map((r) => r[1]), ['Naam', 'Ram', 'Sita']); for (let i = 0; i < 3; i++) await p.tap('#undo');
   await tap('B3'); await key('F2'); await type('teen'); await back(); assert.equal(await entry(), '', 'the back key gives it up');
   const b = await saved(), s = b.sheets[0]; assert.deepEqual(cells(s), [['', '', ''], ['', 'naya', 'Line ek\nLine do']]); assert.equal(s.look(2, 3).wrap, true);
   await tap('A1'); await key('Control+End'); assert.equal(await chosen(), 'C2'); await key('ArrowRight'); await key('Control+ArrowDown'); assert.equal(await chosen(), 'D1048576'); await key('Control+Home'); await key('ArrowRight'); await key('Control+ArrowDown'); assert.equal(await chosen(), 'B2'); await key('Delete'); assert.equal((await rows())[1][1], ''); await p.tap('#undo'); assert.equal((await rows())[1][1], 'naya');
-  await p.tap('#spot'); await p.fill('.ask input', 'zz900'); await key('Enter'); await rest(250); assert.equal(await chosen(), 'ZZ900'); await write('ZZ900', 'door'); assert.equal((await saved()).sheets[0].typed(900, 702), 'door');
+  await p.tap('#spot'); await p.fill('.ask input', 'zz900'); await key('Enter'); await rest(250); assert.equal(await chosen(), 'ZZ900'); assert.equal(await p.evaluate(() => document.activeElement.id), 'table'); await write('ZZ900', 'door');
+  await says('keys', true); await p.tap('#spot'); await p.fill('.ask input', 'zz899'); await rest(600); await key('Enter'); await says('keys', false); await p.tap('#typed'); await rest(800); assert.equal(await writing(), true, 'the keyboard went away with the question, and comes again'); await type('pas'); await says('keys', true); await rest(600); await says('keys', false); await rest(700); assert.equal(await writing(), false, 'he has put it away'); assert.deepEqual([899, 900].map(((s) => (r) => s.typed(r, 702))((await saved()).sheets[0])), ['pas', 'door']);
 });
 
 test('formulas: cells are named by a tap, a mistake is told, results follow', async () => {

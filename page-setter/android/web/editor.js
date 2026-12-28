@@ -2,6 +2,7 @@
 // Whatever goes beyond one paragraph, and every command, is done here. Each change can be taken back.
 import { blockOf, isParagraph, offset, paragraphOf, spot, textOf } from './dom.js';
 import { ready } from './fonts.js';
+import { wordAndEnter } from './keyboard.js';
 import { bullets, numbers } from './lists.js';
 import { dress, empty, inside, shape, twin } from './paras.js';
 import { LINK, PLAIN, altered, cut, edit, fill, hex, lookAt, pieces, read, seen } from './runs.js';
@@ -29,6 +30,7 @@ export class Editor {
     document.execCommand('styleWithCSS', false, 'true');                        // a browser then writes a look as CSS, which runs.js reads
     this.watch = new MutationObserver((all) => { this.note(all); this.soon(); });
     this.watch.observe(doc, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-s', 'data-p', 'data-r', 'data-num', 'data-lv', 'data-sect', 'data-x', 'data-m', 'data-t', 'data-h', 'style', 'href', 'colspan', 'rowspan'] });
+    wordAndEnter(doc, () => this.broken());
     listen('beforeinput', this.before);
     listen('input', () => { this.soon(); clearTimeout(this.pause); this.pause = setTimeout(() => this.commit(), PAUSE); this.on.write('letter'); });
     listen('compositionstart', () => { this.composing = true; const { place } = this; if (place && !place.one) this.quiet(() => this.select(this.remove(place.a, place.z))); });
@@ -289,7 +291,7 @@ export class Editor {
     else if (type === 'insertLineBreak') own(() => this.act(() => this.type('\n'), 'letter'));
     else if (type.startsWith('insert') && /Text$|Composition$|Transpose$/.test(type)) {
       const text = e.data ?? '';
-      if (/[\n\t]/.test(text)) own(() => this.on.paste({ getData: (kind) => kind === 'text/plain' ? text : '', files: [] }));                     // the keyboard has a clipboard of its own
+      if (/[\n\t]/.test(text)) own(() => this.lines(text));
       else if (!place.one && type === 'insertText') own(() => { this.quiet(() => this.type(text)); this.pause = setTimeout(() => this.commit(), PAUSE); this.on.write('letter'); });
     } else if (type.startsWith('delete')) this.erasing(e, place, own);
     else if (type === 'historyUndo') own(() => this.undo());
@@ -298,6 +300,33 @@ export class Editor {
     else if (type === 'formatItalic') own(() => this.toggle('italic'));
     else if (type === 'formatUnderline') own(() => this.toggle('under'));
     else own(() => {});                                                         // pasting and cutting have events of their own
+  }
+
+  /** A text of the keyboard with a line end or a tab in it: a word and Enter, or something from the clipboard that it has of its own. */
+  lines(text, look) {
+    const [, word] = /^([^\n\t]*)\n$/.exec(text) ?? [];
+    if (word === undefined) { this.on.paste({ getData: (kind) => kind === 'text/plain' ? text : '', files: [] }); return; }
+    if (word) this.quiet(() => this.type(word, look));
+    this.enter();
+  }
+
+  /** Ahead of a text with a line end that the browser puts in by itself. Returns the work that takes it back and puts it in as it should be. */
+  broken() {
+    const { file, place: { a: { p, at } } } = this, { parentNode: box, previousElementSibling: last, nextElementSibling: next } = p, was = read(p, file), plain = (s) => s.replaceAll('\u00A0', ' '), old = plain(textOf(p));
+    return (text) => {
+      const all = [];
+      for (let e = last ? last.nextElementSibling : box.firstElementChild; e && e !== next; e = e.nextElementSibling) all.push(e);
+      const now = all.map((e) => plain(textOf(e))).join('\n'), more = now.length - old.length, fits = (i) => more <= text.length && now.startsWith(old.slice(0, i) + plain(text)) && old.endsWith(now.slice(i + text.length));
+      let from = at;
+      while (from > 0 && !fits(from)) from--;                                   // where the word began that the text took the place of
+      if (!fits(from)) { this.select({ p: inside(all.at(-1))[0], at: 0 }); this.on.write('enter'); return; }
+      const [left, rest] = cut(was, from), [word, right] = cut(rest, text.length - more);
+      for (const e of all) if (e !== p) e.remove();
+      if (!p.isConnected) box.insertBefore(p, next);
+      fill(p, [...left, ...right], word[0]?.look);
+      this.select({ p, at: from });
+      this.lines(text, word[0]?.look);
+    };
   }
 
   erasing(e, place, own) {
