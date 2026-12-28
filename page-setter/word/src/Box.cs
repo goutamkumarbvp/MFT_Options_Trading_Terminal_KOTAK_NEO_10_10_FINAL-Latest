@@ -24,6 +24,7 @@ namespace PageSetter
         readonly Dot dot;
         Mode mode = Mode.Into;
         string told = "", done, tipped, set;                                    // what stands in the talk, below it, in the tips and in the modes
+        int before;                                                             // how much the engine had told when this file came: that was about another one
         readonly List<IntPtr> shut = new List<IntPtr>();                        // the windows for which the user has closed it
         IntPtr host, wanted;                                                    // the window of Word or Excel it stands beside; the one for which the user has asked for it
         Point off;                                                              // how far the user has moved it away from its corner
@@ -202,7 +203,7 @@ namespace PageSetter
             Question q = engine.Open;
             stop.Visible = q != null && q.To.Direct;
             says.Text = (f.Length == 0 ? "" : "File judi hai: " + System.IO.Path.GetFileName(f[0]) + (f.Length > 1 ? " aur " + (f.Length - 1) : "") + "\n") +
-                (engine.News != "" ? engine.News : "Jawab isi file me aayega, jahan cursor hai.");
+                (engine.Count != before || q != null ? engine.News : "Jawab isi file me aayega, jahan cursor hai.");
             chat.Visible = Native.There(Browser.Window);
             rows.ResumeLayout(true);
             if (said) Grow();
@@ -465,7 +466,7 @@ namespace PageSetter
         /// <summary>Stands in the lower right corner of that window, beside the page, or where the user has moved it. Without room beside our own windows it stays away, unless the user has asked for it.</summary>
         void Stand(IntPtr h)
         {
-            if (h != host) { Native.Box = Handle; Native.Beside = host = h; told = "-"; off = Point.Empty; if (Visible) Fresh(); shut.RemoveAll(delegate(IntPtr x) { return !Native.There(x); }); }
+            if (h != host) { Native.Box = Handle; Native.Beside = host = h; told = "-"; before = engine.Count; off = Point.Empty; if (Visible) Fresh(); shut.RemoveAll(delegate(IntPtr x) { return !Native.There(x); }); }
             if (!Visible) Fresh();
             Rectangle r = Native.Bounds(h), all = Screen.FromHandle(h).WorkingArea;
             if (r.Height != tall) Grow();

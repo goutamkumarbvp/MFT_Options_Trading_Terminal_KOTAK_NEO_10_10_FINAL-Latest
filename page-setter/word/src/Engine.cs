@@ -367,7 +367,10 @@ namespace PageSetter
         /// <summary>The model of the AI on this computer that answers, "" when there is none.</summary>
         public string Model { get { return Local.Model(Ai.Chosen(S), S.Model); } }
 
-        public void Tell(string news) { News = news; Raise(); }
+        public void Tell(string news) { News = news; Count++; Raise(); }
+
+        /// <summary>How many times something was told.</summary>
+        public volatile int Count;
 
         void Show(string light, string state, string name) { if (Light == light && State == state && Name == name) return; Light = light; State = state; Name = name; Raise(); }
 

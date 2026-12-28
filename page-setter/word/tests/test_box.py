@@ -36,7 +36,7 @@ def story():
     check('Ctrl+Alt+G khali line par: box khula, likhne ko taiyar', window_() and win32gui.GetForegroundWindow() == window_(), (front(), d.dump()[-1])); win32gui.PostMessage(window_(), win32con.WM_CLOSE, 0, 0); yield 1
     e = Doc('Document2'); app.show(e); yield from until(window_); check('nayi file: phir aaya', window_(), (front(), win32gui.GetForegroundWindow() == e.hwnd, [(win32gui.GetWindowText(h), place(h)) for h in tops()]))
     # Excel
-    s = Sheet('Hisaab', [['Naam', 'Rakam'], ['A', 10], ['B', 20], ['C', 30]]); k = Book(r'C:\Data\Hisaab.xlsx', s); xl.open(k); s.click('D2'); yield 1.5; check('Excel file khulte hi aaya', window_() and front() == 'XLMAIN', front())
+    yield from until(lambda: said('Naya page set hai')); s = Sheet('Hisaab', [['Naam', 'Rakam'], ['A', 10], ['B', 20], ['C', 30]]); k = Book(r'C:\Data\Hisaab.xlsx', s); xl.open(k); s.click('D2'); yield 1.5; check('Excel file khulte hi aaya, Word ki purani baat ke bina', said('Jawab isi file me aayega') and front() == 'XLMAIN', (front(), say()))
     s.chosen = [(2, 2, 4, 2)]; s.active = (2, 2); n = len(asked()); yield from write('kul kitna'); yield from until(lambda: len(asked()) > n, 12); check('chune hue khane saath gaye', asked()[-1]['q'].startswith('kul kitna\n\n10\n20\n30'), asked()[-1]['q'][:80])
     yield from until(lambda: 'Kul 60 hai.' in str(s.rows())); check('jawab bagal me', s['C2'] == 'Kul 60 hai.', s.rows())
     yield from until(window_); s.click('F2'); n = len(asked()); yield 0.6; yield from write('saal ke mahine'); yield from until(lambda: s['G4'] != '', 15); check('khali khana: jawab usi me', s['F2'] == 'Mahina' and s['G4'] == 28.0, s.rows())
