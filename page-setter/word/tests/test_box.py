@@ -37,7 +37,7 @@ def story():
     # closed by the user: gone for this file, there again with the next one, and when he asks for it
     yield from until(window_); win32gui.PostMessage(window_(), win32con.WM_CLOSE, 0, 0); yield 1.2; check('band kiya: is file par nahi aata', not window_()); u.click(d.main.end - 1); yield 0.8; u.key('ctrl', 'alt', 'g'); yield from until(window_); yield 0.5
     check('Ctrl+Alt+G khali line par: box khula, likhne ko taiyar', window_() and win32gui.GetForegroundWindow() == window_(), (front(), d.dump()[-1])); win32gui.PostMessage(window_(), win32con.WM_CLOSE, 0, 0); yield 1
-    e = Doc('Document2'); app.show(e); yield from until(window_); check('nayi file: phir aaya', window_())
+    e = Doc('Document2'); app.show(e); yield from until(window_); check('nayi file: phir aaya', window_(), (front(), win32gui.GetForegroundWindow() == e.hwnd, [(win32gui.GetWindowText(h), place(h)) for h in tops()]))
     # Excel
     s = Sheet('Hisaab', [['Naam', 'Rakam'], ['A', 10], ['B', 20], ['C', 30]]); k = Book(r'C:\Data\Hisaab.xlsx', s); xl.open(k); s.click('D2'); yield 1.5; check('Excel file khulte hi aaya', window_() and front() == 'XLMAIN', front())
     s.chosen = [(2, 2, 4, 2)]; s.active = (2, 2); n = len(asked()); yield from write('kul kitna'); yield from until(lambda: len(asked()) > n, 12); check('chune hue khane saath gaye', asked()[-1]['q'].startswith('kul kitna\n\n10\n20\n30'), asked()[-1]['q'][:80])

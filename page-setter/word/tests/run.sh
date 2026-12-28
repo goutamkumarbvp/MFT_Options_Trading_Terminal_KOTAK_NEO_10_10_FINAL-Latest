@@ -13,8 +13,8 @@ home() { local d; for d in "$W/wp$1"/drive_c/users/*/AppData/Local; do echo "$d/
 
 for n in 1 2 3; do pgrep -f "Xvfb :$((90 + n)) " >/dev/null || { setsid Xvfb :$((90 + n)) -screen 0 1366x768x24 >/dev/null 2>&1 & }; done; sleep 1
 if [ -z "$NOBUILD" ]; then
-  for n in 1 2 3; do                                                            # links open in the browser that browser.py plays
-    py=$(python $n); p="$W/wp$n/drive_c/$(echo "${py#C:\\}" | tr '\\' /)"; [ -f "$p/chrome.exe" ] || cp "$p/python.exe" "$p/chrome.exe"
+  for n in 1 2 3; do                                                            # links open in the browser that browser.py plays, without a console
+    py=$(python $n); p="$W/wp$n/drive_c/$(echo "${py#C:\\}" | tr '\\' /)"; cp "$p/pythonw.exe" "$p/chrome.exe"
     win $n reg.exe add 'HKCR\https' /v 'URL Protocol' /d '' /f >/dev/null 2>&1; win $n reg.exe add 'HKCR\https\shell\open\command' /ve /d "\"$py\\chrome.exe\" \"$(dos "$HERE/browser.py")\" \"%1\"" /f >/dev/null 2>&1
   done
   for n in 1 2 3; do mkdir -p "$W/wp$n/drive_c/Meri AI"; mcs -target:winexe -r:System.Windows.Forms.dll -out:"$W/wp$n/drive_c/Meri AI/meri-ai.exe" "$HERE/OwnAi.cs"; done
