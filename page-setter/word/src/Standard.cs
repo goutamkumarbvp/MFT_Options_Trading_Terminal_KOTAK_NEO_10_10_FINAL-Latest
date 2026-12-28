@@ -87,6 +87,8 @@ namespace PageSetter
         public string Ai = PageSetter.Ai.Gpt, AiName = "", AiLink = "";         // who answers /ai; the name and address of the user's own AI
         public string Template = "";                                            // the one chosen for new documents; "": this standard
         public string DriveFile = "";                                           // the name of the file in Google Drive with the data for tables, "" for any
+        public string DriveFolder = "";                                         // where the files are that are looked through, "" for Google Drive, wherever that is on this computer
+        public bool Share = true;                                               // what they have for a question goes to the AI with it
 
         static readonly string file = Path.Combine(Disk.Home, "settings.txt");
 

@@ -140,11 +140,12 @@ namespace PageSetter
         public void Write(List<KeyValuePair<Cell, string>> all)
         {
             W app = sheet.Obj("Application"), done = null;
+            bool old = sheet.Obj("Parent").Yes("Date1904");                     // a file from a Mac counts the days in another way: a date goes in as it is shown
             List<int> columns = new List<int>();
             foreach (KeyValuePair<Cell, string> x in all)
             {
                 W at = area.Obj("Item", x.Key.Row, x.Key.Column);
-                Put(at, x.Value);
+                Put(at, old ? Figure.Shown(x.Value) : x.Value);
                 done = done == null ? at : app.Obj("Union", done, at);
                 if (!columns.Contains(x.Key.Column)) columns.Add(x.Key.Column);
             }
@@ -235,10 +236,18 @@ namespace PageSetter
         }
 
         // ---------- writing ----------
-        /// <summary>Writes one value: a plain number as a number, anything else exactly as it is.</summary>
+        /// <summary>Writes one value: a plain number as a number, one from another sheet as it is there, anything else exactly as it is.</summary>
         static void Put(W at, string value)
         {
             string format = at.Str("NumberFormat");
+            string[] exact = Figure.Open(value);
+            if (exact != null && format != "@")
+            {
+                at.Set("Value2", double.Parse(exact[0], CultureInfo.InvariantCulture));
+                if (format == "General") at.Try("NumberFormat", exact[1]);
+                return;
+            }
+            value = Figure.Shown(value);
             bool text = format == "@" || words.IsMatch(value);                  // a cell for text keeps all as it comes, also the mark
             if (text || !number.IsMatch(value)) { at.Set("Value2", (text ? "" : "'") + value.Replace('\v', '\n')); return; }       // with the mark it stays as it is; else Excel would take 01-04-2015 for the 4th of January, and what begins with = for a formula
             at.Set("Value2", double.Parse(value.Replace(",", ""), CultureInfo.InvariantCulture));

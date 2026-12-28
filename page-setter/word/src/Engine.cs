@@ -648,11 +648,24 @@ namespace PageSetter
                 else if (t.Grid.Problem != null) { Tell(t.Grid.Problem); return; }
                 else
                 {
+                    if (Direct(t)) return;
                     if (sheet != t.Sheet) { sheet = t.Sheet; rows.Clear(); }
                     x = t; q = Wanted(t.Grid, rows);
                 }
             }
             Ask(x, q);
+        }
+
+        /// <summary>Fills a table in Excel from the user's own files. False when they have nothing for it.</summary>
+        bool Direct(Excel x)
+        {
+            bool read = false;
+            Lookup l = Found(delegate { if (read) x = x.Table(); read = true; return x.Grid; }, true);
+            if (l.Values.Count == 0) return false;
+            W.Patience = 10000;                                                 // not only a part of it
+            x.Write(l.Values);
+            Told(l, " Bhare hue khane chune hue hain: file se milaan karein, galat hon to Delete dabayein.");
+            return true;
         }
 
         void Ask(Excel x, Question q)
@@ -687,7 +700,7 @@ namespace PageSetter
                 }
             }
             if (why != null) { Tell("Jawab aa gaya hai. " + why); return false; }
-            if (data == null) { cells.Remove(open.Sheet + "\n" + open.Typed); Tell(open.To.Name + " ka jawab Excel me aa gaya. Naye khane chune hue hain, na chahiye to Delete dabayein."); }
+            if (data == null) { cells.Remove(open.Sheet + "\n" + open.Typed); Tell(open.To.Name + " ka jawab Excel me aa gaya." + Source(open) + " Naye khane chune hue hain, na chahiye to Delete dabayein."); }
             open = null; Guide = false; tries = 0;
             Raise();
             return true;
@@ -942,6 +955,15 @@ namespace PageSetter
         {
             Grid g = new Grid(Grid.Read(table));
             if (g.Problem != null || id && !g.Ids) return g.Problem ?? "";
+            bool read = false;
+            Lookup l = Found(delegate { if (read) g = new Grid(Grid.Read(table)); read = true; return g; }, false);
+            if (g.Problem != null) return g.Problem;
+            if (l.Values.Count > 0)
+            {
+                Write(w, table, l.Values);
+                Told(l, " Ek baar asli file se milaan kar lein.");
+                return null;
+            }
             Ask(w, table.Obj("Range"), Wanted(g, w.Seen.Asked));
             w.Seen.From = -1; Remember(w, w.Seen, w.Seen.End);
             return null;
@@ -950,12 +972,83 @@ namespace PageSetter
         /// <summary>The question about the next rows of a table.</summary>
         Question Wanted(Grid g, List<string> asked)
         {
-            List<int> rows = g.Open(asked);
-            if (rows.Count == 0) { asked.Clear(); rows = g.Open(asked); }       // those that were not found, once more
+            List<int> rows = g.Next(asked);
             Question q = new Question("", Ai.Chosen(S));
             q.Rows = new List<string>();
-            q.Text = g.Ask(rows, Files.Length > 0 ? Files : null, S.DriveFile, q.Rows);
+            if (Files.Length > 0) q.Files = Files;
+            else if (S.Share)                                                   // the rows are known, but not what their headings mean
+            {
+                string whole;
+                q.Data = Search.About(g.Keys(rows), Papers(), q.From, out whole);
+                if (whole != null) q.Files = new string[] { whole };
+            }
+            q.Text = g.Ask(rows, q.Files, S.DriveFile, q.Data != null, q.Rows);
             return q;
+        }
+
+        // ---------- the user's own files ----------
+        readonly Dictionary<string, Paper> attached = new Dictionary<string, Paper>();
+
+        /// <summary>The files in which data for a table is looked for: those that the user has attached, else the one in Google Drive whose name he has given, else all there.</summary>
+        Paper[] Papers()
+        {
+            if (Files.Length > 0)
+            {
+                List<Paper> all = new List<Paper>();
+                foreach (string f in Files)
+                {
+                    Paper p;
+                    if (!Office.Can(f) || !File.Exists(f)) continue;
+                    p = (attached.TryGetValue(f, out p) ? p : new Paper(f)).Now();
+                    if (p != null) all.Add(attached[f] = p);
+                }
+                return all.ToArray();
+            }
+            List<string> words = Token.Words(Regex.Replace(S.DriveFile, @"\.\w{3,4}$", ""));
+            return words.Count == 0 ? Drive.All : Array.FindAll<Paper>(Drive.All, delegate(Paper p) { return words.TrueForAll(Token.Words(p.Name).Contains); });
+        }
+
+        delegate Grid Reading();
+
+        /// <summary>What the user's own files have for a table. When something is not there, it is looked for what has come into Google Drive just now.</summary>
+        Lookup Found(Reading table, bool exact)
+        {
+            Lookup l = new Lookup(table(), Papers(), exact);
+            return l.Missing.Count == 0 || Files.Length > 0 || !Drive.Fresh(3000) ? l : new Lookup(table(), Papers(), exact);
+        }
+
+        /// <summary>Tells what the user's own files had for a table.</summary>
+        void Told(Lookup l, string last)
+        {
+            Tell(l.Values.Count + " khane bhar gaye. Data " + Named(l.From) + " se." + List(" Yeh nahi mile", l.Missing) + List(" Inke do alag data mile, isliye khali chhode", l.Doubt) + List(" Dhyan dein, alag bhi likha hai", l.Other) +
+                (l.Grid.Left(l.Values) > 0 ? " Khali khane AI se bharwane ke liye phir 'Table me data bharo' dabayein." : "") + last);
+        }
+
+        static string Named(List<string> files) { return "'" + string.Join("', '", files.GetRange(0, Math.Min(3, files.Count)).ToArray()) + "'" + (files.Count > 3 ? " aur " + (files.Count - 3) + " file" : ""); }
+
+        /// <summary>Where the data in an answer is from.</summary>
+        static string Source(Question q) { return q.From.Count == 0 ? "" : " Data " + Named(q.From) + " se."; }
+
+        /// <summary>Answers a question from the files in Google Drive themselves. False when they have nothing about it.</summary>
+        bool Look(Question q)
+        {
+            for (int i = 0; ; i++)
+            {
+                q.Blocks = Search.Answer(q.Text, q.From);
+                if (q.Blocks.Count > 0 || i > 0 || !Drive.Fresh(3000)) break;
+            }
+            if (q.Blocks.Count == 0)
+            {
+                Tell(Drive.Places.Length == 0 ? "Is computer par Google Drive nahi mila. Is window me 'Drive lagao' dabayein." : "Google Drive ki files me iske baare me kuch nahi mila." + (Drive.Left > 0 ? " " + Drive.Left + " file padhna abhi baaki hai, thodi der baad dobara poochhein." : " Naam ya number jaisa file me hai waisa likhein."));
+                return false;
+            }
+            StringBuilder text = new StringBuilder();
+            foreach (Block b in q.Blocks)
+                if (b.Rows == null) text.Append(b.Text).Append('\n');
+                else foreach (List<List<Run>> r in b.Rows) text.Append(string.Join("\t", r.ConvertAll<string>(Grid.Plain).ToArray())).Append('\n');
+            q.Answer = text.ToString();
+            open = q; next = 0;                                                 // it goes into the page at the next look
+            return true;
         }
 
         /// <summary>Whether this AI can be asked. The user's own one needs its address first.</summary>
@@ -980,10 +1073,17 @@ namespace PageSetter
         bool Send(Question q)
         {
             Ai to = q.To;
+            if (to.Name == Ai.Files) return Look(q);
             bool same = false;                                                  // the chat that has these files already
-            if (q.Read == null && Files.Length > 0)
+            if (q.Read == null && Files.Length > 0) q.Files = Files;
+            else if (q.Read == null && q.Rows == null && S.Share)
             {
-                q.Files = Files;
+                string whole;
+                q.Data = Search.For(q.Text, q.From, out whole);
+                if (whole != null) q.Files = new string[] { whole };            // too much for a text: the file itself goes along
+            }
+            if (q.Files != null)
+            {
                 string gone = Array.Find(q.Files, delegate(string f) { return !File.Exists(f); });
                 if (gone != null)
                 {
@@ -993,13 +1093,14 @@ namespace PageSetter
                 }
                 same = about == About(q) && Native.There(chat);
             }
-            string link = q.Files == null ? to.Page(q.Full) : null;             // with a link the question might go off before the files are there
+            string link = q.Files == null && q.Data == null ? to.Page(q.Full) : null;       // with a link the question might go off before the files are there; and what stands in the user's files has no place in an address
             q.Given = same; pasted = 0;
             if ((link == null || !to.Fills) && !(q.Files == null || same ? Native.Copy(q.Full) : Native.Copy(q.Files))) { Tell("Sawal copy nahi hua, clipboard kisi aur program ke paas hai. Dobara Ctrl+Alt+G dabayein."); return false; }
             if (same) Native.Front(chat); else { about = null; if (!Start(to, link ?? to.Home)) return false; }
             clip = Native.ClipboardNumber;
             open = q; Guide = true;
             if (q.Files != null) Tell(same ? "1. " + to.Name + " ki usi chat me Ctrl+V, phir Enter dabayein. File wahan pehle se hai.\n2. Jawab poora hone par uske neeche Copy dabayein." : Steps(q));
+            else if (q.Data != null) Tell("1. " + to.Name + " me Ctrl+V, phir Enter dabayein. Sawal ke saath " + Named(q.From) + " ka data jayega.\n2. Jawab poora hone par uske neeche Copy dabayein.");
             else Tell("1. " + to.Name + " me " + (link == null ? "Ctrl+V, phir Enter dabayein." : to.Fills ? "Enter dabayein (agar sawal apne aap na jaye)." : "Enter dabayein. Sawal na dikhe to pehle Ctrl+V.") +
                 "\n2. Jawab poora hone par uske neeche Copy dabayein.\n3. " + (q.Rows != null ? "Data table ke khali khano me apne aap bhar jayega." : q.Read == null ? "Jawab apne aap " + (q.Sheet == null ? "Word" : "Excel") + " me aa jayega." : "AI ke sujhaav galtiyon ki list me aa jayenge."));
             return true;
@@ -1129,7 +1230,7 @@ namespace PageSetter
             return true;
         }
 
-        List<Block> Blocks() { return open.Html == null || Answer.IsMarkdown(open.Answer) ? Answer.Markdown(open.Answer) : Answer.Html(open.Html); }
+        List<Block> Blocks() { return open.Blocks != null ? open.Blocks : open.Html == null || Answer.IsMarkdown(open.Answer) ? Answer.Markdown(open.Answer) : Answer.Html(open.Html); }
 
         /// <summary>The tables in the answer. Null when it has none: then the question goes on waiting.</summary>
         List<List<string[]>> Tables()
@@ -1147,11 +1248,21 @@ namespace PageSetter
             W tables = w.Doc.Obj("Bookmarks").Obj("Item", Mark(open.Ticket)).Obj("Range").Obj("Tables");
             if (tables.Int("Count") == 0) return false;
             W table = tables.Obj("Item", 1);
+            Grid g = new Grid(Grid.Read(table));
+            List<KeyValuePair<Cell, string>> all = g.Fill(data, open.Rows);
+            Write(w, table, all);
+            Unmark(w.Doc, open.Ticket);
+            w.Seen.Asked.AddRange(open.Rows);
+            Filled(g, all.Count, g.Open(w.Seen.Asked).Count, " Ek baar asli file se milaan kar lein.");
+            return true;
+        }
+
+        /// <summary>Puts values into the empty cells of a table, and sets it.</summary>
+        void Write(Here w, W table, List<KeyValuePair<Cell, string>> all)
+        {
             Setter.Editable(w.Doc);
             Seen d = Known(w);
             Setter s = By(w);
-            Grid g = new Grid(Grid.Read(table));
-            List<KeyValuePair<Cell, string>> all = g.Fill(data, open.Rows);
             int size = d.End;
             s.Together(true, delegate
             {
@@ -1162,12 +1273,8 @@ namespace PageSetter
                 }
                 if (all.Count > 0 && S.Auto && d.Ours && Barred(w.Doc, d) == null) s.TableAt(table, false);
             });
-            Unmark(w.Doc, open.Ticket);
-            d.Asked.AddRange(open.Rows);
             Cursor(w);
             Remember(w, d, size);
-            Filled(g, all.Count, g.Open(d.Asked).Count, " Ek baar asli file se milaan kar lein.");
-            return true;
         }
 
         /// <summary>Tells what has come of the answer for a table.</summary>
@@ -1243,7 +1350,7 @@ namespace PageSetter
                 if (!(e is NotNow)) Disk.Log(e);                                // else the user went on typing, or opened a dialog. The page is set at the next quiet moment
                 if (set) { d.All = !d.Ours; d.From = a; d.To = to; d.Pasted = true; d.Quiet = 0; }
             }
-            Tell(open.To.Name + " ka jawab Word me aa gaya" + (set ? " aur page set ho gaya." : why == null ? "." : ". " + why + ", isliye page apne aap set nahi hua."));
+            Tell(open.To.Name + " ka jawab Word me aa gaya" + (set ? " aur page set ho gaya." : why == null ? "." : ". " + why + ", isliye page apne aap set nahi hua.") + Source(open));
         }
     }
 }

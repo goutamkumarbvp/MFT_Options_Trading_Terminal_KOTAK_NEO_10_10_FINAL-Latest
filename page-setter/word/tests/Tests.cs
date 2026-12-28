@@ -81,7 +81,7 @@ namespace PageSetter
         {
             Grid g = Table(rows);
             List<string> asked = new List<string>(), all = new List<string>();
-            g.Ask(g.Open(asked), null, "", asked);
+            g.Ask(g.Next(asked), null, "", false, asked);
             foreach (KeyValuePair<Cell, string> x in g.Fill(Grid.Tables(text, html), asked)) all.Add(x.Key.Row + "." + x.Key.Column + "=" + x.Value);
             foreach (string x in g.Missing) all.Add("-" + x);
             foreach (string x in g.Doubt) all.Add("?" + x);
@@ -105,8 +105,32 @@ namespace PageSetter
 
         static bool Readable(string font, string text) { int[] n = new int[2]; Fonts.Count(text, n); return Fonts.Replaceable(font, n); }
 
-        static int Main()
+        /// <summary>What the files in "drive" have for a table: the values as above, then what is missing (-), in doubt (?), and what another file says otherwise.</summary>
+        static string Found(string rows, bool exact)
         {
+            List<string> all = new List<string>();
+            Lookup l = new Lookup(Table(rows), Drive.All, exact);
+            foreach (KeyValuePair<Cell, string> x in l.Values) all.Add(x.Key.Row + "." + x.Key.Column + "=" + x.Value.Replace('\x01', '~'));
+            all.Sort(string.CompareOrdinal);
+            foreach (string x in l.Missing) all.Add("-" + x);
+            foreach (string x in l.Doubt) all.Add("?" + x);
+            foreach (string x in l.Other) all.Add("!" + x);
+            return string.Join(" ", all.ToArray());
+        }
+
+        /// <summary>The files whose data goes to the AI with a question, "" for none; (whole) when the file itself has to go along.</summary>
+        static string Sent(string question)
+        {
+            string whole;
+            List<string> from = new List<string>();
+            string data = Search.For(question, from, out whole);
+            return string.Join(", ", from.ToArray()) + (whole == null ? "" : " (whole)") + (data == null && whole == null && from.Count > 0 ? " but nothing" : "");
+        }
+
+        static int Main(string[] args)
+        {
+            bool windows = Environment.OSVersion.Platform == PlatformID.Win32NT;        // only Windows has a reader for PDF
+            if (args.Length > 2 && args[0] == "read") return windows ? Filter.Read(args[1], args[2]) : Filter.Unknown;       // as Page Setter itself does
             const string text = "Yeh ek lamba paragraph hai jo kisi heading ke neeche aata hai, isliye uske upar wali line heading hai.";
 
             // which fonts may be replaced
@@ -155,10 +179,10 @@ namespace PageSetter
             // a table that gets its data from Google Drive
             const string staff = "HRMS ID|Name|PF No;1234567||;7654321||";
             List<string> asked = new List<string>();
-            string ask = Table(staff).Ask(Table(staff).Open(asked), null, "Staff Data", asked);
+            string ask = Table(staff).Ask(Table(staff).Next(asked), null, "Staff Data", false, asked);
             Is("table: question", ask.Substring(ask.IndexOf('|')), "| HRMS ID | Name | PF No |\n|---|---|---|\n| 1234567 |  |  |\n| 7654321 |  |  |");
-            Is("table: file, key", ask.StartsWith(Grid.Begin + "Excel and Word files in my Google Drive. The data is in the file \"Staff Data\". Find") && ask.Contains("by its \"HRMS ID\":") && Table(staff).Ask(Table(staff).Open(new List<string>()), null, "", asked).Contains("in my Google Drive. Find"), true);
-            Is("table: from an attached file", Table(staff).Ask(Table(staff).Open(new List<string>()), new string[] { "/a b/Staff.xlsx", "/c/Leave.pdf" }, "Staff Data", asked).StartsWith(Grid.Begin + "attached files: \"Staff.xlsx\", \"Leave.pdf\". Find"), true);
+            Is("table: file, key", ask.StartsWith(Grid.Begin + "Excel and Word files in my Google Drive. The data is in the file \"Staff Data\". Find") && ask.Contains("by its \"HRMS ID\":") && Table(staff).Ask(Table(staff).Next(new List<string>()), null, "", false, asked).Contains("in my Google Drive. Find"), true);
+            Is("table: from an attached file", Table(staff).Ask(Table(staff).Next(new List<string>()), new string[] { "/a b/Staff.xlsx", "/c/Leave.pdf" }, "Staff Data", false, asked).StartsWith(Grid.Begin + "attached files: \"Staff.xlsx\", \"Leave.pdf\". Find"), true);
             Is("table: asked once", Table(staff).Open(asked).Count, 0);
             Is("table: filled", Filled(staff, "HRMS ID|Name|PF No;1234567|Ram Kumar|PF/9;7654321|Sita Devi|0012"), "2.2=Ram Kumar 2.3=PF/9 3.2=Sita Devi 3.3=0012");
             Is("table: other order", Filled(staff, "PF No|HRMS ID|Name;0012|7654321|Sita;9|1234567|Ram"), "2.2=Ram 2.3=9 3.2=Sita 3.3=0012");
@@ -180,16 +204,52 @@ namespace PageSetter
             Is("table: Hindi headings", Filled("क्र.सं.|एचआरएमएस आईडी|नाम|पीएफ नं.;1|1234567||", "एचआरएमएस आईडी|नाम|पीएफ नं.;1234567|राम|9"), "2.3=राम 2.4=9");
             Is("table: by name", Filled("Name|Designation;Ram Kumar|;|", "Name|Designation;Ram Kumar|Clerk;Sita|Teacher"), "2.2=Clerk");
             Is("table: IDs or names", Table(staff).Ids + " " + Table("Name|Designation;Ram|").Ids + " " + Table("School|No. of students;ABC|").Ids, "True False False");
-            Is("table: the better ID first", Table("Mobile No|HRMS ID|Name;98|12|").Ask(Table("Mobile No|HRMS ID|Name;98|12|").Open(new List<string>()), null, "", new List<string>()).Contains("by its \"HRMS ID\":"), true);
+            Is("table: the better ID first", Table("Mobile No|HRMS ID|Name;98|12|").Ask(Table("Mobile No|HRMS ID|Name;98|12|").Next(new List<string>()), null, "", false, new List<string>()).Contains("by its \"HRMS ID\":"), true);
             Is("table: nothing to do", (Table("HRMS ID|Name;12|Ram").Problem ?? "").Contains("khali nahi") && (Table("HRMS ID|Name;|").Problem ?? "").Contains("heading likhein") && (Table("|;|").Problem ?? "").Contains("heading likhein"), true);
             StringBuilder long_ = new StringBuilder("HRMS ID|Name"); for (int i = 1; i <= 45; i++) long_.Append(";" + (1000 + i) + "|");
-            asked.Clear(); Grid big = Table(long_.ToString()); ask = big.Ask(big.Open(asked), null, "", asked);
+            asked.Clear(); Grid big = Table(long_.ToString()); ask = big.Ask(big.Next(asked), null, "", false, asked);
             Is("table: 40 rows at a time", asked.Count + " " + big.Open(asked).Count + " " + ask.Contains("| 1040 |") + " " + ask.Contains("| 1041 |"), "40 5 True False");
             Is("table: copied with the mouse", Filled(staff, "HRMS ID\tName\tPF No\n1234567\tRam\t9", null), "2.2=Ram 2.3=9 -7654321");
             Is("table: copied as a page, with a source", Filled(staff, "x", "<table><tr><th>HRMS ID</th><th>Name</th><th>PF No</th></tr><tr><td>1234567</td><td>Ram <a href=\"https://drive.google.com/x\">Staff Data</a></td><td>9</td></tr></table>"), "2.2=Ram 2.3=9 -7654321");
             const string code = "| HRMS ID | Name | PF No |\n|---|---|---|\n| 1234567 | Ram | 9 |";
             Is("table: shown as computer code", Filled(staff, "Yeh lijiye:\n\n```markdown\n" + code + "\n```", null) + ", " + Filled(staff, code, "<pre><code>" + code + "</code></pre>"), "2.2=Ram 2.3=9 -7654321, 2.2=Ram 2.3=9 -7654321");
             Is("table: none in the answer", Grid.Tables("Google Drive me yeh file nahi mili.", null).Count, 0);
+
+            // numbers and dates as Excel shows them
+            foreach (string x in new string[] { "45200|#,##0.00|45,200.00", "1234567.5|#,##0|1,234,568", "0.0525|0.0%|5.3%", "12345|0000000|0012345", "31138|dd/mm/yyyy|01/04/1985", "40374|dd-mmm-yy|15-Jul-10", "20230011|General|20230011", "62300.5|General|62300.5", "0.75|h:mm AM/PM|6:00 PM", "-5|0;(0)|(5)", "45200|\"Rs\" #,##0|Rs 45,200" })
+                Is("shown: " + x, Figure.Show(double.Parse(x.Split('|')[0], System.Globalization.CultureInfo.InvariantCulture), x.Split('|')[1], false), x.Split('|')[2]);
+            foreach (string x in new string[] { "45,200.00|45200", "Rs. 45,200/-|45200", "5-Mar-85|05/03/1985", "0012345|0012345", "Ram  Kumar|RAM KUMAR", "T-12/A|T 12 A" }) Is("the same: " + x, Token.Same(x.Split('|')[0], x.Split('|')[1]), true);
+            foreach (string x in new string[] { "45,200.00|45201", "5-Mar-85|05/04/1985", "Ram Kumar|Ram", "12/A|12/B" }) Is("not the same: " + x, Token.Same(x.Split('|')[0], x.Split('|')[1]), false);
+
+            // the user's own files, which Google Drive has on the computer
+            string there = Path.Combine(Path.GetDirectoryName(typeof(Tests).Assembly.Location), "drive");
+            Drive.Start(there);
+            for (int i = 0; i < 600 && !(Drive.Looked && Drive.Left == 0 && Drive.Places.Length > 0); i++) System.Threading.Thread.Sleep(50);
+            List<string> known = new List<string>();
+            foreach (Paper p in Drive.All)
+            {
+                string s1 = p.Name + ":";
+                foreach (Page x in p.Pages ?? new Page[0]) s1 += " " + (x.Table ? x.Name + "[" + x.Text.Split('\n').Length + "]" : x.Name + x.Text.Length);
+                known.Add(s1);
+            }
+            known.Sort(string.CompareOrdinal);
+            known.RemoveAll(delegate(string x) { return x.StartsWith("Seniority"); });
+            Is("files", string.Join("; ", known.ToArray()), "Leave Rules.docx: 184 [4]; Notes.txt: 74; Pensioners.doc: 18 [3]; Portal export.xls: [3]; Quarters.csv: [3]; Salary Nov 2026.xls: Salary[7]; Staff Data.xlsx: Staff[7] Leave[6]");
+            if (windows) Is("a PDF", Sent("Imran Ali ka PF number batao"), "Seniority List.pdf");
+            Is("filled from the files", Found("HRMS ID|Name|PF No.|DOB|Leave;20230011||||;20230013||||;20239999||||", false), "2.2=Ram Kumar 2.3=0012345 2.4=01/04/1985 3.2=Mohan Lal Singh 3.3=0012347 3.4=20/08/1990 -20239999");
+            Is("filled: for Excel", Found("PF No|Name|Date of Birth|Basic Pay;12345|||", true), "2.2=Ram Kumar 2.3=~31138~dd/mm/yyyy~01/04/1985 2.4=~45200~#,##0.00~45,200.00");
+            Is("filled: from other files", Found("HRMS ID|Quarter No|UAN|Net;20230011|||", false), "2.2=T-12/A 2.3=100900000011 2.4=69156");
+            Is("filled: by the name, a form", Found("Name|Mobile No.;Sunita Devi|", false) + ", " + Found("HRMS ID|20230011;Name|;Mobile|", false), "2.2=9000000012, 2.2=Ram Kumar 3.2=9000000011");
+            Is("filled: from a Word file", Found("PPO No|Name|DOR;PAT/2019/00457||", false), "2.2=Shyam Bihari Prasad 2.3=31-01-2019");
+            foreach (string x in new string[] { "20230011 ka PF No. aur Date of Birth batao>Staff Data.xlsx, Salary Nov 2026.xls, Portal export.xls, Quarters.csv", "Ram Kumar ka PF number kya hai>Staff Data.xlsx", "अनीता कुमारी का मोबाइल नंबर>Staff Data.xlsx", "PAT/2019/00457 ka naam>Pensioners.doc", "maternity leave kitne din ki hoti hai>Leave Rules.docx",
+                "Diwali par nibandh likho>", "India ke sabhi PM ki list banao>", "Bihar ki rajdhani Patna me kitne log rehte hain>", "Patna ke mausam ki jaankari do>", "chutti ke liye application likho>", "50000 rupaye ka loan application likho>", "2026 me budget kitna hai>" })
+                Is("goes along: " + x.Split('>')[0], Sent(x.Split('>')[0]), x.Split('>')[1]);
+            foreach (string x in new string[] { "Ram Kumar ka PF No>table(S.No.|HRMS ID|Name of Employee|P.F. Number|;1|20230011|Ram Kumar|0012345|;) Staff Data.xlsx", "casual leave ke niyam>table(Type of leave|Days|Who sanctions|;Casual leave|8|Supervisor|;) Leave Rules.docx", "Qwerty Zxcvb> ",
+                "Patna ke sabhi clerk>table(S.No.|1|;HRMS ID|20230011|;Name of Employee|Ram Kumar|;P.F. Number|0012345|;Desig.|Clerk|;Date of Birth|01/04/1985|;D.O.J.|15-Jul-10|;Basic Pay|45,200.00|;Station|Patna|;Mobile No.|9000000011|;) Staff Data.xlsx" })
+            {
+                List<string> from = new List<string>();
+                Is("/drive " + x.Split('>')[0], Show(Search.Answer(x.Split('>')[0], from)) + " " + string.Join(", ", from.ToArray()), x.Split('>')[1]);
+            }
 
             // the question in Word, and which AI it goes to
             Standard s = new Standard();
@@ -231,6 +291,11 @@ namespace PageSetter
             Is("copied in Word, in another program", q.IsAnswer("Nayi Dilli.", null, "winword") || q.IsAnswer("Nayi Dilli.", null, "meri-ai"), false);
             Is("the question itself", q.IsAnswer("rajdhani?", page, "chrome") || q.IsAnswer(q.Full, page, "chrome"), false);
             Is("a link", q.IsAnswer("https://chatgpt.com/share/1", null, "firefox"), false);
+            Question two = new Question("Patna ya Delhi, in dono me se kaun sa shahar bada hai?", Ai.Called("gemini", s));
+            Is("an answer that stands in the question", two.IsAnswer("Delhi", page, "chrome") && !two.IsAnswer("Patna ya Delhi, in dono me se kaun sa", page, "chrome"), true);
+            two.Data = "\n\nFile \"Staff.xlsx\":\nName | PF No\nRam | 0012345";
+            Is("with data", two.Full.StartsWith("Patna ya Delhi, in dono me se kaun sa shahar bada hai?\n\n(Below is what my own files have about this.") && two.Full.EndsWith("\n\n--- From my files ---\n\nFile \"Staff.xlsx\":\nName | PF No\nRam | 0012345"), true);
+            Is("with data: the answer", two.IsAnswer("0012345", page, "chrome") && !two.IsAnswer(two.Full, page, "chrome"), true);
             Is("with files", q.Full.Contains("attached"), false);
             q.Files = new string[] { "/a b/Bijli bill.pdf" };
             Is("with a file", q.Full.StartsWith("rajdhani?\n\n(Use the attached file: \"Bijli bill.pdf\". If you cannot read one of them, say so. Reply in"), true);

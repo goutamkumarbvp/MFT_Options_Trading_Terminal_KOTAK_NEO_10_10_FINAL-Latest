@@ -13,7 +13,7 @@ namespace PageSetter
 {
     sealed class Ai
     {
-        public const string Gpt = "ChatGPT", Own = "Apna AI app";
+        public const string Gpt = "ChatGPT", Own = "Apna AI app", Files = "Google Drive";       // Files: no AI at all, the answer is looked up in the user's own files
         public static readonly string[] Names = { Gpt, "Claude", "Google Gemini", Own };    // as they stand in the window and in the settings
 
         static readonly Regex place = new Regex(@"\{sawal\}|%s", RegexOptions.IgnoreCase);  // where the question goes in a link
@@ -34,6 +34,9 @@ namespace PageSetter
                     break;
                 case "Google Gemini":                                           // Google has no link that does it
                     a.Home = "https://gemini.google.com/app";
+                    break;
+                case Files:
+                    a.Home = Files;
                     break;
                 case Own:
                     if (s.AiName.Trim() != "") a.Name = s.AiName.Trim();
@@ -60,6 +63,7 @@ namespace PageSetter
                 case "gpt": case "chatgpt": return Make(Gpt, s);
                 case "claude": return Make("Claude", s);
                 case "gemini": return Make("Google Gemini", s);
+                case "drive": return Make(Files, s);
             }
             return word == OwnWord(s) ? Make(Own, s) : null;
         }
@@ -68,7 +72,7 @@ namespace PageSetter
         public static string OwnWord(Standard s)
         {
             string word = Regex.Replace(s.AiName.ToLowerInvariant(), @"[^\p{L}\p{M}\p{N}]", "");
-            return Regex.IsMatch(word, "^(ai|ask|search|gpt|chatgpt|claude|gemini)$") ? "" : word;
+            return Regex.IsMatch(word, "^(ai|ask|search|gpt|chatgpt|claude|gemini|drive)$") ? "" : word;
         }
 
         /// <summary>What the user gave as the address, in the form Windows opens: a link, an app link or the path of a program.</summary>
@@ -132,6 +136,9 @@ namespace PageSetter
         public List<string> Rows;                                               // the IDs whose data is wanted, when it is for a table
         public string Sheet, Typed, Spot;                                       // when it is from Excel: file, sheet and cell, in three lines, what stood in that cell, and the cells of the answer
         public string[] Files;                                                  // those that go to the AI with it, or null
+        public string Data;                                                     // what other files of the user have for it, or null
+        public readonly List<string> From = new List<string>();                 // the names of these files
+        public List<Block> Blocks;                                              // the answer, when it is from the files themselves
         public bool Given;                                                      // they are there: the question itself is what the user has to paste now
         public Ai To;
         public DateTime Since = DateTime.UtcNow;
@@ -163,12 +170,16 @@ namespace PageSetter
             return to == null ? null : new Question(m.Groups[2].Value.Trim(), to);
         }
 
-        /// <summary>The question as the AI gets it. Without these words some put a long answer in a file or a side page, where its Copy button is another one.</summary>
-        public string Full
+        /// <summary>The question as the AI gets it.</summary>
+        public string Full { get { return Asked + (Data == null ? "" : "\n\n--- From my files ---" + Data); } }
+
+        /// <summary>The same without the data. Without the words in brackets some put a long answer in a file or a side page, where its Copy button is another one.</summary>
+        string Asked
         {
             get
             {
-                return Read != null || Rows != null ? Text : Text + "\n\n(" + (Files == null ? "" : "Use the attached " + Named(Files) + " If you cannot read one of them, say so. ") + "Reply in the language of the question. Write only the answer itself, right here in the chat, not in a file, canvas or artifact." +
+                return Read != null || Rows != null ? Text : Text + "\n\n(" + (Files == null ? "" : "Use the attached " + Named(Files) + " If you cannot read one of them, say so. ") +
+                    (Data == null ? "" : "Below is what my own files have about this. Copy names, numbers and dates exactly as they stand there, and never guess one that is missing. ") + "Reply in the language of the question. Write only the answer itself, right here in the chat, not in a file, canvas or artifact." +
                     (Sheet == null ? "" : " It goes into an Excel sheet: give lists and figures as a table with headings, anything else in short lines.") + ")";
             }
         }
@@ -206,8 +217,8 @@ namespace PageSetter
             if (!own && from.Success && !To.Owns(from.Groups[1].Value)) return false;       // copied from another page
             if (Read != null) return !text.Contains(proof) && Checker.IsOpinion(text);
             if (Rows != null) return text.Trim() != "" && !text.Contains(Grid.Begin);
-            string t = Flat(text), q = Flat(Full);
-            return t != "" && !q.Contains(t) && !Regex.IsMatch(t, @"^https?://\S+$");
+            string t = Flat(text), q = Flat(Asked);
+            return t != "" && t != Flat(Text) && t != Flat(Full) && (t.Length < 25 || !q.Contains(t)) && !Regex.IsMatch(t, @"^https?://\S+$");       // a short answer can stand in the question: "Patna ya Delhi?"
         }
 
         static string Flat(string s) { return Regex.Replace(s, @"\s+", " ").Trim(); }

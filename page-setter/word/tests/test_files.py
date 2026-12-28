@@ -48,7 +48,8 @@ def story():
     answers({**says, 'by hand': True, 'stay': 25}); app.front(e); yield 0.5; v.click(e.main.end - 1); yield from v.line('/gemini haath se file di'); yield from until(lambda: win32gui.FindWindow(None, 'gemini.google.com - Google Chrome') and seen('mouse se pakad kar')); yield 0.8
     r = next(c for c in controls() if 'mouse se pakad kar' in c[0])[2]; x, y = r[0] + 40, r[1] + 14; still(x, y); win32api.mouse_event(2, 0, 0, 0, 0)
     for i in range(1, 21): yield 0.05; win32api.SetCursorPos((x + (300 - x) * i // 20, y + (400 - y) * i // 20))
-    yield 0.3; win32api.mouse_event(4, 0, 0, 0, 0); yield from waiting(n); a = asked()[-1]; check('kheench kar di: file mili, sawal apne aap copy hua', a['files'] == [staff] and a['q'].startswith('haath se file di\n'), a); yield from until(lambda: 'Haath se mila.' in texts(e)); check('uska jawab', 'Haath se mila.' in texts(e), texts(e)); yield from settled(4); n = len(asked())
+    for i in range(12): yield 0.1; win32api.SetCursorPos((300 + i % 2, 400))       # over the page for a moment, as with a hand: a slow computer begins late
+    win32api.mouse_event(4, 0, 0, 0, 0); yield from waiting(n); a = asked()[-1]; check('kheench kar di: file mili, sawal apne aap copy hua', a['files'] == [staff] and a['q'].startswith('haath se file di\n'), a); yield from until(lambda: 'Haath se mila.' in texts(e)); check('uska jawab', 'Haath se mila.' in texts(e), texts(e)); yield from settled(4); n = len(asked())
     yield from v.line('/gemini nayi chat me poocho'); yield from waiting(n); check('usi chat me sawal', asked()[-1]['url'] == '' and asked()[-1]['files'] == [], asked()[-1])
 
     # a file that is not there any more

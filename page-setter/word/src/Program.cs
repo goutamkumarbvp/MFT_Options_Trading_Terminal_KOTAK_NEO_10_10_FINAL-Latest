@@ -6,6 +6,7 @@
 //   PageSetter.exe new     puts it on the desktop, into the start menu and on Windows' list of apps
 //   PageSetter.exe always  lets it start together with the computer; "always off": no longer
 //   PageSetter.exe ai      opens the page of the AI chosen in the window
+//   PageSetter.exe read    gives the text of a file, for Page Setter itself (Filter.cs)
 //   PageSetter.exe word    opens Word with an empty page, or brings the open one to the front; the exit code is 1 when there is no Word, 2 when Page Setter does not run
 using System;
 using System.Collections.Generic;
@@ -21,7 +22,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Page Setter")]
 [assembly: AssemblyProduct("Page Setter")]
-[assembly: AssemblyVersion("5.1.0.0")]
+[assembly: AssemblyVersion("6.0.0.0")]
 
 namespace PageSetter
 {
@@ -130,6 +131,7 @@ namespace PageSetter
         static int Main(string[] args)
         {
             string how = args.Length > 0 ? args[0] : "";
+            if (how == "read" && args.Length > 2) return Filter.Read(args[1], args[2]);
             SetProcessDPIAware();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -190,15 +192,16 @@ namespace PageSetter
 
         readonly Engine engine = new Engine();
         readonly Findings findings;
-        readonly Label state = new Label(), name = new Label(), news = new Label(), how = new Label(), mistakes = new Label(), files = new Label(), chip = new Label();
+        readonly Shelf shelf;
+        readonly Label state = new Label(), name = new Label(), news = new Label(), how = new Label(), mistakes = new Label(), files = new Label(), chip = new Label(), drive = new Label();
         readonly ComboBox forms = new ComboBox();
         readonly Button drop, letter;                                           // take the chosen template away; a new letter with it
-        readonly CheckBox auto = new CheckBox(), proof = new CheckBox(), numbers = new CheckBox(), always = new CheckBox();
+        readonly CheckBox auto = new CheckBox(), proof = new CheckBox(), numbers = new CheckBox(), always = new CheckBox(), share = new CheckBox();
         readonly NumericUpDown[] sides = new NumericUpDown[4];
         readonly ComboBox ai = new ComboBox();
         readonly TextBox ownName = new TextBox(), ownLink = new TextBox(), file = new TextBox();
         readonly TableLayoutPanel more = Rows(), other = Rows(), own = Rows();       // more: what stands below the news, about the page; other: right of all that, about the AI
-        readonly Button cancel, turn, none;
+        readonly Button cancel, turn, none, get, see, back;                     // get: Google's own app; see: the files; back: from a folder of the user's choice to Google Drive
         readonly NotifyIcon tray = new NotifyIcon();
         readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
         readonly EventWaitHandle show, quit;
@@ -213,6 +216,7 @@ namespace PageSetter
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
             findings = new Findings(engine);
+            shelf = new Shelf(engine, Attach);
 
             // always in sight: is Word joined, what happened last, what to do next
             TableLayoutPanel both = Rows(), all = Rows();
@@ -278,6 +282,19 @@ namespace PageSetter
             Put(other, how);
             Put(other, Line(Push("Cursor wali line AI se poochho", delegate { engine.Do(engine.AskHere); })));
 
+            Put(other, Title("Google Drive ki sari files"));
+            drive.UseMnemonic = false; drive.MaximumSize = new Size(Px(350), 0); drive.Margin = Pad(3, 0, 3, 3);
+            Put(other, drive);
+            Put(other, Line(get = Push("Drive lagao", delegate { Process.Start(Drive.App); }), see = Push("Files dekho", delegate { Files(); }), Push("Folder chuno", delegate { Folder(); }), back = Push("Google Drive par wapas", delegate { Folder(""); })));
+            share.Text = "Sawal ke saath inka data AI ko do";
+            Put(other, share);
+
+            Put(other, Title("Table bharo: Google Drive ya file se"));
+            Put(other, Hint("Word ya Excel ki table me upar heading likhein (HRMS ID, Name, PF No...), har row me ID. Baaki khane khali chhodein."));
+            Button fill = Push("Table me data bharo", delegate { engine.Do(engine.Table); });
+            fill.Margin = Pad(0, 16, 0, 0);                                     // beside the field, not beside its name
+            Put(other, Line(Field("Drive ki file ka naam (zaroori nahi)", file, 200), fill));
+
             Put(other, Title("PDF, photo, file: AI padh kar jawab de"));
             Put(other, Line(Push("File jodo", delegate { Attach(); }), none = Push("Hatao", delegate { engine.Files = new string[0]; engine.Tell("File hata di. Ab sawal bina file ke jayega."); })));
             files.UseMnemonic = false; files.ForeColor = Gray; files.MaximumSize = new Size(Px(350), 0);
@@ -286,16 +303,12 @@ namespace PageSetter
             DragEnter += delegate(object o, DragEventArgs e) { if (!guiding && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
             DragDrop += delegate(object o, DragEventArgs e) { Attach((string[])e.Data.GetData(DataFormats.FileDrop)); };
 
-            Put(other, Title("Table bharo: Google Drive ya file se"));
-            Put(other, Hint("Word ya Excel ki table me upar heading likhein (HRMS ID, Name, PF No...). Har row me ID likhein, baaki khane khali chhodein."));
-            Put(other, Line(Field("Drive ki file ka naam (zaroori nahi)", file, 200)));
-            Put(other, Line(Push("Table me data bharo", delegate { engine.Do(engine.Table); })));
             other.Margin = Pad(24, 0, 0, 0);
             both.Controls.Add(all); both.Controls.Add(other);
             Controls.Add(both);
 
             Fill();
-            auto.CheckedChanged += Changed; proof.CheckedChanged += Changed; numbers.CheckedChanged += Changed;
+            auto.CheckedChanged += Changed; proof.CheckedChanged += Changed; numbers.CheckedChanged += Changed; share.CheckedChanged += Changed;
             ai.SelectedIndexChanged += Changed; ownName.TextChanged += Changed; ownLink.TextChanged += Changed;
             forms.SelectedIndexChanged += Changed; file.TextChanged += Changed;
             NumericUpDown into = null;                                          // the one the user has clicked into
@@ -316,11 +329,12 @@ namespace PageSetter
             };
 
             tray.Icon = new Icon(Icon, SystemInformation.SmallIconSize); tray.Text = Program.Name; tray.Visible = true;
-            tray.ContextMenu = new ContextMenu(new MenuItem[] { new MenuItem("Kholo", delegate { Open(); }), new MenuItem("Galtiyan dekho", delegate { List(); }), new MenuItem("Band karo", delegate { Exit(); }), new MenuItem("-"), new MenuItem("Computer se hatao...", delegate { Process.Start(Program.Exe, "remove"); }) });
+            tray.ContextMenu = new ContextMenu(new MenuItem[] { new MenuItem("Kholo", delegate { Open(); }), new MenuItem("Galtiyan dekho", delegate { List(); }), new MenuItem("Google Drive ki files", delegate { Files(); }), new MenuItem("Band karo", delegate { Exit(); }), new MenuItem("-"), new MenuItem("Computer se hatao...", delegate { Process.Start(Program.Exe, "remove"); }) });
             tray.BalloonTipClicked += delegate { if (engine.Checker.Found.Length > 0) List(); };
             tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Open(); };
 
-            engine.Changed += delegate { try { BeginInvoke(new MethodInvoker(Fresh)); } catch (InvalidOperationException) { } };
+            ThreadStart changed = delegate { try { BeginInvoke(new MethodInvoker(Fresh)); } catch (InvalidOperationException) { } };
+            engine.Changed += changed; Drive.Changed += changed;
             Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e)
             {
                 Disk.Log(e.Exception);
@@ -343,7 +357,7 @@ namespace PageSetter
         {
             ready = false;
             Standard s = engine.S;
-            auto.Checked = s.Auto; proof.Checked = s.Proof; file.Text = s.DriveFile;
+            auto.Checked = s.Auto; proof.Checked = s.Proof; file.Text = s.DriveFile; share.Checked = s.Share;
             ai.SelectedIndex = Math.Max(0, Array.IndexOf(Ai.Names, s.Ai)); ownName.Text = s.AiName; ownLink.Text = s.AiLink;
             string[] all = Template.Names();
             form = chosen;
@@ -362,7 +376,7 @@ namespace PageSetter
             if (!ready) return;
             bool kept = true;
             Standard s = engine.S.Copy();
-            s.Auto = auto.Checked; s.Proof = proof.Checked; s.DriveFile = file.Text.Trim();
+            s.Auto = auto.Checked; s.Proof = proof.Checked; s.DriveFile = file.Text.Trim(); s.Share = share.Checked;
             s.Ai = Ai.Names[ai.SelectedIndex]; s.AiName = ownName.Text.Trim(); s.AiLink = ownLink.Text.Trim();
             if (sender is NumericUpDown || sender == numbers)
             {
@@ -425,7 +439,8 @@ namespace PageSetter
             }
         }
 
-        void Attach(string[] add)
+        /// <summary>These files go with every question from now on. False when there is none among them.</summary>
+        bool Attach(string[] add)
         {
             const int most = 10;                                                // Gemini takes no more at once
             List<string> all = new List<string>(engine.Files);
@@ -434,6 +449,33 @@ namespace PageSetter
             if (many) all.RemoveRange(most, all.Count - most);
             engine.Files = all.ToArray();
             engine.Tell(all.Count == 0 ? "Folder nahi, uske andar ki file chunein." : (many ? "Ek saath " + most + " file tak ja sakti hain, baaki nahi judi." : "File jud gayi.") + " Ab Word ya Excel me sawal likhein, jaise:\n/ai is file ka saaransh likho");
+            return all.Count > 0;
+        }
+
+        // ---------- Google Drive ----------
+        /// <summary>Opens the list of its files.</summary>
+        void Files() { shelf.Fresh(); shelf.Show(); shelf.Activate(); }
+
+        /// <summary>Lets the user choose another folder: one where Google Drive is not found, or any other one with his files.</summary>
+        void Folder()
+        {
+            using (FolderBrowserDialog d = new FolderBrowserDialog())
+            {
+                d.Description = "Woh folder chunein jiski files me data dhoondhna hai:"; d.ShowNewFolderButton = false;
+                if (engine.S.DriveFolder != "") d.SelectedPath = engine.S.DriveFolder;
+                if (d.ShowDialog(this) == DialogResult.OK) Folder(d.SelectedPath);
+            }
+        }
+
+        /// <param name="chosen">"" for Google Drive itself, wherever that is.</param>
+        void Folder(string chosen)
+        {
+            Standard s = engine.S.Copy();
+            s.DriveFolder = chosen;
+            s.Save();
+            engine.S = s;
+            Drive.Choose(chosen);
+            Fresh();
         }
 
         /// <summary>The names of the files, as many as there is room for.</summary>
@@ -470,10 +512,15 @@ namespace PageSetter
             mistakes.Text = engine.Checker.State;
             mistakes.ForeColor = engine.Checker.Found.Length > 0 ? Amber : Gray;
             if (findings.Visible) findings.Fresh();
+            if (shelf.Visible) shelf.Fresh();
+            bool there = Drive.Places.Length > 0, elsewhere = engine.S.DriveFolder != "";
+            drive.Text = Shelf.State(engine.S);
+            drive.ForeColor = there ? Green : Drive.Looked ? Amber : Gray;
+            get.Visible = !there && Drive.Looked && !elsewhere; see.Visible = there; back.Visible = elsewhere;
             if (engine.Form != form) Fill();                                    // the user has gone to a document with another template
             drop.Visible = letter.Visible = Form != "";
             string word = Ai.OwnWord(engine.S);
-            how.Text = "Word me likhein:  /ai aapka sawal   aur Enter dabayein.\nSeedha bhi:  /gpt   /claude   /gemini" + (word == "" ? "" : "   /" + word) + "\nExcel ke khane me:  ai: aapka sawal  (gpt: claude: gemini:)\nKisi bhi line ya khane par Ctrl+Alt+G bhi chalta hai.";
+            how.Text = "Word me likhein:  /ai aapka sawal   aur Enter dabayein.\nSeedha bhi:  /gpt   /claude   /gemini" + (word == "" ? "" : "   /" + word) + "\nExcel ke khane me:  ai: aapka sawal  (gpt: claude: gemini:)\nBina AI, seedha Drive se:  /drive Ram Kumar ka PF No.\nKisi bhi line ya khane par Ctrl+Alt+G bhi chalta hai.";
             own.Visible = Ai.Names[ai.SelectedIndex] == Ai.Own;
             if (engine.Guide != guiding) Guide(!guiding);
         }
@@ -533,7 +580,7 @@ namespace PageSetter
                 Fresh();
                 Rectangle r = Screen.PrimaryScreen.WorkingArea;
                 Location = new Point(r.Right - PreferredSize.Width - Px(24), r.Top + Px(60));
-                clock.Start(); engine.Start();
+                clock.Start(); engine.Start(); Drive.Start(engine.S.DriveFolder);
             }
             if (quiet) { quiet = false; on = false; }
             base.SetVisibleCore(on);

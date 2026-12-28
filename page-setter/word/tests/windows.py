@@ -61,8 +61,11 @@ def button(text):
         except win32gui.error: pass                                             # it has closed, or has nothing in it
     win32gui.EnumWindows(top, None); return all_ and all_[0]
 def press(text):
+    """With the mouse, as a user does it."""
     if not until(lambda: button(text)): raise SystemExit(f'no button "{text}"')
-    win32gui.PostMessage(button(text), win32con.BM_CLICK, 0, 0)
+    left, top, right, bottom = win32gui.GetWindowRect(button(text)); at = (left + right) // 2, (top + bottom) // 2
+    for _ in range(5): win32api.SetCursorPos(at); time.sleep(0.05)
+    for how in (win32con.MOUSEEVENTF_LEFTDOWN, win32con.MOUSEEVENTF_LEFTUP): win32api.mouse_event(how, 0, 0); time.sleep(0.05)
 def value(key, name):
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion' + key) as k: return winreg.QueryValueEx(k, name)[0]
@@ -95,7 +98,7 @@ tell('error' if bad else 'notice', 'Setup' if SETUP else 'RUN-ALL.bat', '\n'.joi
 subprocess.run([EXE, 'quit'], timeout=30)
 
 exe = os.path.join(OUT, 'tests.exe'); src = os.path.join(WORD, 'src'); shutil.copy(os.path.join(HERE, 'answer.md'), OUT)
-r = run([NET, '/nologo', '/codepage:65001', '/main:PageSetter.Tests', '/out:' + exe, *(f'/resource:{src}\\{n}.txt,{n}' for n in ('words-en', 'words-hi')), '/r:System.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', os.path.join(HERE, 'Tests.cs'), src + r'\*.cs'])
+r = run([NET, '/nologo', '/codepage:65001', '/main:PageSetter.Tests', '/out:' + exe, *(f'/resource:{src}\\{n}.txt,{n}' for n in ('words-en', 'words-hi')), '/r:System.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Xml.dll', os.path.join(HERE, 'Tests.cs'), src + r'\*.cs'])
 text = r.stdout.decode('utf-8', 'replace') + (run([exe], cwd=OUT).stdout.decode('utf-8', 'replace') if r.returncode == 0 else '')
 lines = [x for x in text.splitlines() if 'FAIL' in x or 'error' in x or re.match(r'\d+ ok', x)]; ok = r.returncode == 0 and re.search(r'^\d+ ok, 0 FAIL', text, re.M)
 if not ok: bad.append('quick checks')

@@ -5,13 +5,13 @@
 Linux or macOS with Mono, from this folder:
 
 ```sh
-mkdir -p /tmp/ps && cp answer.md /tmp/ps && mcs -langversion:3 -main:PageSetter.Tests -r:System.Drawing.dll -r:System.Windows.Forms.dll -resource:../src/words-en.txt,words-en -resource:../src/words-hi.txt,words-hi -out:/tmp/ps/tests.exe Tests.cs ../src/*.cs && mono /tmp/ps/tests.exe
+mkdir -p /tmp/ps && cp -r answer.md drive /tmp/ps && mcs -langversion:3 -main:PageSetter.Tests -r:System.Drawing.dll -r:System.Windows.Forms.dll -r:System.Xml.dll -resource:../src/words-en.txt,words-en -resource:../src/words-hi.txt,words-hi -out:/tmp/ps/tests.exe Tests.cs ../src/*.cs && mono /tmp/ps/tests.exe
 ```
 
 The program is compiled on the user's computer by the compiler that comes with Windows, which knows C# 5 at most and refuses some things that later compilers take: a name with two meanings in one block, for example. The C# compiler of Mono 3.2.8 (`mono-mcs_3.2.8+dfsg-4ubuntu4_all.deb` from old-releases.ubuntu.com) is as strict. It runs without being installed; build with it before a release:
 
 ```sh
-mono mcs.exe -langversion:3 -codepage:65001 -noconfig -nostdlib -target:winexe -out:/tmp/ps/old.exe -r:mscorlib.dll -r:System.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll ../src/*.cs      # the four from the NuGet package Microsoft.NETFramework.ReferenceAssemblies.net20
+mono mcs.exe -langversion:3 -codepage:65001 -noconfig -nostdlib -target:winexe -out:/tmp/ps/old.exe -r:mscorlib.dll -r:System.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll -r:System.Xml.dll ../src/*.cs      # the five from the NuGet package Microsoft.NETFramework.ReferenceAssemblies.net20
 ```
 
 ## The whole program against stand-ins for Word and Excel 2007 and every later version
