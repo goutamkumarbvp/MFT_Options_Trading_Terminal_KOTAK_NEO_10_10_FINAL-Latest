@@ -26,8 +26,11 @@ namespace PageSetter
         /// <summary>Why nothing can be written here, or null.</summary>
         public readonly string Shut;
 
-        /// <summary>The cells that are chosen, and what they show, when that is more than one.</summary>
+        /// <summary>The cells that are chosen, and what they show, when that is more than one: a line for each row, also for an empty one.</summary>
         public string Area, Chose = "";
+
+        /// <summary>What the cell shows.</summary>
+        public string Shows { get { return (Text.StartsWith("=") ? cell.Str("Text") : Text).Trim(); } }
 
         /// <summary>The table, after Table.</summary>
         public Grid Grid;
@@ -65,8 +68,8 @@ namespace PageSetter
             for (int r = 1; r <= high; r++)
             {
                 string line = "";
-                for (int c = 1; c <= wide; c++) line += (c > 1 ? "\t" : "") + (Plain(has[(c - 1) * high + r - 1]) == "" ? "" : all.Obj("Item", r, c).Str("Text").Trim());
-                if (line.Trim() != "") b.Append(line.TrimEnd()).Append('\n');
+                for (int c = 1; c <= wide; c++) line += (c > 1 ? "\t" : "") + (Plain(has[(c - 1) * high + r - 1]) == "" ? "" : all.Obj("Item", r, c).Str("Text").Trim().Replace('\n', ' '));
+                b.Append(line.TrimEnd()).Append('\n');
             }
             x.Chose = b.ToString().TrimEnd();
             return x;
@@ -202,13 +205,15 @@ namespace PageSetter
         public string Key { get { return Place + "\n" + Text; } }
 
         /// <summary>Puts the answer beside the question when it is one line, else below it, and never over anything. Returns why that has to wait, or null.</summary>
-        public string Answer(Question open, List<Block> blocks, Standard s)
+        /// <param name="same">For work on the text in cells: what comes beside each row of them. Null for any other answer.</param>
+        public string Answer(Question open, List<Block> blocks, List<string[]> same, Standard s)
         {
-            List<string[]> rows = new List<string[]>();
+            List<string[]> rows = same ?? new List<string[]>();
             List<int> heads = new List<int>();
             int across = 1;
             bool table = false;
-            foreach (Block b in blocks)
+            foreach (string[] r in rows) across = Math.Max(across, r.Length);
+            if (same == null) foreach (Block b in blocks)
             {
                 if (rows.Count > 0 && (table || b.Rows != null)) rows.Add(new string[] { "" });        // before and after a table
                 table = b.Rows != null;
@@ -223,7 +228,7 @@ namespace PageSetter
             if (rows.Count == 0) return null;
 
             W own = open.Area == null ? Find(open.Typed).Obj("MergeArea") : sheet.Obj("Range", open.Area), q = own.Obj("Item", 1, 1), to = open.Spot == null ? null : sheet.Obj("Range", open.Spot);       // that is known when it was begun, and Excel was busy then
-            bool beside = rows.Count > 1 || across > 1;
+            bool beside = same == null && (rows.Count > 1 || across > 1);       // where it is not tried first
             bool into = open.Area != null && Array.TrueForAll<object>(own.All("Formula"), delegate(object x) { return Plain(x) == ""; });       // the chosen cell is empty: it is for the answer
             for (int i = into ? -1 : 0; i < 2 && to == null; i++)
             {

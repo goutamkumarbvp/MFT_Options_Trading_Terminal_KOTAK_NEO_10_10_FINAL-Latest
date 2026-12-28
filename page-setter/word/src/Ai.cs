@@ -167,7 +167,8 @@ namespace PageSetter
         public string Area;                                                     // asked beside the sheet: the cells that were chosen, beside or below which the answer goes, or into them
         public bool More;                                                       // no question at all: one more answer from the chat beside Word, for where the cursor is
         public Work Work;                                                       // what is to be done with text that is in Word already, or null
-        public string Old;                                                      // that text
+        public string Old;                                                      // that text, a line for each paragraph, or for each row of cells
+        public bool Cells;                                                      // it is from more than one cell of Excel
         public int Cursor;                                                      // where the user was in the document
         public string Wrong;                                                    // why there will be no answer
         public bool Given;                                                      // they are there: the question itself is what the user has to paste now

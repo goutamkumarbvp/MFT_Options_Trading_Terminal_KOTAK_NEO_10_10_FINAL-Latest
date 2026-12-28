@@ -1,6 +1,6 @@
 """An AI on this computer, played here as Ollama talks: the answer comes without a copy. Then work on text that stands in the page already, with it and with an AI in the browser.
 With "alone" as data: without the parts that need a browser. With "more": it talks as LM Studio does; tables, mistakes and files, and one at an address of the user's own.
-With "model": Ollama is not there, then closed, then without a model."""
+With "model": Ollama is not there, then closed, then without a model. With "table": data for a table in Word and in Excel, another model, and work on cells."""
 from user import *
 from fakeexcel import Book, Sheet, xl
 import http.server, shutil, threading
@@ -42,6 +42,7 @@ class Empty(Ollama):                                                            
         except OSError: pass
 def serve(kind, port): server = http.server.ThreadingHTTPServer(('127.0.0.1', port), kind); threading.Thread(target=server.serve_forever, daemon=True).start()
 def window_(): h = find(None, 'AI se poochho'); return h if h and win32gui.IsWindowVisible(h) else 0
+def dialog(): h = find('#32770', 'Page Setter'); return h if h and win32gui.IsWindowVisible(h) else 0       # not one of Windows itself
 def write(text):
     f = next(h for t, h, r, v in controls(window_()) if 'EDIT' in win32gui.GetClassName(h).upper()); r = win32gui.GetWindowRect(f); at(r[0] + 20, r[1] + 12, f); yield 0.4
     for c in text: keys(c.upper())
@@ -53,14 +54,14 @@ def menu(button, down):
     for i in range(down): win32api.keybd_event(0x28, 0, 0, 0); win32api.keybd_event(0x28, 0, 2, 0); yield 0.05
     yield 0.2; win32api.keybd_event(0x0D, 0, 0, 0); win32api.keybd_event(0x0D, 0, 2, 0); yield from until(lambda: not shown()); yield 0.4
     if shown(): print('open again'); win32api.keybd_event(0x1B, 0, 0, 0); win32api.keybd_event(0x1B, 0, 2, 0); yield 0.2        # Wine gives the Enter to the button too
-FIX, SHORT, ENGLISH, PAGE = 1, 4, 7, 10                                          # their places in the list of the box
+FIX, SHORT, HINDI, ENGLISH, PAGE = 1, 4, 6, 7, 10                                          # their places in the list of the box
 def said(text): return any(v and text in t for t, h, r, v in controls(window_() or panel()))
 def story():
     d = Doc('Document1'); yield from until(lambda: find('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from until(window_, 25); yield from until(lambda: said('Naya page set hai')); yield 0.5        # until then it still grows
     texts = lambda: [p['text'] for p in d.dump()]; has = lambda *x: until(lambda: all(i in texts() for i in x), 12)
     def pick(a, b=None): app.front(d); i = texts().index(a); j = texts().index(b or a); u.click(d.main.start(i) + (0 if b else 2), d.main.start(j) + 3 if b else None); return until(window_)
     # none is running: it says so, and the question stays
-    n = 6; yield from menu('Aur AI ▼', n); dialog = lambda: next((h for h in tops() if win32gui.GetClassName(h) == '#32770' and win32gui.IsWindowVisible(h)), 0); yield from until(dialog, 12); check('list se bhi: Ollama lagane ko poocha', dialog()); click('&No', of=dialog()); yield 0.6; app.front(d); yield from until(window_); yield from until(lambda: any(v and t == 'Computer ka AI' for t, h, r, v in controls(window_()))); check('list se chuna', any(v and t == 'Computer ka AI' for t, h, r, v in controls(window_())), controls(window_()))
+    n = 6; yield from menu('Aur AI ▼', n); yield from until(dialog, 12); check('list se bhi: Ollama lagane ko poocha', dialog()); click('&No', of=dialog()); yield 0.6; app.front(d); yield from until(window_); yield from until(lambda: any(v and t == 'Computer ka AI' for t, h, r, v in controls(window_()))); check('list se chuna', any(v and t == 'Computer ka AI' for t, h, r, v in controls(window_())), controls(window_()))
     yield from write('bharat ki rajdhani'); yield from until(lambda: said('Ollama ya LM Studio kholein'), 12); check('AI band hai: bataya', said('chalta hua AI nahi mila') and not asked(), [t for t, h, r, v in controls(window_())])
     # it is started, and the question asked again
     serve(Ollama, 11434); yield 1
@@ -109,8 +110,22 @@ def more():
     # one of the user's own, in the office's network
     serve(Studio, 8123); yield from choose('Apna AI app'); yield from fill('Naam', 'Daftar AI'); yield from fill('Website link ya .exe ka path', 'http://127.0.0.1:8123/v1'); n = len(got); app.front(e); v.click(e.main.end - 1); yield 0.5; yield from v.line('/daftarai woh kaun hai'); yield from until(lambda: any('Gita' in p['text'] for p in e.dump()), 14)
     yield from settled(); check('apna AI, apne address par', len(got) > n and any(p['text'] == 'Gita Kumari.' for p in e.dump()) and seen('Daftar AI ka jawab Word me aa gaya'), ([p['text'] for p in e.dump()], news())); uniform(e, 'apna AI')
+def table():
+    d = Doc('Document1'); app.show(d); u = User(d); yield from ready(4); serve(Ollama, 11434); yield from window(); yield from choose('Computer ka AI'); f = os.path.expandvars(r'%USERPROFILE%\Documents\Soochi.txt'); open(f, 'w', encoding='utf-8').write('Asha Devi ka PF number 501 hai. Woh Gaya me hain.\n')
+    SAYS['| 501 |'] = ['Yeh rahi table:\n\n| PF No. | Name | Office |\n|---|---|---|\n| 501 | Asha Devi | Gaya |\n']; row = lambda: [p['text'] for p in d.dump() if p['cell']][4:7]; t = Table_(3)
+    app.front(d); d.main.paras = [P('Staff ki soochi'), *[x for r, line in enumerate([['PF No.', 'Name', 'Office'], ['501', '', '']]) for x in [*[P(c, cell=(t, r, i), mark='\a') for i, c in enumerate(line)], P(cell=(t, r, -1), mark='\a')]], P(), P()]; yield from settled(6); print(d.dump())
+    click(BUTTON); yield from until(lambda: seen('nahi dekh sakta')); check('koi file nahi: File jodo batata hai', seen("Computer ka AI Google Drive me nahi dekh sakta. 'File jodo'") and not got and not d.main.marks, (news(), got))
+    # the file has the data, but not as a table: so the AI reads it
+    yield from pick(f); app.front(d); yield 0.4; click(BUTTON); yield from until(lambda: 'Gaya' in row(), 12); yield from settled(); check('Word ki table bhari, bina copy', row() == ['501', 'Asha Devi', 'Gaya'] and not asked(), (d.dump(), news())); check('file ka text AI ko gaya', got and 'Asha Devi ka PF number 501 hai' in got[-1]['q'] and '| 501 |  |  |' in got[-1]['q'], got and got[-1]['q']); check('milaan karne ko kaha', seen('khane bhar gaye') and seen('milaan'), news()); uniform(d, 'bhari hui table')
+    s = Sheet('Staff', [['PF No.', 'Name', 'Office'], ['501', '', '']]); k = Book(r'C:\Data\Staff.xlsx', s); xl.open(k); s.click('E5'); yield from until(lambda: seen('Excel khula hai')); s.click('A2'); yield 0.6; n = len(got); click(BUTTON); yield from until(lambda: len(got) > n); s.click('E7'); yield from until(lambda: s['C2'] != '', 12); yield 0.4
+    check('Excel ki table bhari, bina copy', [s['B2'], s['C2']] == ['Asha Devi', 'Gaya'] and s.active == (7, 5), (s.rows(), s.active, news()))
+    # another of the models; and work on the text in cells
+    click('Hatao'); yield 0.4; xl.front(k); s.click('E9'); yield from until(window_); yield from menu('Aur AI ▼', 7); yield from until(window_); yield from write('yeh kaun hai'); yield from until(lambda: got[-1]['q'].startswith('yeh kaun hai'), 12); check('doosra model chuna', got[-1]['model'] == 'qwen3:4b', got[-1]); yield from until(lambda: 'Gita Kumari.' in str(s.rows())); check('jawab chune hue khane se', 'Gita Kumari.' in str(s.rows()), s.rows())
+    s['E15'] = 'Ram have went home.'; s.click('E15'); yield 0.6; yield from menu('Text par kaam ▼', FIX); yield from until(lambda: 'Ram has gone home.' in str(s.rows()), 12); check('khane ka text theek hua, purana bacha', s['E15'] == 'Ram have went home.' and s['F15'] == 'Ram has gone home.', (s.rows(), news()))
+    SAYS['Sabzi'] = ['Here is the translation:\n\n', 'सब्जी और फल\n', '**दूध**\t2 लीटर']; s['H20'] = 'Sabzi aur phal'; s['H22'] = 'Doodh'; s['I22'] = '2 litre'; s.active = (20, 8); s.chosen = [(20, 8, 22, 9)]; yield 0.6; yield from menu('Text par kaam ▼', HINDI); yield from until(lambda: 'दूध' in str(s.rows()), 12)
+    check('kai khane: har jawab apne khane ke bagal me', [s[c] for c in ('J20', 'J21', 'J22', 'K22', 'H20', 'H22')] == ['सब्जी और फल', '', 'दूध', '2 लीटर', 'Sabzi aur phal', 'Doodh'], (s.rows(), got[-1]['q'], news()))
 def model():
-    d = Doc('Document1'); app.show(d); u = User(d); yield from ready(4); yield from window(); texts = lambda: [p['text'] for p in d.dump()]; dialog = lambda: next((h for h in tops() if win32gui.GetClassName(h) == '#32770' and win32gui.IsWindowVisible(h)), 0); asks = lambda: ' '.join(t for t, h, r, v in controls(dialog())) if dialog() else ''
+    d = Doc('Document1'); app.show(d); u = User(d); yield from ready(4); yield from window(); texts = lambda: [p['text'] for p in d.dump()]; asks = lambda: ' '.join(t for t, h, r, v in controls(dialog())) if dialog() else ''
     def press_(b): click(b, of=dialog()); yield from until(lambda: not dialog()); yield 0.5
     # there is none: it offers the page of Ollama
     yield from choose('Computer ka AI'); click('AI kholo'); click('AI kholo'); yield from until(dialog, 12); check('AI nahi: Ollama lagane ko poocha', 'Ollama lagana hai' in asks(), asks()); yield from press_('&No'); yield 0.6; check('No: na page khula, na dobara poocha', not asked() and not dialog() and seen('chalta hua AI nahi mila'), (asked(), asks(), news()))
@@ -125,5 +140,5 @@ def model():
     yield from until(lambda: seen('taiyar hai'), 20); check('model taiyar', seen('Computer ka AI taiyar hai') and len(Empty.pulls) == 2, (news(), Empty.pulls))
     app.front(d); u.click(d.main.end - 1); yield from u.line('/computer yeh kaun hai'); yield from until(lambda: 'Gita Kumari.' in texts(), 12); yield from settled(); check('ab jawab bhi aaya', 'Gita Kumari.' in texts() and got and got[-1]['model'] == 'gemma3:4b', (texts(), news()))
 HOME = os.path.expandvars(r'%LOCALAPPDATA%\Programs\Ollama'); WHICH = os.environ.get('PS_DATA')
-try: check('poora hua', run(more() if WHICH == 'more' else model() if WHICH == 'model' else story(), 200)); finish()
+try: check('poora hua', run({'more': more, 'model': model, 'table': table}.get(WHICH, story)(), 200)); finish()
 finally: WHICH == 'model' and shutil.rmtree(HOME, True)

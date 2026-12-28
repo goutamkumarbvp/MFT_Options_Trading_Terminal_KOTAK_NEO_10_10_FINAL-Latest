@@ -700,7 +700,7 @@ namespace PageSetter
             if (why == null)
             {
                 W.Patience = 10000;                                             // not only a part of it
-                if (data == null) why = x.Answer(open, Blocks(), S);
+                if (data == null) why = x.Answer(open, Blocks(), Beside(), S);
                 else
                 {
                     x = x.Table();
@@ -978,10 +978,11 @@ namespace PageSetter
                 if (x.Shut != null) { Tell(x.Shut); return; }
                 if (q.Work != null)
                 {
-                    q.Old = x.Chose != "" ? x.Chose : x.Text.Trim();
+                    q.Cells = x.Chose != "";
+                    q.Old = q.Cells ? x.Chose : x.Shows;
                     if (q.Work.Page || q.Old == "") { Tell("Excel me pehle wo khane chunein jinke text par kaam karna hai, phir dobara dabayein."); return; }
                 }
-                else if (x.Chose != "") q.Text += "\n\n" + x.Chose;
+                else if (x.Chose != "") q.Text += "\n\n" + Regex.Replace(x.Chose, "\n{2,}", "\n").Trim('\n');
                 if (!Ready(q.To)) return;
                 q.Sheet = x.Place; q.Typed = x.Text; q.Area = x.Area;
                 Forget(null);
@@ -1462,33 +1463,65 @@ namespace PageSetter
 
         static readonly Regex number = new Regex(@"^\s*(?:[-*+•]|\d{1,4}[.)])\s+");
 
+        /// <summary>The answer as other words for a text: a line for each of its lines that is not empty, without what some AIs put around them. Null when they are not as many, or something else.</summary>
+        List<string> Lines(string text)
+        {
+            string[] was = Array.FindAll(text.Split('\r', '\n'), delegate(string x) { return x.Trim() != ""; });
+            List<string> lines = Reader.Lines(open.Answer.Replace("\r\n", "\r").Replace('\n', '\r'));
+            lines.RemoveAll(delegate(string x) { return x.Trim() == ""; });
+            if (lines.Count == was.Length + 1 && lines[0].TrimEnd().EndsWith(":")) lines.RemoveAt(0);       // "Here is the corrected text:"
+            if (lines.Count != was.Length) return null;
+            for (int i = 0; i < was.Length; i++)
+            {
+                string line = lines[i] = lines[i].Trim();
+                if (line == was[i].Trim()) continue;                            // left as it is: no star or bracket in it means anything
+                if (Regex.IsMatch(line, "^[\"“].*[\"”]$") && !Regex.IsMatch(was[i], "^\\s*[\"“]")) line = line.Substring(1, line.Length - 2);
+                string[] parts = line.Split('\t');
+                for (int p = 0; p < parts.Length; p++)
+                {
+                    if (parts[p].Trim() == "") continue;
+                    List<Block> b = Answer.Markdown(parts[p]);
+                    if (b.Count != 1 || b[0].Rows != null) return null;
+                    parts[p] = (b[0].Kind == "li" && number.IsMatch(was[i]) ? number.Match(parts[p]).Value : "") + b[0].Text;
+                }
+                lines[i] = string.Join("\t", parts);
+            }
+            return lines;
+        }
+
+        /// <summary>That for the cells of Excel, by rows: each comes beside its own. Null when the answer is not of that kind.</summary>
+        List<string[]> Beside()
+        {
+            List<string> lines = open.Work != null && open.Work.Instead ? Lines(open.Old) : null;
+            if (lines == null) return null;
+            List<string[]> all = new List<string[]>();
+            if (!open.Cells) { all.Add(new string[] { string.Join("\n", lines.ToArray()) }); return all; }
+            int i = 0;
+            foreach (string old in open.Old.Split('\n'))
+            {
+                string[] now = old == "" ? new string[] { "" } : lines[i++].Split('\t');
+                if (now.Length != old.Split('\t').Length) return null;
+                all.Add(now);
+            }
+            return all;
+        }
+
         /// <summary>The paragraphs of a text that the answer is to take the place of, from the last to the first, each with its new words. Null when that is not to be, or not that simple: then the answer goes below, and nothing of the user's gets lost.</summary>
         List<KeyValuePair<W, string>> Over(W doc, W r)
         {
             if (open.Work == null || !open.Work.Instead) return null;
             string now = r.Str("Text");
             if (Plain(r) != open.Old || Regex.IsMatch(now, @"[\x00-\x08\x0B\x0C\x0E-\x1F]") || Setter.Drawn(r) + r.Obj("Fields").Int("Count") > 0) return null;       // changed meanwhile, or with a picture, a link or a line break in it
-            List<string> lines = Reader.Lines(open.Answer.Replace("\r\n", "\r").Replace('\n', '\r'));
-            lines.RemoveAll(delegate(string x) { return x.Trim() == ""; });
-            int many = Array.FindAll(now.Split('\r'), delegate(string x) { return x.Trim() != ""; }).Length;
-            if (lines.Count == many + 1 && lines[0].TrimEnd().EndsWith(":")) lines.RemoveAt(0);       // "Here is the corrected text:"
+            List<string> lines = Lines(now);
+            if (lines == null) return null;
             List<KeyValuePair<W, string>> all = new List<KeyValuePair<W, string>>();
             int at = r.Int("Start"), i = 0;
             foreach (string old in now.Split('\r'))
             {
-                if (old.Trim() != "")
-                {
-                    if (i == lines.Count) return null;
-                    string line = lines[i++].Trim();
-                    if (Regex.IsMatch(line, "^[\"“].*[\"”]$") && !Regex.IsMatch(old, "^\\s*[\"“]")) line = line.Substring(1, line.Length - 2);
-                    string mark = number.Match(line).Value;
-                    List<Block> b = Answer.Markdown(line);
-                    if (b.Count != 1 || b[0].Rows != null) return null;
-                    all.Insert(0, new KeyValuePair<W, string>(doc.Obj("Range", at, at + old.Length), (b[0].Kind == "li" && number.IsMatch(old) ? mark : "") + b[0].Text));
-                }
+                if (old.Trim() != "") all.Insert(0, new KeyValuePair<W, string>(doc.Obj("Range", at, at + old.Length), lines[i++]));
                 at += old.Length + 1;
             }
-            return i == lines.Count ? all : null;
+            return all;
         }
 
         /// <summary>Gives a text other words. Where only some of the old ones were bold, the new ones are not: Word would take that from the first letter for all of them.</summary>
