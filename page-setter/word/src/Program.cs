@@ -22,7 +22,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Page Setter")]
 [assembly: AssemblyProduct("Page Setter")]
-[assembly: AssemblyVersion("6.0.0.0")]
+[assembly: AssemblyVersion("6.1.0.0")]
 
 namespace PageSetter
 {
@@ -193,10 +193,11 @@ namespace PageSetter
         readonly Engine engine = new Engine();
         readonly Findings findings;
         readonly Shelf shelf;
+        readonly Box box;
         readonly Label state = new Label(), name = new Label(), news = new Label(), how = new Label(), mistakes = new Label(), files = new Label(), chip = new Label(), drive = new Label();
         readonly ComboBox forms = new ComboBox();
         readonly Button drop, letter;                                           // take the chosen template away; a new letter with it
-        readonly CheckBox auto = new CheckBox(), proof = new CheckBox(), numbers = new CheckBox(), always = new CheckBox(), share = new CheckBox();
+        readonly CheckBox auto = new CheckBox(), proof = new CheckBox(), numbers = new CheckBox(), always = new CheckBox(), share = new CheckBox(), popup = new CheckBox();
         readonly NumericUpDown[] sides = new NumericUpDown[4];
         readonly ComboBox ai = new ComboBox();
         readonly TextBox ownName = new TextBox(), ownLink = new TextBox(), file = new TextBox();
@@ -209,6 +210,7 @@ namespace PageSetter
         int later, known;                                                       // known: the mistakes the user has been told about
         string form;                                                            // the template of the document in front, as last heard from the engine
         DateTime warned;
+        Point before;                                                           // where it was before it became the guide
 
         public Panel(EventWaitHandle show, EventWaitHandle quit, bool quiet) : base("Page Setter")
         {
@@ -217,6 +219,7 @@ namespace PageSetter
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
             findings = new Findings(engine);
             shelf = new Shelf(engine, Attach);
+            box = new Box(engine, delegate(string to) { ai.SelectedIndex = Array.IndexOf(Ai.Names, to); if (to == Ai.Own && engine.S.AiLink == "") Open(); return true; }, delegate(bool on) { return popup.Checked = on; }, Attach);
 
             // always in sight: is Word joined, what happened last, what to do next
             TableLayoutPanel both = Rows(), all = Rows();
@@ -280,7 +283,9 @@ namespace PageSetter
             Put(other, own);
             how.UseMnemonic = false; how.MaximumSize = new Size(Px(350), 0);
             Put(other, how);
-            Put(other, Line(Push("Cursor wali line AI se poochho", delegate { engine.Do(engine.AskHere); })));
+            Put(other, Line(Push("Cursor wali line AI se poochho", delegate { engine.Do(engine.AskHere); }), Push("AI ka box", delegate { box.Open(); })));
+            popup.Text = "Word, Excel file khulte hi AI ka box kholo";
+            Put(other, popup);
 
             Put(other, Title("Google Drive ki sari files"));
             drive.UseMnemonic = false; drive.MaximumSize = new Size(Px(350), 0); drive.Margin = Pad(3, 0, 3, 3);
@@ -308,7 +313,7 @@ namespace PageSetter
             Controls.Add(both);
 
             Fill();
-            auto.CheckedChanged += Changed; proof.CheckedChanged += Changed; numbers.CheckedChanged += Changed; share.CheckedChanged += Changed;
+            auto.CheckedChanged += Changed; proof.CheckedChanged += Changed; numbers.CheckedChanged += Changed; share.CheckedChanged += Changed; popup.CheckedChanged += Changed;
             ai.SelectedIndexChanged += Changed; ownName.TextChanged += Changed; ownLink.TextChanged += Changed;
             forms.SelectedIndexChanged += Changed; file.TextChanged += Changed;
             NumericUpDown into = null;                                          // the one the user has clicked into
@@ -329,7 +334,7 @@ namespace PageSetter
             };
 
             tray.Icon = new Icon(Icon, SystemInformation.SmallIconSize); tray.Text = Program.Name; tray.Visible = true;
-            tray.ContextMenu = new ContextMenu(new MenuItem[] { new MenuItem("Kholo", delegate { Open(); }), new MenuItem("Galtiyan dekho", delegate { List(); }), new MenuItem("Google Drive ki files", delegate { Files(); }), new MenuItem("Band karo", delegate { Exit(); }), new MenuItem("-"), new MenuItem("Computer se hatao...", delegate { Process.Start(Program.Exe, "remove"); }) });
+            tray.ContextMenu = new ContextMenu(new MenuItem[] { new MenuItem("Kholo", delegate { Open(); }), new MenuItem("AI se poochho", delegate { box.Open(); }), new MenuItem("Galtiyan dekho", delegate { List(); }), new MenuItem("Google Drive ki files", delegate { Files(); }), new MenuItem("Band karo", delegate { Exit(); }), new MenuItem("-"), new MenuItem("Computer se hatao...", delegate { Process.Start(Program.Exe, "remove"); }) });
             tray.BalloonTipClicked += delegate { if (engine.Checker.Found.Length > 0) List(); };
             tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Open(); };
 
@@ -357,7 +362,7 @@ namespace PageSetter
         {
             ready = false;
             Standard s = engine.S;
-            auto.Checked = s.Auto; proof.Checked = s.Proof; file.Text = s.DriveFile; share.Checked = s.Share;
+            auto.Checked = s.Auto; proof.Checked = s.Proof; file.Text = s.DriveFile; share.Checked = s.Share; popup.Checked = s.Popup;
             ai.SelectedIndex = Math.Max(0, Array.IndexOf(Ai.Names, s.Ai)); ownName.Text = s.AiName; ownLink.Text = s.AiLink;
             string[] all = Template.Names();
             form = chosen;
@@ -376,7 +381,7 @@ namespace PageSetter
             if (!ready) return;
             bool kept = true;
             Standard s = engine.S.Copy();
-            s.Auto = auto.Checked; s.Proof = proof.Checked; s.DriveFile = file.Text.Trim(); s.Share = share.Checked;
+            s.Auto = auto.Checked; s.Proof = proof.Checked; s.DriveFile = file.Text.Trim(); s.Share = share.Checked; s.Popup = popup.Checked;
             s.Ai = Ai.Names[ai.SelectedIndex]; s.AiName = ownName.Text.Trim(); s.AiLink = ownLink.Text.Trim();
             if (sender is NumericUpDown || sender == numbers)
             {
@@ -512,6 +517,8 @@ namespace PageSetter
             mistakes.Text = engine.Checker.State;
             mistakes.ForeColor = engine.Checker.Found.Length > 0 ? Amber : Gray;
             if (findings.Visible) findings.Fresh();
+            if (box.Visible) box.Fresh();
+            if (engine.Wanted) { engine.Wanted = false; box.Open(); }
             if (shelf.Visible) shelf.Fresh();
             bool there = Drive.Places.Length > 0, elsewhere = engine.S.DriveFolder != "";
             drive.Text = Shelf.State(engine.S);
@@ -529,6 +536,7 @@ namespace PageSetter
         void Guide(bool on)
         {
             guiding = on;
+            if (on) before = Location;
             more.Visible = other.Visible = !on;
             if (on)
             {
@@ -537,6 +545,9 @@ namespace PageSetter
                 if (WindowState == FormWindowState.Minimized) Native.ShowWindow(Handle, 4);        // without taking the keyboard from the browser
             }
             SetWindowPos(Handle, new IntPtr(on ? -1 : -2), 0, 0, 0, 0, 0x13);
+            Rectangle beside = Browser.Place;
+            if (!on) Location = before;
+            else if (beside.Width > 0) Location = new Point(beside.Left - Width - Px(8), beside.Top + Px(60));        // beside the AI, not over it
             if (!on && wasHidden) Hide();
         }
 
@@ -548,6 +559,7 @@ namespace PageSetter
             if (show.WaitOne(0, false)) Open();
             bool front = Native.InFront;                                        // Ctrl+Alt+G is ours only while the user is in Word or Excel
             if (front != key) { if (front) RegisterHotKey(Handle, 1, 3, 'G'); else UnregisterHotKey(Handle, 1); key = front; }
+            box.Follow();
             Warn();
             if (later > 0 && --later == 0) engine.Do(engine.Pages);
         }

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -134,6 +135,7 @@ namespace PageSetter
         volatile Question open;
         long pasted;                                                            // when the user has pasted the files in the AI, or 0
         IntPtr joined, chat;                                                    // the window of Word that lets us in; the one in which the AI has answered a question with files
+        Ai talk;                                                                // the one in the window beside Word, once it has answered: what the user copies there from then on comes too
         string about;                                                           // which AI, and which files
         string model, found = "";                                               // the document that has just become a template; what was found in the file of a new one
         uint clip;
@@ -307,6 +309,7 @@ namespace PageSetter
             IntPtr front = Native.FrontWindow;
             for (; ; )
             {
+                Browser.Settle();
                 bool idle = next >= 500 && Environment.TickCount - Native.Input > 3000;
                 if (wake.WaitOne(idle ? 100 : 15, false) || stopped) return;
                 long passed = Time - from;
@@ -314,7 +317,7 @@ namespace PageSetter
                 if (passed >= next || Time < soon && !press && passed > 30) return;
                 if (other && Native.InFront) return;
                 uint n = Native.ClipboardNumber;
-                if (open != null && n != clip && n == copied) return;           // the browser has finished writing it
+                if ((open != null || talk != null) && n != clip && n == copied) return;           // the browser has finished writing it
                 copied = n;
                 if (passed >= 500 && Native.Input != input && Native.InFront) return;
             }
@@ -607,7 +610,7 @@ namespace PageSetter
         /// <summary>What else has to do with Excel, whether Word is open or not: a wish while Excel was used last, and the answer to a question from there. False when there is nothing.</summary>
         bool Sheets()
         {
-            bool asked = open != null && open.Sheet != null, order = (now == new Order(Table) || now == new Order(AskHere)) && Native.ExcelWindow() != IntPtr.Zero || asked && now == new Order(Forget);
+            bool asked = open != null && open.Sheet != null, order = (now == new Order(Table) || now == new Order(AskHere) || now == new Order(Written)) && Native.ExcelWindow() != IntPtr.Zero || asked && now == new Order(Forget);
             if (!order && !asked) return false;
             W.Patience = 1000;
             try
@@ -645,12 +648,12 @@ namespace PageSetter
             {
                 Excel t = x.Table();
                 if (!table && x.Text.Trim() != "" && (t.Grid.Problem != null || !t.Grid.Ids)) q = new Question(x.Text.Trim(), Ai.Chosen(S));
-                else if (t.Grid.Problem != null) { Tell(t.Grid.Problem); return; }
+                else if (t.Grid.Problem != null) { if (table) Tell(t.Grid.Problem); else Popup(); return; }
                 else
                 {
                     if (Direct(t)) return;
                     if (sheet != t.Sheet) { sheet = t.Sheet; rows.Clear(); }
-                    x = t; q = Wanted(t.Grid, rows);
+                    x = t; q = Missing(t.Grid, rows);
                 }
             }
             Ask(x, q);
@@ -683,7 +686,12 @@ namespace PageSetter
         {
             List<List<string[]>> data = open.Rows == null ? null : Tables();
             if (data == null && open.Rows != null) return true;
-            Excel x = Excel.At(open.Sheet);
+            Excel x = open.Sheet == "" ? Excel.Marked() : Excel.At(open.Sheet);
+            if (open.Sheet == "")
+            {
+                if (x == null) { Forget(null); Tell("Excel me koi sheet khuli nahi hai. Jawab abhi copy kiya hua hai: jahan chahiye wahan Ctrl+V dabayein."); return true; }
+                open.Sheet = x.Place; open.Typed = x.Text; open.Area = x.Area;
+            }
             string[] at = open.Sheet.Split('\n');
             string why = x == null ? "Excel me file '" + Path.GetFileName(at[0]) + "' ki sheet '" + at[1] + "' kholein, " + (data == null ? "jawab usme apne aap aa" : "data usme apne aap bhar") + " jayega." : x.Shut;
             if (why == null)
@@ -701,7 +709,7 @@ namespace PageSetter
             }
             if (why != null) { Tell("Jawab aa gaya hai. " + why); return false; }
             if (data == null) { cells.Remove(open.Sheet + "\n" + open.Typed); Tell(open.To.Name + " ka jawab Excel me aa gaya." + Source(open) + " Naye khane chune hue hain, na chahiye to Delete dabayein."); }
-            open = null; Guide = false; tries = 0;
+            talk = open.To; open = null; Guide = false; tries = 0;
             Raise();
             return true;
         }
@@ -738,7 +746,7 @@ namespace PageSetter
                 {
                     W line = Asked(w, d.From, done);
                     int size = d.End;
-                    if (line != null) Ask(w, line, Question.In(Line(line), S));
+                    if (line != null) Ask(w, line, Question.In(Line(line), S), true);
                     else if (d.Ours && S.Auto && Free(w)) size -= Part(w, d.From, done, false).Removed;
                     else if (!d.Ours && w.Doc.Obj("Paragraphs").Int("Count") > d.Count) d.All = d.Typing = true;       // a new line, not just a corrected word
                     d.From = -1;
@@ -901,7 +909,7 @@ namespace PageSetter
             }
             List<string> next = Checker.Unread(Checker.Text(part));
             if (next.Count == 0) Tell("AI yeh sab jaanch chuka hai.");
-            else Ask(w, part, new Question(next, Ai.Chosen(S)));
+            else Ask(w, part, new Question(next, Ai.Chosen(S)), true);
         }
 
         // ---------- questions ----------
@@ -932,9 +940,52 @@ namespace PageSetter
             string text = r.Str("Text").Replace('\r', '\n').Replace('\v', '\n').Replace("\a", "").Trim();
             Question q = Question.In(text, S);
             if (q == null && !chosen && w.Sel.Yes("Information", 12) && Data(w, w.Sel.Obj("Tables").Obj("Item", 1), true) == null) return;
-            if (text == "") { Tell("Pehle Word me sawal likhein, phir usi line par rehkar poochhein."); return; }
-            Ask(w, r, q ?? new Question(text, Ai.Chosen(S)));
+            if (text == "") { Popup(); return; }
+            Ask(w, r, q ?? new Question(text, Ai.Chosen(S)), true);
             w.Seen.From = -1; Remember(w, w.Seen, w.Seen.End);
+        }
+
+        // ---------- the small window beside the page ----------
+        /// <summary>There is nothing to ask at the cursor: the user is to write his question in the small window.</summary>
+        public volatile bool Wanted;
+        void Popup() { Tell("Apna sawal chhote box me likhein, phir Enter dabayein."); Wanted = true; Raise(); }
+
+        Question written;                                                       // what the user has written there
+        ThreadStart taken;                                                      // to be called when it is on its way
+
+        /// <summary>Asks what the user has written in the small window. The answer goes to where the cursor is.</summary>
+        /// <param name="ai">Null for the chosen one.</param>
+        public void Ask(string text, string ai, ThreadStart done)
+        {
+            Question q = new Question(text, ai == null ? Ai.Chosen(S) : Ai.Called("drive", S));
+            lock (orders) { written = q; taken = done; Do(Written); }
+        }
+
+        /// <param name="w">Null when Excel was used last.</param>
+        void Written(Here w)
+        {
+            Question q = written, old = open;
+            if (w == null)
+            {
+                Excel x = Excel.Marked();
+                if (x == null) { Tell("Excel me koi sheet khuli nahi dikhi. File kholein aur khane par click karein."); return; }
+                if (x.Shut != null) { Tell(x.Shut); return; }
+                if (!Ready(q.To)) return;
+                if (x.Chose != "") q.Text += "\n\n" + x.Chose;
+                q.Sheet = x.Place; q.Typed = x.Text; q.Area = x.Area;
+                Forget(null);
+                Send(q);
+            }
+            else
+            {
+                if (w.Cursor < 0) { Tell("Pehle page ke text me click karein, header ya text box me nahi: jawab wahin aayega."); return; }
+                W r = w.Sel.Obj("Range");
+                string chose = r.Int("End") > r.Int("Start") ? r.Str("Text").Replace('\r', '\n').Replace('\v', '\n').Replace("\a", "\t").Trim() : "";
+                if (chose != "") q.Text += "\n\n" + chose;                      // what is selected in the page belongs to the question
+                Ask(w, r, q, chose != "");
+                w.Seen.From = -1; Remember(w, w.Seen, w.Seen.End);
+            }
+            if (open != old && open != null) taken();
         }
 
         /// <summary>Asks for the data that is missing in the table the cursor is in, or in the only one there is.</summary>
@@ -963,13 +1014,13 @@ namespace PageSetter
                 Told(l, " Ek baar asli file se milaan kar lein.");
                 return null;
             }
-            Ask(w, table.Obj("Range"), Wanted(g, w.Seen.Asked));
+            Ask(w, table.Obj("Range"), Missing(g, w.Seen.Asked), true);
             w.Seen.From = -1; Remember(w, w.Seen, w.Seen.End);
             return null;
         }
 
         /// <summary>The question about the next rows of a table.</summary>
-        Question Wanted(Grid g, List<string> asked)
+        Question Missing(Grid g, List<string> asked)
         {
             List<int> rows = g.Next(asked);
             Question q = new Question("", Ai.Chosen(S));
@@ -1058,10 +1109,11 @@ namespace PageSetter
             return false;
         }
 
-        void Ask(Here w, W place, Question q)
+        /// <param name="read">The question stands in the page there.</param>
+        void Ask(Here w, W place, Question q, bool read)
         {
             if (!Ready(q.To)) return;
-            if (Fonts.OldHindi(place.Obj("Font").Str("Name"))) { Tell("Yahan Kruti Dev jaisa purana font hai, " + q.To.Name + " ise nahi padh sakta. Mangal (Unicode) Hindi ya English letters me likhein."); return; }
+            if (read && Fonts.OldHindi(place.Obj("Font").Str("Name"))) { Tell("Yahan Kruti Dev jaisa purana font hai, " + q.To.Name + " ise nahi padh sakta. Mangal (Unicode) Hindi ya English letters me likhein."); return; }
             Forget(w);
             q.Ticket = DateTime.Now.ToString("HHmmssff"); q.Document = w.Doc.Str("FullName");
             w.Doc.Obj("Bookmarks").Do("Add", Mark(q.Ticket), place);
@@ -1107,7 +1159,8 @@ namespace PageSetter
 
         bool Start(Ai to, string address)
         {
-            try { Ai.Open(address); return true; }
+            talk = null; Browser.Place = Rectangle.Empty;
+            try { if (!to.Web || !Browser.Beside(Native.OfficeWindow(), address)) Ai.Open(address); return true; }
             catch (Exception e) { Disk.Log(e); Tell(to.Name + " nahi khula. Browser ya uska address dekh lein."); return false; }
         }
 
@@ -1168,8 +1221,18 @@ namespace PageSetter
             uint n = Native.ClipboardNumber;
             if (n == clip) return;
             string text = null, html = null;
-            if (open != null && !Native.Clipboard(out text, out html)) return;  // another program holds it: next time
+            bool more = open == null && talk != null && Native.There(Browser.Window) && Native.Elsewhere() == Browser.Window;
+            if ((open != null || more) && !Native.Clipboard(out text, out html)) return;       // another program holds it: next time
             clip = n;
+            if (more && !(html ?? "").Contains("SourceURL:"))                   // with that it is a part of the page the user has selected; the Copy button gives none
+            {
+                Question q = new Question("", talk);
+                if (!q.IsAnswer(text, html, Native.ClipboardOwner())) return;
+                q.More = true; q.Answer = text; q.Html = html;
+                if (Native.ExcelWindow() != IntPtr.Zero) q.Sheet = "";
+                open = q;
+                return;
+            }
             if (open == null || !open.IsAnswer(text, html, Native.ClipboardOwner())) return;
             open.Answer = text; open.Html = html;
             if (open.Files != null) { chat = Native.Elsewhere(); about = About(open); }
@@ -1205,7 +1268,7 @@ namespace PageSetter
                 if (data == null && open.Rows != null) return true;
                 List<Block> blocks = Blocks();
                 there = Here.With(Mark(open.Ticket));
-                if (there == null && !Here.Is(open.Document)) problem = "Sawal wala document band ho gaya";
+                if (there == null && !open.More && !Here.Is(open.Document)) problem = "Sawal wala document band ho gaya";
                 else if (blocks.Count > 0 && (data == null || there == null || !Fill(there, data))) Insert(there ?? w, there != null, blocks, file);
             }
             catch (NotNow) { throw; }
@@ -1216,7 +1279,7 @@ namespace PageSetter
                 problem = "Word ne jawab nahi liya";
             }
             finally { Disk.Delete(file); }
-            tries = 0; open = null; Guide = false;
+            tries = 0; if (problem == null) talk = open.To; open = null; Guide = false;
             if (problem != null)
             {
                 string note = Path.Combine(Disk.Home, "jawab.txt");

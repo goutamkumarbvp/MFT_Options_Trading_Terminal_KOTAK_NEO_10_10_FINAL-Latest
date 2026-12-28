@@ -88,6 +88,7 @@ namespace PageSetter
         public string Template = "";                                            // the one chosen for new documents; "": this standard
         public string DriveFile = "";                                           // the name of the file in Google Drive with the data for tables, "" for any
         public string DriveFolder = "";                                         // where the files are that are looked through, "" for Google Drive, wherever that is on this computer
+        public bool Popup = true;                                               // the small window for questions comes with every file
         public bool Share = true;                                               // what they have for a question goes to the AI with it
 
         static readonly string file = Path.Combine(Disk.Home, "settings.txt");

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace PageSetter
@@ -25,6 +26,9 @@ namespace PageSetter
         /// <summary>Why nothing can be written here, or null.</summary>
         public readonly string Shut;
 
+        /// <summary>The cells that are chosen, and what they show, when that is more than one.</summary>
+        public string Area, Chose = "";
+
         /// <summary>The table, after Table.</summary>
         public Grid Grid;
 
@@ -38,15 +42,35 @@ namespace PageSetter
             if (sheet.Yes("ProtectContents")) Shut = "Yeh sheet protected hai. Excel me Review > Unprotect Sheet dabayein, phir dobara koshish karein.";
         }
 
-        /// <summary>The cell the user is in, in the window that was used last. Null when no sheet is open there.</summary>
-        static W Chosen()
-        {
-            IntPtr h = Native.ExcelWindow();
-            W window = h == IntPtr.Zero ? null : Native.Excel(h);
-            return window == null ? null : window.Obj("ActiveCell");
-        }
+        /// <summary>The window that was used last. Null when no sheet is open there.</summary>
+        static W Front() { IntPtr h = Native.ExcelWindow(); return h == IntPtr.Zero ? null : Native.Excel(h); }
+
+        /// <summary>The cell the user is in there.</summary>
+        static W Chosen() { W window = Front(); return window == null ? null : window.Obj("ActiveCell"); }
 
         public static Excel Here() { W at = Chosen(); return at == null ? null : new Excel(at); }
+
+        /// <summary>The same with all cells that are chosen, not only the one with the cursor.</summary>
+        public static Excel Marked()
+        {
+            Excel x = Here();
+            if (x == null) return null;
+            W all = Front().Obj("RangeSelection");
+            int high = Math.Min(200, all.Obj("Rows").Int("Count")), wide = Math.Min(30, all.Obj("Columns").Int("Count"));       // the user may have chosen whole columns
+            all = all.Obj("Item", 1, 1).Obj("Resize", high, wide);
+            x.Area = all.Str("Address");
+            if (high * wide == 1 || x.cell.Obj("MergeArea").Str("Address") == x.Area) return x;
+            object[] has = all.All("Formula");
+            StringBuilder b = new StringBuilder();
+            for (int r = 1; r <= high; r++)
+            {
+                string line = "";
+                for (int c = 1; c <= wide; c++) line += (c > 1 ? "\t" : "") + (Plain(has[(c - 1) * high + r - 1]) == "" ? "" : all.Obj("Item", r, c).Str("Text").Trim());
+                if (line.Trim() != "") b.Append(line.TrimEnd()).Append('\n');
+            }
+            x.Chose = b.ToString().TrimEnd();
+            return x;
+        }
 
         /// <summary>The cell of an open question, or null when its file is closed.</summary>
         public static Excel At(string place)
@@ -197,15 +221,16 @@ namespace PageSetter
             }
             if (rows.Count == 0) return null;
 
-            W q = Find(open.Typed), own = q.Obj("MergeArea"), to = open.Spot == null ? null : sheet.Obj("Range", open.Spot);       // that is known when it was begun, and Excel was busy then
+            W own = open.Area == null ? Find(open.Typed).Obj("MergeArea") : sheet.Obj("Range", open.Area), q = own.Obj("Item", 1, 1), to = open.Spot == null ? null : sheet.Obj("Range", open.Spot);       // that is known when it was begun, and Excel was busy then
             bool beside = rows.Count > 1 || across > 1;
-            for (int i = 0; i < 2 && to == null; i++)
+            bool into = open.Area != null && Array.TrueForAll<object>(own.All("Formula"), delegate(object x) { return Plain(x) == ""; });       // the chosen cell is empty: it is for the answer
+            for (int i = into ? -1 : 0; i < 2 && to == null; i++)
             {
-                beside = !beside;
-                to = q.Obj("Item", beside ? 1 : own.Obj("Rows").Int("Count") + 1, beside ? own.Obj("Columns").Int("Count") + 1 : 1).Obj("Resize", rows.Count, across);
+                if (i >= 0) beside = !beside;
+                to = (i < 0 ? q : q.Obj("Item", beside ? 1 : own.Obj("Rows").Int("Count") + 1, beside ? own.Obj("Columns").Int("Count") + 1 : 1)).Obj("Resize", rows.Count, across);
                 if (to.Str("MergeCells") != "False" || !Array.TrueForAll<object>(to.All("Formula"), delegate(object x) { return Plain(x) == ""; })) to = null;
             }
-            if (to == null) return "Sawal ke neeche aur daayein jagah khali nahi hai. Sawal ke neeche " + rows.Count + " khali row banayein, jawab apne aap aa jayega.";
+            if (to == null) return "" + (open.Area == null ? "Sawal" : "Chune hue khane") + " ke neeche aur daayein jagah khali nahi hai. Uske neeche " + rows.Count + " khali row banayein, jawab apne aap aa jayega.";
             open.Spot = to.Str("Address");
 
             for (int r = 0; r < rows.Count; r++) for (int c = 0; c < rows[r].Length; c++) if (rows[r][c].Trim() != "") Put(to.Obj("Item", r + 1, c + 1), rows[r][c]);

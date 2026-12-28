@@ -31,7 +31,7 @@ namespace PageSetter
             return e.Cancel = true;
         }
 
-        protected static int Px(int n) { return (int)Math.Round(n * scale); }
+        public static int Px(int n) { return (int)Math.Round(n * scale); }
         protected static Padding Pad(int left, int top, int right, int bottom) { return new Padding(Px(left), Px(top), Px(right), Px(bottom)); }
         protected static TableLayoutPanel Rows() { TableLayoutPanel t = new TableLayoutPanel(); t.ColumnCount = 1; t.AutoSize = true; t.AutoSizeMode = AutoSizeMode.GrowAndShrink; t.Margin = new Padding(0); return t; }
         protected static void Put(TableLayoutPanel to, Control c) { c.AutoSize = true; to.Controls.Add(c); }

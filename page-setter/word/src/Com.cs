@@ -291,6 +291,44 @@ namespace PageSetter
             return pid == 0 || pid == Process.GetCurrentProcess().Id || InFront ? IntPtr.Zero : GetForegroundWindow();
         }
 
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Box4 r);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, int flags);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int message, IntPtr w, IntPtr l);
+        struct Box4 { public int Left, Top, Right, Bottom; }
+
+        public static System.Drawing.Rectangle Bounds(IntPtr h) { Box4 r; return GetWindowRect(h, out r) ? System.Drawing.Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : System.Drawing.Rectangle.Empty; }
+
+        /// <summary>Brings a window to this place, also a maximized one, without giving it the keyboard.</summary>
+        public static void Move(IntPtr h, System.Drawing.Rectangle to)
+        {
+            if (IsZoomed(h) || IsIconic(h)) ShowWindow(h, 4);
+            SetWindowPos(h, IntPtr.Zero, to.X, to.Y, to.Width, to.Height, 0x14);
+        }
+        [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+
+        /// <summary>Asks a window to close, as its X does.</summary>
+        public static void Shut(IntPtr h) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
+
+        /// <summary>The program a window belongs to, as "chrome".</summary>
+        public static string Owner(IntPtr h)
+        {
+            int pid; GetWindowThreadProcessId(h, out pid);
+            try { return pid == 0 ? "" : Process.GetProcessById(pid).ProcessName.ToLowerInvariant(); } catch (Exception) { return ""; }
+        }
+
+        public static List<IntPtr> BrowserWindows() { return Windows("Chrome_WidgetWin_1"); }
+
+        /// <summary>The window of Word or Excel that was used last, or zero.</summary>
+        public static IntPtr OfficeWindow() { List<IntPtr> all = Windows(word, excel); return all.Count > 0 ? all[0] : IntPtr.Zero; }
+
+        /// <summary>Whether a file is open in this window of Word or Excel.</summary>
+        public static bool Paper(IntPtr h)
+        {
+            bool found = false;
+            EnumChildWindows(h, delegate(IntPtr c, IntPtr l) { string s = Class(c); return !(found = (s == "_WwG" || s == "EXCEL7") && IsWindowVisible(c)); }, IntPtr.Zero);
+            return found;
+        }
+
         /// <summary>Whether a window is still open.</summary>
         public static bool There(IntPtr h) { return h != IntPtr.Zero && IsWindowVisible(h); }
 

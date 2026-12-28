@@ -186,6 +186,7 @@ class XlApplication(Xl):
 class XlWindow(Xl):
     T = 'xlWindow'
     def __init__(s, book): s.book = book
+    def RangeSelection(s): return XlRange(s.book.sheet, s.book.sheet.chosen)
     def ActiveCell(s): return XlRange(s.book.sheet, [s.book.sheet.active * 2]) if type(s.book.sheet) is Sheet else None          # there is none on a sheet that is a chart
 
 

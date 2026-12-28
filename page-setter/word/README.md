@@ -2,6 +2,7 @@
 
 - **Word + Page Setter:** Word me kuch bhi likhein ya paste karein, page apne aap set ho jata hai.
 - **Word + AI:** Word me `/ai aapka sawal` likhkar Enter dabayein. Jawab usi jagah Word me aata hai aur apne aap set hota hai.
+- **AI ka box har file ke saath:** Word ya Excel ki file khulte hi page ke paas ek chhota box aata hai. AI chunein, wahin sawal likhein, jawab usi file me aata hai.
 - **AI aap chunte hain:** ChatGPT, Claude, Google Gemini ya aapka apna AI app.
 - **Apna template:** apne office ke letter ki Word file jodein. Har naya letter usi ke letterhead aur format me apne aap set hota hai. Koi template na chunein to default format chalta hai.
 - **Google Drive ki sari files judi:** Page Setter aapki Drive ki Excel, Word, PDF aur doosri files khud padhta hai. Sawal ke saath sahi file ka data har AI ko milta hai, aur jawab usi Word ya Excel page me aata hai.
@@ -126,6 +127,26 @@ Kuch dabana nahi hai: likhna rukte hi Page Setter poore document ko jaanch leta 
 - Jaanch nahi chahiye to **"Likhte hi galtiyan jaancho"** se tick hatayein.
 
 ## AI se poochna
+
+### AI ka box: sabse aasan
+
+Word ya Excel ki koi bhi file kholte hi page ke daayein kone me **"AI se poochho"** ka chhota box aata hai.
+
+1. Page me wahan click karein jahan jawab chahiye. Excel me khali khane par.
+2. Box me AI chunein: **ChatGPT, Claude, Gemini, Drive** ya apna AI app.
+3. Sawal likhkar **Enter** dabayein. AI Word ke daayein, chhoti window me khulta hai (Chrome, Edge aur Brave me; doosre browser me naye tab me).
+4. Jawab poora hone par uske neeche **Copy** dabayein. Jawab usi file me aa jata hai, aur Word me page set bhi ho jata hai.
+
+- **Usi chat me aage poochhein:** box me **"Wahi chat kholo"** dabayein, AI ki window me hi agla sawal likhein aur jawab par Copy dabayein. Har jawab wahan aata hai jahan cursor hai.
+- **Kuch chun kar poochhein:** Word me paragraph, ya Excel me kai khane chun lein, phir box me likhein "ise chhota karo" ya "inka total batao". Chuna hua hissa sawal ke saath jata hai.
+- **Drive** chunne par koi AI nahi khulta: jawab seedha aapki Drive ki files se, bina Copy dabaye aata hai.
+- Box ko mouse se kahin bhi khiska sakte hain. **X** se woh us file ke liye band hota hai. Phir chahiye to khali line par **Ctrl+Alt+G**, ya window me **"AI ka box"**.
+- Har file ke saath na chahiye to **"Har file ke saath khulo"** se tick hatayein.
+- Nayi AI window khulne par pichhli chhoti window band ho jati hai. Woh chat aapke AI account ki list me rehti hai.
+
+**Copy kyun dabana padta hai:** ChatGPT, Claude aur Gemini ki website se jawab apne aap uthana unke niyamon ke khilaaf hai. API key bhi nahi lagti, isliye yeh ek click aapka hai.
+
+### Seedha page me likhkar
 
 1. Word me nayi line par likhein: `/ai Diwali par 2 page ka nibandh likho` aur Enter dabayein.
 2. Aapka AI khulega. Screen par chhoti window batati rahegi ki kya dabana hai.

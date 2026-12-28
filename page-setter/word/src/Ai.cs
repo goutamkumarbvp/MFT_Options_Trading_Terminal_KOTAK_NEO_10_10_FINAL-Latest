@@ -7,7 +7,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
-using Microsoft.Win32;
 
 namespace PageSetter
 {
@@ -108,7 +107,7 @@ namespace PageSetter
             return b.ToString();
         }
 
-        bool Web { get { return Regex.IsMatch(Home, "^https?:", RegexOptions.IgnoreCase); } }
+        public bool Web { get { return Regex.IsMatch(Home, "^https?:", RegexOptions.IgnoreCase); } }
 
         /// <summary>Whether this is the user's own AI program. A shortcut or app link does not tell its name: then it is any program that is not known to be another.</summary>
         public bool Runs(string program)
@@ -139,6 +138,8 @@ namespace PageSetter
         public string Data;                                                     // what other files of the user have for it, or null
         public readonly List<string> From = new List<string>();                 // the names of these files
         public List<Block> Blocks;                                              // the answer, when it is from the files themselves
+        public string Area;                                                     // asked beside the sheet: the cells that were chosen, beside or below which the answer goes, or into them
+        public bool More;                                                       // no question at all: one more answer from the chat beside Word, for where the cursor is
         public bool Given;                                                      // they are there: the question itself is what the user has to paste now
         public Ai To;
         public DateTime Since = DateTime.UtcNow;
@@ -188,31 +189,12 @@ namespace PageSetter
         public static string Named(string[] files) { return (files.Length == 1 ? "file: \"" : "files: \"") + string.Join("\", \"", Array.ConvertAll<string, string>(files, Path.GetFileName)) + "\"."; }
 
         static readonly Regex sources = new Regex("chatgpt|claude|gemini|chrom|firefox|iexplore|brave|opera|vivaldi|ucbrowser|duckduckgo|waterfox|palemoon|maxthon|^(msedge|arc|browser|zen|atlas|comet|whale)$", RegexOptions.IgnoreCase);
-        static string usual;
-
-        /// <summary>The program name of the default browser, in case it is one we do not know.</summary>
-        static string Browser()
-        {
-            if (usual != null) return usual;
-            usual = "";
-            try
-            {
-                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice"))
-                using (RegistryKey c = Registry.ClassesRoot.OpenSubKey((k == null ? "https" : k.GetValue("ProgId") as string) + @"\shell\open\command"))
-                {
-                    Match m = Regex.Match(c.GetValue("") as string, @"([^\\""]+)\.exe", RegexOptions.IgnoreCase);
-                    if (m.Success) usual = m.Groups[1].Value.ToLowerInvariant();
-                }
-            }
-            catch (Exception) { }                                               // only a help: the list above has the usual ones
-            return usual;
-        }
 
         /// <summary>Whether text copied in this program, while the question is open, is the answer to it.</summary>
         public bool IsAnswer(string text, string html, string owner)
         {
             bool own = To.Runs(owner);
-            if (text == null || !own && !sources.IsMatch(owner) && (owner == "" || owner != Browser())) return false;
+            if (text == null || !own && !sources.IsMatch(owner) && (owner == "" || owner != Browser.Name)) return false;
             Match from = Regex.Match(html ?? "", @"^SourceURL:\s*https?://([^/\s:]+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
             if (!own && from.Success && !To.Owns(from.Groups[1].Value)) return false;       // copied from another page
             if (Read != null) return !text.Contains(proof) && Checker.IsOpinion(text);
