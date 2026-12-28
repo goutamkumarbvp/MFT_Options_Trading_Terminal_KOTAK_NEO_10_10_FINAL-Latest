@@ -39,7 +39,7 @@ The work folder needs:
 
 ## On a real Windows
 
-`windows.py` runs on GitHub's Windows with every pull request that changes something here (`.github/workflows/page-setter.yml`): `RUN-ALL.bat` as a user starts it, the quick checks with Windows' own compiler, then the tests that need no browser, in three parts side by side. There is no Word on it, so these run against the stand-in too. The results are shown at the pull request; logs and pictures of the screen are in the artifact of the run.
+`windows.py` runs on GitHub's Windows with every pull request that changes something here (`.github/workflows/page-setter.yml`): `RUN-ALL.bat` as a user starts it, or the setup in every way it can be used, the quick checks with Windows' own compiler, then the tests that need no browser, in four parts side by side. There is no Word on it, so these run against the stand-in too. The results are shown at the pull request; logs and pictures of the screen are in the artifact of the run.
 
 ## The word lists
 

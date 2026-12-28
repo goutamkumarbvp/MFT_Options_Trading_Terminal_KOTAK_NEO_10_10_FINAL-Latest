@@ -1,0 +1,24 @@
+<!-- The program for the setup: built once, for .NET Framework 2.0, and run by whichever .NET Framework the computer has (app.config). -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net20</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>PageSetter</AssemblyName>
+    <LangVersion>3</LangVersion>
+    <ApplicationIcon>../src/page-setter.ico</ApplicationIcon>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <DebugType>none</DebugType>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System;System.Drawing;System.Windows.Forms" />
+    <Compile Include="../src/*.cs" />
+    <EmbeddedResource Include="../src/page-setter.ico" LogicalName="icon" />
+    <EmbeddedResource Include="../src/words-en.txt" LogicalName="words-en" />
+    <EmbeddedResource Include="../src/words-hi.txt" LogicalName="words-hi" />
+    <None Include="app.config" />
+  </ItemGroup>
+</Project>

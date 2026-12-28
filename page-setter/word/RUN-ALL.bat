@@ -48,8 +48,10 @@ if exist "%new%\PageSetter.exe" (
 copy /y "%new%\source.txt" "%place%\source.txt" >nul
 
 :run
+if exist "%~dp0README.txt" copy /y "%~dp0README.txt" "%place%\" >nul
+start "" /wait "%place%\PageSetter.exe" new
 echo  1. Page Setter chalu ho raha hai...
-start "" "%place%\PageSetter.exe" new
+start "" "%place%\PageSetter.exe"
 echo  2. Aapka AI khul raha hai (ChatGPT, Claude, Gemini ya apna)...
 start "" "%place%\PageSetter.exe" ai
 echo  3. Microsoft Word aa raha hai...

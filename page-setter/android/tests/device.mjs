@@ -90,8 +90,8 @@ async function touch(t) {
 const text = () => page(() => [...document.querySelectorAll('#doc > *')].map((e) => e.innerText.replace(/\u200B/g, '').trim())), news = () => page(() => document.getElementById('news').hidden ? '' : document.getElementById('news').textContent);
 const item = async (t) => { await tap(['dialog[open] .row > button', t]); };
 const front = () => /pagesetter/.test(sh('dumpsys window | grep mCurrentFocus'));
-/** Back from another app. That one may still be seen for a moment, and take the next tap; so may what Android shows of a copied text for some seconds, above the bar at the bottom. */
-const back = async () => { key(BACK); await until('the app is in front again', front); await rest(900); }, clear = async () => { await until('nothing lies over the app', () => !/ClipboardOverlay/.test(sh('dumpsys window windows | grep "Window #"')), 20000); await rest(300); };
+/** Back from another app, which does not listen as long as it is still opening. It may be seen for a moment more, and take the next tap; so may what Android shows of a copied text for some seconds, above the bar at the bottom. */
+const back = async () => { for (let i = 0; !front(); i++) { if (i === 3) throw new Error('the app did not come in front again'); key(BACK); for (let n = 0; n < 16 && !front(); n++) await rest(500); } await rest(900); }, clear = async () => { await until('nothing lies over the app', () => !/ClipboardOverlay/.test(sh('dumpsys window windows | grep "Window #"')), 20000); await rest(300); };
 /** Takes the files away that are attached for the AI. */
 const none = async () => { await clear(); await tap(['#tabs button', 'AI']); while (await page(() => document.querySelector('dialog[open] .files .chip .tool'))) await tap('dialog[open] .files .chip .tool'); key(BACK); await rest(400); };
 /** The app of the AI has come. Android asks once whether the app may tell the user something. */
@@ -220,7 +220,7 @@ step('the camera', async () => {
 
 step('the phone closes the app behind the files, the camera and the place to save, and nothing is lost', async () => {
   const files = () => page(() => [...document.querySelectorAll('dialog[open] .files .chip')].map((e) => e.textContent));
-  await fresh(); await tap('#doc'); type('Bill ka page'); await rest(300); await tap(['#tabs button', 'AI']); await tap(['dialog[open] .button', 'File jodo']); await rest(2000); await closed(); await choose('bill.png'); await again(); shot('closed-files'); assert.deepEqual([await files(), (await text()).filter(Boolean)], [['bill.png'], ['Bill ka page']]);
+  await fresh(); await tap('#doc'); type('Bill ka page'); await rest(600); if (await page(() => document.body.classList.contains('keys'))) { key(BACK); await rest(900); } await tap(['#tabs button', 'AI']); await tap(['dialog[open] .button', 'File jodo']); await rest(2000); await closed(); await choose('bill.png'); await again(); shot('closed-files'); assert.deepEqual([await files(), (await text()).filter(Boolean)], [['bill.png'], ['Bill ka page']]);
   await tap(['dialog[open] .button', 'Photo kheencho']); await rest(4000); const view = sh("ps -A -o PID,NAME | grep 'webview.*sandboxed'"); note(view); sh(`su 0 kill -9 ${parseInt(view)}`);           // only the pages of the app, which Android takes first when memory is short
   await press(/^(Shutter|Take photo|Shutter button)$/i); await rest(4000); await press(/^(Done|OK|Accept)$/i); await again(); shot('closed-camera'); note(await files()); assert.match((await files())[1], /^Photo .*jpg/); assert.deepEqual((await text()).filter(Boolean), ['Bill ka page']);
   key(BACK); await rest(400); await tap('#more'); await item('Phone ya Drive me save karo'); await until('the Files app', () => seen(/^save$/i, 'documentsui')); await closed(); await press(/^save$/i, 'documentsui'); await again(); shot('closed-save'); note(await news()); assert.equal(await page(() => document.querySelector('#name small').textContent), 'Save hai');
@@ -272,7 +272,7 @@ for (const [name, work] of steps) {
     bad++; console.log(`FAIL ${name} (${Date.now() - begin} ms)\n${e.stack}`); if (told.length) console.log(told.join('\n'));
     try { note(JSON.stringify(await page(() => ({ text: [...document.querySelectorAll('#doc > *')].slice(0, 12).map((e) => e.textContent.slice(0, 80)), cells: [...document.querySelectorAll('.pane .c')].slice(0, 40).map((e) => e.textContent), news: document.getElementById('news').textContent, keys: window.pressed.slice(-90) })))); } catch (x) { note(x.message); }
     try { shot('FAIL'); note(nodes().filter((n) => n.text || n.says).slice(0, 40).map((n) => `${n.pkg.split('.').pop()}:${n.says || n.text}`).join(' | ').slice(0, 1500)); } catch (x) { note(x.message); }
-    if (/is gone/.test(e.message)) note(sh(`logcat -d -v time | grep -E "FATAL|Fatal|DEBUG|AndroidRuntime|chromium|PageSetter|Renderer|SIG" | tail -60`));
+    try { note('who closed the app:\n' + sh(`logcat -d -b main,system,crash,events -v time | grep -E "FATAL|Fatal signal|DEBUG  |AndroidRuntime|chromium|lowmemorykiller|am_(kill|proc_died|crash|low_memory|wtf)|has died|Force (stopp|remov)ing|Killing [0-9]+:|WebViewUpdate|sandboxed_process" | grep -vE "uiautomator|\\(  .* shell\\)" | cut -c1-260 | tail -70`)); } catch (x) { note(x.message); }
     try { sh('cmd statusbar collapse; settings put system user_rotation 0; cmd uimode night no'); sh(`am force-stop ${APP}`); await open(); } catch (x) { note(x.message); }
   }
 }

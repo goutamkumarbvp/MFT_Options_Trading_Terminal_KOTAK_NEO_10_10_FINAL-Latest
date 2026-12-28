@@ -1,10 +1,12 @@
 // The small window, and the ways to start the program:
-//   PageSetter.exe         the window; it stays joined to Word and Excel ("quiet": only the small icon next to the clock, "again": the same once the one that fell is gone,
-//                          "new": also puts it on the desktop and on Windows' list of apps)
-//   PageSetter.exe ai      opens the page of the AI chosen in the window, for RUN-ALL.bat
-//   PageSetter.exe word    opens Word with an empty page, or brings the open one to the front, for RUN-ALL.bat; the exit code is 1 when there is no Word, 2 when Page Setter does not run
-//   PageSetter.exe quit    closes the running one, so that RUN-ALL.bat can replace it
+//   PageSetter.exe         the window; it stays joined to Word and Excel ("quiet": only the small icon next to the clock, "again": the same once the one that fell is gone)
 //   PageSetter.exe remove  takes the program off the computer, after asking the user
+// and for the setup and RUN-ALL.bat:
+//   PageSetter.exe quit    closes the running one, so that it can be replaced
+//   PageSetter.exe new     puts it on the desktop, into the start menu and on Windows' list of apps
+//   PageSetter.exe always  lets it start together with the computer; "always off": no longer
+//   PageSetter.exe ai      opens the page of the AI chosen in the window
+//   PageSetter.exe word    opens Word with an empty page, or brings the open one to the front; the exit code is 1 when there is no Word, 2 when Page Setter does not run
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -19,7 +21,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Page Setter")]
 [assembly: AssemblyProduct("Page Setter")]
-[assembly: AssemblyVersion("5.0.0.0")]
+[assembly: AssemblyVersion("5.1.0.0")]
 
 namespace PageSetter
 {
@@ -27,10 +29,12 @@ namespace PageSetter
     {
         public static readonly string Exe = Assembly.GetExecutingAssembly().Location, Version = Assembly.GetExecutingAssembly().GetName().Version.ToString(2), Name = "Page Setter " + Version;
 
-        static readonly string link = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Page Setter.lnk");
+        static readonly string[] links = { Link(Environment.SpecialFolder.DesktopDirectory), Link(Environment.SpecialFolder.Programs) };
         const string Windows = @"Software\Microsoft\Windows\CurrentVersion\", Run = Windows + "Run", Apps = Windows + @"Uninstall\PageSetter";
 
         delegate bool Known();
+
+        static string Link(Environment.SpecialFolder place) { return Path.Combine(Environment.GetFolderPath(place), "Page Setter.lnk"); }
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
@@ -84,7 +88,7 @@ namespace PageSetter
             }
         }
 
-        /// <summary>Puts it on Windows' list of apps, where it can be removed, and on the desktop.</summary>
+        /// <summary>Puts it on Windows' list of apps, where it can be removed, on the desktop and into the start menu.</summary>
         static void Settle()
         {
             try
@@ -94,10 +98,13 @@ namespace PageSetter
                     k.SetValue("DisplayName", "Page Setter"); k.SetValue("DisplayVersion", Version); k.SetValue("DisplayIcon", Exe);
                     k.SetValue("UninstallString", "\"" + Exe + "\" remove"); k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1);
                 }
-                if (File.Exists(link)) return;
-                W made = new W(Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")), null).Obj("CreateShortcut", link);
-                made.Set("TargetPath", Exe);
-                made.Do("Save");
+                foreach (string link in links)
+                {
+                    if (File.Exists(link)) continue;
+                    W made = new W(Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")), null).Obj("CreateShortcut", link);
+                    made.Set("TargetPath", Exe);
+                    made.Do("Save");
+                }
             }
             catch (Exception e) { Disk.Log(e); }                                // only a convenience
             finally { W.ReleaseAll(); }
@@ -110,7 +117,7 @@ namespace PageSetter
             Wait(delegate { return !Signal("Quit", true); });
             Always(false);
             Registry.CurrentUser.DeleteSubKey(Apps, false);
-            Disk.Delete(link);
+            foreach (string link in links) Disk.Delete(link);
             if (Directory.Exists(Disk.Home)) foreach (string f in Directory.GetFiles(Disk.Home)) if (!f.EndsWith("\\" + Path.GetFileName(Exe), StringComparison.OrdinalIgnoreCase)) Disk.Delete(f);
             // it cannot delete itself while it runs, so that is done as soon as it has ended; the folder goes when nothing is left in it
             ProcessStartInfo i = new ProcessStartInfo("cmd.exe", "/c (for /l %i in (1,1,20) do if exist \"" + Exe + "\" (ping -n 2 127.0.0.1 >nul & del \"" + Exe + "\")) & rd /s /q \"" + Path.Combine(Disk.Home, "new") + "\" & rd \"" + Disk.Home + "\"");
@@ -130,9 +137,10 @@ namespace PageSetter
             if (how == "ai") OpenAi();
             else if (how == "remove") Remove();
             else if (how == "quit") Wait(delegate { return !Signal("Quit", true); });
+            else if (how == "new") Settle();
+            else if (how == "always") Always(args.Length < 2);
             else
             {
-                if (how == "new") Settle();
                 if (how == "again") Wait(delegate { return !Signal("Quit", false); });
                 Stay(how == "quiet" || how == "again");
             }
@@ -167,7 +175,7 @@ namespace PageSetter
                 try
                 {
                     if ((DateTime.Now - me.StartTime).TotalSeconds > 30) Process.Start(Exe, "again");
-                    else MessageBox.Show("Page Setter ruk gaya. RUN-ALL.bat dobara chalayein. Phir bhi ruke to yeh file bhej dein:\n" + Path.Combine(Disk.Home, "log.txt"), Name);
+                    else MessageBox.Show("Page Setter ruk gaya. Desktop ke icon se dobara kholein. Phir bhi ruke to yeh file bhej dein:\n" + Path.Combine(Disk.Home, "log.txt"), Name);
                 }
                 finally { me.Kill(); }
         }
@@ -250,7 +258,11 @@ namespace PageSetter
             Put(more, Line(Push("Galtiyan dekho", delegate { List(); }), mistakes));
             always.Text = "Computer ke saath chalu ho"; always.AutoSize = true; always.Margin = Pad(0, 8, 12, 0);
             Label version = Hint("Version " + Program.Version); version.AutoSize = true; version.Margin = Pad(0, 9, 0, 0);
-            Put(more, Line(always, version));
+            string guide = Path.Combine(Disk.Home, "README.txt");               // from the setup or the ZIP
+            LinkLabel help = new LinkLabel();
+            help.Text = "Madad"; help.AutoSize = true; help.Margin = Pad(12, 9, 0, 0); help.Visible = File.Exists(guide);
+            help.LinkClicked += delegate { Process.Start(guide); };
+            Put(more, Line(always, version, help));
             Put(all, more);
 
             Label first = Title("AI: jawab kaun de");

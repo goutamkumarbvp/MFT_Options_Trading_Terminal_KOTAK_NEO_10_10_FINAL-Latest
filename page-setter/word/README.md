@@ -13,14 +13,17 @@ Windows computer (Windows 7 ya naya) ke har Word aur Excel ke liye: **2007, 2010
 
 ## Ek baar ki setting
 
-1. ZIP file par right-click > **Properties** > neeche **Unblock** par tick (agar dikhe) > OK. Phir right-click > **Extract All**.
-2. Extract kiye hue folder me **`RUN-ALL.bat`** par double-click karein. "Windows protected your PC" aaye to **More info > Run anyway**. Page Setter, aapka AI aur Word teeno ek saath khulte hain.
+1. **`Page-Setter-Setup.exe`** par double-click karein. "Windows protected your PC" aaye to **More info > Run anyway**.
+2. **"Install karo"** dabayein, phir **"Theek hai"**. Page Setter, aapka AI aur Word teeno ek saath khulte hain.
 3. Page Setter ki chhoti window par **"Word se juda hai"** hara dikhega.
 4. Usi window me **"AI: jawab kaun de"** ke neeche apna AI chunein. Pehle se ChatGPT chuna hota hai.
 5. **"AI kholo"** dabakar browser me apne account se login kar lein.
-6. Hamesha juda rakhne ke liye Page Setter ki window me **"Computer ke saath chalu ho"** par tick karein.
 
-Kuch download nahi hota: pehli baar program aapke computer par, Windows ke apne C# compiler se banta hai. Agli baar bhi `RUN-ALL.bat` chala sakte hain, Word aur Page Setter khule hon to dobara nahi khulte. Ya desktop par **Page Setter** icon se sirf Page Setter kholein.
+Page Setter computer ke saath apne aap chalu hota hai. Na chahiye to uski window me **"Computer ke saath chalu ho"** se tick hatayein, phir desktop ya Start menu ke **Page Setter** icon se kholein. Admin password nahi lagta, aur kuch download nahi hota.
+
+**Naya version:** nayi Setup file bas chala dein. Purana Page Setter apne aap badal jata hai. Aapki settings aur template rehte hain.
+
+**ZIP mili ho to:** ZIP par right-click > **Extract All**, phir folder me **`RUN-ALL.bat`** par double-click karein. Tab program aapke computer par, Windows ke apne C# compiler se banta hai. "Computer ke saath chalu ho" par tick khud karein.
 
 ## Likhna aur paste karna
 
@@ -159,7 +162,7 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 ## Dikkat ho to
 
 - **"Word se juda hai" nahi aata:** Word ka koi khula dialog band karein. Upar peeli patti ho to "Enable Editing" dabayein. Word ko "Run as administrator" se na kholein.
-- **Windows 11 program ko chalne hi nahi deta:** jis computer par Smart App Control chalu ho, wahan bina signature wale program ruk sakte hain. Page Setter aapke hi computer par banta hai, is par signature nahi hota.
+- **Windows 11 program ko chalne hi nahi deta:** jis computer par Smart App Control chalu ho, wahan bina signature wale program ruk sakte hain, aur Page Setter par signature nahi hai.
 - **Jawab Word ya Excel me nahi aaya:** AI me jawab ke neeche wala Copy button dabayein. Sawal bhejne ke 20 minute baad intezaar band ho jata hai.
 - **Excel me kuch nahi hota:** khane me likhna Enter se poora karein, khula dialog band karein. Sheet protected ho to Review > Unprotect Sheet.
 - **Table nahi bhari:** upar wali row me heading aur har row me ID honi chahiye. AI ne table ki jagah kuch aur likha ho to usse kahein ki file dekhkar wahi table bhar kar de, phir us jawab ke neeche Copy dabayein.
@@ -169,6 +172,6 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 
 ## Code
 
-`src/` is the whole program (C# 3, .NET Framework 3.5 or 4). It talks to Word and Excel through late-bound COM, and asks an older Word whether it has something before using it. `RUN-ALL.bat` compiles it, then starts it, the chosen AI and Word. Tests: see [tests](tests/README.md).
+`src/` is the whole program (C# 3, .NET Framework 3.5 or 4). It talks to Word and Excel through late-bound COM, and asks an older Word whether it has something before using it. `setup/build.sh` makes `Page-Setter-Setup.exe` of it (.NET SDK and NSIS); it is also in the artifacts of the workflow. `RUN-ALL.bat` compiles it on the user's computer instead. Both then start it, the chosen AI and Word. Tests: see [tests](tests/README.md).
 
 The word lists `src/words-en.txt` and `src/words-hi.txt` are made from SCOWL, wordfreq (CC BY-SA 4.0) and codespell (CC BY-SA 3.0); their sources and licences are at the top of each file.
