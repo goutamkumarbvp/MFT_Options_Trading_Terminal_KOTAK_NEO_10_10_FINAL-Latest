@@ -31,6 +31,14 @@ namespace PageSetter
             return e.Cancel = true;
         }
 
+        /// <summary>Whether the user presses a mouse button in one of these windows just now. Then nothing may move there, or the click goes astray.</summary>
+        protected static bool Pressed()
+        {
+            if (!Native.Down) return false;
+            foreach (Form f in Application.OpenForms) if (f.Visible && f.Bounds.Contains(Cursor.Position)) return true;
+            return false;
+        }
+
         public static int Px(int n) { return (int)Math.Round(n * scale); }
         protected static Padding Pad(int left, int top, int right, int bottom) { return new Padding(Px(left), Px(top), Px(right), Px(bottom)); }
         protected static TableLayoutPanel Rows() { TableLayoutPanel t = new TableLayoutPanel(); t.ColumnCount = 1; t.AutoSize = true; t.AutoSizeMode = AutoSizeMode.GrowAndShrink; t.Margin = new Padding(0); return t; }

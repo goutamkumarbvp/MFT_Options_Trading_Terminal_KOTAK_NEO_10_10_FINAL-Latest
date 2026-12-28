@@ -79,7 +79,7 @@ namespace PageSetter
         public int Count { get { return pieces.Count; } }
 
         /// <summary>What the AI is told.</summary>
-        /// <param name="wish">What the user wants, in his own words.</param>
+        /// <param name="wish">What the user wants, in their own words.</param>
         public string Ask(string wish)
         {
             StringBuilder b = new StringBuilder(who + " Its paragraphs stand below, each with a number. Reply only with what changes, in this form:\n[2] the whole new text of paragraph 2, in one line\n[5x] when paragraph 5 is to go\n" +

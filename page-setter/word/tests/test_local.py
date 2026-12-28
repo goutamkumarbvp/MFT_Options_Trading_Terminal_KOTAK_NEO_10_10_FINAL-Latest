@@ -31,7 +31,7 @@ def story():
     texts = lambda: [p['text'] for p in d.dump()]; has = lambda *x: until(lambda: all(i in texts() for i in x), 12)
     def pick(a, b=None): app.front(d); i = texts().index(a); j = texts().index(b or a); u.click(d.main.start(i) + (0 if b else 2), d.main.start(j) + 3 if b else None); return until(window_)
     # none is running: it says so, and the question stays
-    n = 6; yield from menu('Aur AI ▼', n); yield from until(dialog, 12); check('list se bhi: Ollama lagane ko poocha', dialog()); click('&No', of=dialog()); yield 0.6; app.front(d); yield from until(window_); yield from until(lambda: any(v and t == 'Computer ka AI' for t, h, r, v in controls(window_()))); check('list se chuna', any(v and t == 'Computer ka AI' for t, h, r, v in controls(window_())), controls(window_()))
+    n = 6; yield from menu('Aur AI ▼', n); yield from until(dialog, 12); check('list se bhi: Ollama lagane ko poocha', dialog(), say()); click('&No', of=dialog()); yield 0.6; app.front(d); yield from until(window_); yield from until(lambda: any(v and t == 'Computer ka AI' for t, h, r, v in controls(window_()))); check('list se chuna', any(v and t == 'Computer ka AI' for t, h, r, v in controls(window_())), controls(window_()))
     yield from write('bharat ki rajdhani'); yield from until(lambda: said('Ollama ya LM Studio kholein'), 12); check('AI band hai: bataya', said('chalta hua AI nahi mila') and not asked(), [t for t, h, r, v in controls(window_())])
     # it is started, and the question asked again
     serve(Ollama, 11434); yield 1
@@ -46,7 +46,7 @@ def story():
     u.click(d.main.end - 1); yield from u.line('Pehla para jo lamba hai.'); yield from u.line('Doosra para jo lamba hai.'); yield from u.line('Teesra para yahan.'); yield from u.line('Chautha para yahan.'); yield from settled(); yield from pick('Pehla para jo lamba hai.', 'Doosra para jo lamba hai.')
     yield from menu('Text par kaam ▼', SHORT); yield from has('Pehla chhota.', 'Doosra chhota.'); yield from settled(); t = texts(); i = t.index('Pehla chhota.') if 'Pehla chhota.' in t else 0; check('do paragraph, apni apni jagah', t[i:i + 3] == ['Pehla chhota.', 'Doosra chhota.', 'Teesra para yahan.'], t)
     yield from pick('Teesra para yahan.', 'Chautha para yahan.'); yield from menu('Text par kaam ▼', SHORT); yield from has('Sab ek me.'); yield from settled(); t = texts(); i = t.index('Teesra para yahan.'); check('ginti alag: neeche, purana bacha', t[i:i + 3] == ['Teesra para yahan.', 'Chautha para yahan.', 'Sab ek me.'] and said('neeche aa gaya'), (t, news())); uniform(d, 'kaam ke baad')
-    # the user goes on writing while it comes; and stops one that he does not want
+    # the user goes on writing while it comes; and stops one that is not wanted
     wide = lambda: win32gui.GetWindowRect(window_())[2] - win32gui.GetWindowRect(window_())[0]; before = wide(); u.click(d.main.end - 1); yield from write('lamba nibandh likho'); yield from until(lambda: said('likh raha hai')); check('Roko dikha, box utna hi chauda', said('Roko') and wide() == before, (before, wide())); check('kitna likha, dikhta hai', said('shabd. Poora hote hi'), news()); check('AI ki window nahi khuli', not asked()); app.front(d); u.click(d.main.end - 1); yield from u.enter()
     MINE = 'Main tab tak apna kaam karta raha aur kuch bhi nahi ruka, ek bhi akshar nahi khoya.'; yield from u.type(MINE, 14); yield from until(lambda: any(x.startswith('Shuru shabd') for x in texts()), 15); yield from settled(3); t = texts()
     check('likhna nahi bigda', MINE in t and d.sel.s == d.sel.e == d.main.start(t.index(MINE)) + len(MINE), (t, d.sel.s)); check('jawab poora', any(x == 'Shuru ' + 'shabd ' * 16 + 'ant.' for x in t), t)
@@ -57,7 +57,7 @@ def story():
     t = [x for x in texts() if x]; i = t.index('Meri apni line.'); check('jawab sawal ke kram me', t[i:i + 3] == ['Meri apni line.', 'Pehla jawab.', 'Agla jawab.'], t)
     # text in a table; the whole page
     t = Table_(1); d.main.paras[-1:-1] = [P('Sita go.', cell=(t, 0, 0), mark='\a'), P(cell=(t, 0, -1), mark='\a')]; yield from settled(); yield from pick('Sita go.'); yield from menu('Text par kaam ▼', FIX); yield from has('Sita goes.'); yield from settled(); x = next((p for p in d.dump() if p['text'] == 'Sita goes.'), {}); check('table ke khane me bhi', x.get('cell') and tables(d) == 2, d.dump())
-    # Excel: the answer comes beside the cell, and the user is left where he is
+    # Excel: the answer comes beside the cell, and the user is left where they are
     s = Sheet('Hisaab', [['PF No.', 'Name'], ['501', '']]); k = Book(r'C:\Data\Hisaab.xlsx', s); xl.open(k); s.click('D2'); yield from until(window_); s['D2'] = 'computer se: x'; s['D2'] = '/computer rang kitne'; s.click('D3'); tap(); win32api.keybd_event(13, 0, 0, 0); win32api.keybd_event(13, 0, 2, 0)
     yield from until(lambda: s['D2'] == 'rang kitne' and s['E4'] != '', 12); check('Excel me aaya, bina copy', s['D3'] == 'Rang' and s['E4'] == 1 and s['D2'] == 'rang kitne', (s.rows(), news())); check('user apni jagah raha', s.active == (3, 4), s.active)
     if WHICH == 'alone': return

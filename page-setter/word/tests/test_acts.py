@@ -1,4 +1,4 @@
-"""The AI works in an Excel sheet: a column with a formula, a chart, sorting, a filter, colours, a summary. First the user sees it, then it is done, and it can be taken back: only what he has not changed since.
+"""The AI works in an Excel sheet: a column with a formula, a chart, sorting, a filter, colours, a summary. First the user sees it, then it is done, and it can be taken back: only what the user has not changed since.
 With "local" as data the AI is one on this computer, and there is no browser."""
 from user import *
 from fakeexcel import Book, Sheet, xl
@@ -23,7 +23,7 @@ def story():
     yield from press_('Hatao'); yield from until(lambda: s['A2'] == 'Chawal' and not any(q[1] > 4 for q in s.cells)); check('kram bhi wapas', [r[0] for r in s.rows()] == ['Maal', 'Chawal', 'Daal', 'Tel'] and s['D3'] == 'Gaya', s.rows())
     yield from write('kaun aage'); yield from until(lambda: window_() and said('Patna sabse aage hai.'), 12); check('sirf jawab: karne ko kuch nahi', said('Patna sabse aage hai.') and not there('Sheet me karo'), say())
     s.click('H9'); yield 0.6; n = len(asked()); yield from write('kram'); yield from until(lambda: said('table ke kisi khane me click')); check('table ke bahar: bataya', len(asked()) == n and said('table ke kisi khane me click'), say())
-    # a title above the headings, totals below, dates; and the user goes on writing before he wants it back
+    # a title above the headings, totals below, dates; and the user goes on writing before wanting it back
     e = Sheet('Kharcha', [['Karyalay ka kharcha'], ['Maal', 'Daam', 'Tareekh'], ['Chawal', 60, 46101], ['Daal', 120, 46102], ['Tel', 150, 46103], ['Kul', 330]]); e.looks.update({(r, 3): 'dd-mm-yyyy' for r in (3, 4, 5)}); e.widths[3] = 12; k2 = Book(r'C:\Data\Kharcha.xlsx', e); e.click('B4'); xl.open(k2); yield 1; yield from until(window_); yield from press_('Sheet par kaam'); yield 0.6; n = len(asked()); yield from write('kram'); yield from until(lambda: len(asked()) > n, 12)
     q = asked()[-1]['q']; check('title aur kul alag', 'Row 2 has the headings, the data is in rows 3 to 5, with totals below' in q and '3 | Chawal | 60 | 20-03-2026' in q and 'Karyalay' not in q and '330' not in q, q); yield from press_('Sheet me karo'); yield from until(lambda: e['A3'] == 'Tel'); check('kul neeche hi raha', [r[0] for r in e.rows()] == ['Karyalay ka kharcha', 'Maal', 'Tel', 'Daal', 'Chawal', 'Kul'], e.rows())
     yield from until(lambda: there('Hatao')); e['B3'] = 155; yield from press_('Hatao'); yield from until(lambda: said('kuch badal chuke hain')); check('beech me badla: kuch nahi chhua', e['A3'] == 'Tel' and e['B3'] == 155 and not any(q[1] > 3 for q in e.cells), (say(), e.rows()))

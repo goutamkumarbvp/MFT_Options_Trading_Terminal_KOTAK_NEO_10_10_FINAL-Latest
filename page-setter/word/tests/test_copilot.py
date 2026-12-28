@@ -3,10 +3,18 @@ With "local" as data the AI is one on this computer, and there is no browser."""
 from user import *
 app.windows()
 DOC = ['Bikri ki report', 'Is saal bikri badhi hai.', 'Yeh line galat likha hai.', 'Yeh faltu line hai.', 'Ant me dhanyavaad.']
-answers({'What we have said before': [copy('Dilli me, **1911** se.', 1)],                                    # the question after the first one
+MANY = ['%d. Yeh baat number %d hai.\n' % (i, i) for i in range(1, 41)]
+answers({'lambi baat': [copy(''.join(MANY), 1)], 'What we have said before': [copy('Dilli me, **1911** se.', 1)],                                    # the question after the first one
          'You change a Word document': [copy('[3] Yeh line sahi likhi hai.\n[4x]\n[5+] ## Agla kadam\n[5+] Nayi team banayi jayegi.\n[99] kuch nahi', 1)],
          'Write another version': [copy('Doosra roop: phool sundar hain.', 1)], 'about half as long': [copy('Phool.', 1)],
          'saaransh': [copy('- Bikri **badhi**\n- Team banegi', 1)], 'phoolon par': [copy('Phool bahut sundar hote hain.', 1)]})
+if LOCAL: fakeai.SAYS['lambi baat'] = [y for x in MANY for y in (x, 0.1)]
+def press(text, t):
+    """Presses a button that long. All places where it stood meanwhile."""
+    place = lambda: [r for x, h, r, v in controls(window_()) if x == text and v]; h, r = next((h, r) for x, h, r, v in controls(window_(), True) if x == text and v); seen = [r]
+    still((r[0] + r[2]) // 2, (r[1] + r[3]) // 2); win32api.mouse_event(2, 0, 0, 0, 0)
+    for i in range(int(10 * t)): yield 0.1; seen += [x for x in place() if x not in seen]
+    win32api.mouse_event(4, 0, 0, 0, 0); return seen
 def story():
     d = Doc('Report.docx', r'C:\Data'); d.main.paras = [P(x) for x in DOC]; d.steps = []; yield from until(lambda: find('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from ai(); app.front(d); yield from until(window_, 25); yield 1; texts = lambda: [p['text'] for p in d.dump()]
     t = [x[0] for x in controls(window_()) if x[3]]; check('teen tareeke, aur sujhaav', all(x in t for x in ('Page me likho (chuna hua)', 'Page me likho', 'Baat karo', 'Page badlo')) or all(x in t for x in ('Page me likho', 'Baat karo', 'Page badlo', 'Saaransh', 'Page sudhaaro')), t)
@@ -40,4 +48,10 @@ def story():
     win32gui.PostMessage(window_(), win32con.WM_CLOSE, 0, 0); dot = lambda: next((h for h in tops() if win32gui.GetWindowText(h) == 'Page Setter AI'), 0); yield from until(dot); yield 0.5; check('band: gol button aaya, likhna nahi roka', dot() and not window_() and front() == 'OpusApp', front())
     if dot(): r = win32gui.GetWindowRect(dot()); at((r[0] + r[2]) // 2, (r[1] + r[3]) // 2, dot())
     yield from until(window_); check('gol button: box wapas', window_() and not dot(), (news(), front(), [(win32gui.GetWindowText(h), win32gui.GetWindowRect(h)) for h in tops()]))
-check('poora hua', run(story(), 170)); finish()
+    # a long talk: its end is to be seen. And what the user presses stays under the mouse, though the box grows, or a button beside it goes, at that moment
+    yield from press_('Nayi baat'); yield from until(lambda: not talk(window_())); yield from press_('Baat karo'); yield 0.6; n = len(asked()); yield from write('lambi baat'); yield from until(lambda: len(asked()) > n, 12)
+    if LOCAL: yield from until(lambda: said('3. Yeh baat')); r = yield from press('Page badlo', 1.2); yield from until(lambda: said('Page me kya badalna hai')); check('dabaya hua button wahin raha', len(r) == 1 and said('Page me kya badalna hai'), (r, say()))
+    yield from until(lambda: said('40. Yeh baat'), 25); yield 1.5; h, r = next((h, r) for t, h, r, v in controls(window_()) if v and 'RICH' in win32gui.GetClassName(h).upper()); first, lines = send(h, 0xCE, 0, 0), send(h, 0xBA, 0, 0)       # EM_GETFIRSTVISIBLELINE, EM_GETLINECOUNT
+    b, w = win32gui.GetWindowRect(window_()), win32gui.GetWindowRect(o.hwnd)
+    check('lambi baat: jagah li, ant dikhta hai', (r[3] - r[1] > 400 or b[1] - w[1] < 70) and lines >= 41 and lines - first <= (r[3] - r[1]) / 13, (r, first, lines, b, w)); r = yield from press('Nayi baat', 0.8); yield from until(lambda: not talk(window_()), 4); check('Nayi baat: khali', len(r) == 1 and not talk(window_()), (r, say()))
+check('poora hua', run(story(), 200)); finish()

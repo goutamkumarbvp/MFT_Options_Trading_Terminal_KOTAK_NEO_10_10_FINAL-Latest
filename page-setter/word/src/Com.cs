@@ -330,6 +330,9 @@ namespace PageSetter
         /// <summary>Asks a window to close, as its X does.</summary>
         public static void Shut(IntPtr h) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
 
+        /// <summary>Scrolls a text to its end.</summary>
+        public static void Bottom(IntPtr h) { PostMessage(h, 0x115, new IntPtr(7), IntPtr.Zero); }
+
         /// <summary>The program a window belongs to, as "chrome".</summary>
         public static string Owner(IntPtr h)
         {
@@ -440,16 +443,22 @@ namespace PageSetter
 
         static int ctrl, shift;                                                 // it was down when it was asked just before: the letter may come, and both be let go, before the next time, and the letter is sometimes seen one time later
         static bool mouse;                                                      // was down when it was last asked
+        static volatile bool clicked;                                           // Down has seen it: Windows tells that a button was pressed only to the first who asks
 
         /// <summary>What was pressed since the last time this was asked: 1 = Ctrl+Z, 2 = Ctrl+V or Shift+Insert, 4 = Enter or Tab, 8 = a mouse button, once it is let go.</summary>
         public static int Keys()
         {
             bool z = Touched('Z') > 0, v = Touched('V') > 0, insert = Touched(0x2D) > 0, next = Touched(0x0D, 0x09) > 0;
             int c = Touched(0x11, 0xA2, 0xA3), s = Touched(0x10, 0xA0, 0xA1), m = Touched(1, 2);        // after the letters: one that is pressed between the two is found the next time
+            if (m == 0 && clicked) m = 1;
+            clicked = false;
             bool one = ctrl > 0 || c > 0, two = shift > 0 || s > 0, click = m == 1 || mouse && m == 0;
             ctrl = c > 1 ? 2 : Math.Max(0, ctrl - 1); shift = s > 1 ? 2 : Math.Max(0, shift - 1); mouse = m > 1;
             return (one && z ? 1 : 0) + (one && v || two && insert ? 2 : 0) + (next ? 4 : 0) + (click ? 8 : 0);
         }
+
+        /// <summary>Whether a mouse button is down now.</summary>
+        public static bool Down { get { int m = Touched(1, 2); if (m > 0) clicked = true; return m > 1; } }
 
         /// <summary>0, or 1 when one of these keys was pressed since it was last asked, or 3 when one is down now. All are asked, so that each starts anew.</summary>
         static int Touched(params int[] some)

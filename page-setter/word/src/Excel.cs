@@ -190,7 +190,7 @@ namespace PageSetter
         }
 
         // ---------- a question ----------
-        /// <summary>The cell with a question that the user has just finished: above the one he is in now, left of it, that one itself, right of it or below it. Null when there is none, or only one that was asked before.</summary>
+        /// <summary>The cell with a question that the user has just finished: above the one they are in now, left of it, that one itself, right of it or below it. Null when there is none, or only one that was asked before.</summary>
         public static Excel Finished(Standard s, List<string> asked)
         {
             W at = Chosen();

@@ -206,7 +206,7 @@ namespace PageSetter
         readonly NotifyIcon tray = new NotifyIcon();
         readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
         readonly EventWaitHandle show, quit;
-        bool ready, leaving, told, quiet, key, guiding, wasHidden, seeking;
+        bool ready, leaving, told, quiet, key, guiding, wasHidden, seeking, late;
         int later, known;                                                       // known: the mistakes the user has been told about
         string form;                                                            // the template of the document in front, as last heard from the engine
         DateTime warned;
@@ -516,7 +516,7 @@ namespace PageSetter
         /// <summary>Opens the list of its files.</summary>
         void Files() { shelf.Fresh(); shelf.Show(); shelf.Activate(); }
 
-        /// <summary>Lets the user choose another folder: one where Google Drive is not found, or any other one with his files.</summary>
+        /// <summary>Lets the user choose another folder: one where Google Drive is not found, or any other one with their files.</summary>
         void Folder()
         {
             using (FolderBrowserDialog d = new FolderBrowserDialog())
@@ -555,6 +555,8 @@ namespace PageSetter
         // ---------- the window ----------
         void Fresh()
         {
+            late = Pressed();
+            if (late) return;                                                   // Tick does it when the button is let go
             state.Text = "● " + engine.State;
             state.ForeColor = engine.Light == "on" ? Green : engine.Light == "busy" ? Amber : Gray;
             name.Text = engine.Name;
@@ -616,6 +618,7 @@ namespace PageSetter
             if (show.WaitOne(0, false)) Open();
             bool front = Native.InFront;                                        // Ctrl+Alt+G is ours only while the user is in Word or Excel
             if (front != key) { if (front) RegisterHotKey(Handle, 1, 3, 'G'); else UnregisterHotKey(Handle, 1); key = front; }
+            if (late) Fresh();
             box.Follow();
             Warn();
             if (later > 0 && --later == 0) engine.Do(engine.Pages);

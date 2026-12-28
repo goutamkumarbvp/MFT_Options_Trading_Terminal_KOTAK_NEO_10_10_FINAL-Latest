@@ -154,7 +154,7 @@ namespace PageSetter
             if (all.Exists(own.IsMatch)) all.RemoveAll(delegate(string x) { return x == "no" || x == "id" || x == "code" || x == "card" || x == "address"; });
             if (all.Contains("account")) all.Remove("bank");
             if (all.Contains("basic") || all.Contains("level")) all.RemoveAll(delegate(string x) { return x == "pay" || x == "salary"; });
-            if (all.Remove("emp") && all.TrueForAll(delegate(string x) { return x == "no" || x == "id" || x == "code"; })) all.Add(all.Count == 0 ? "name" : "emp");       // "Employee" alone is his name
+            if (all.Remove("emp") && all.TrueForAll(delegate(string x) { return x == "no" || x == "id" || x == "code"; })) all.Add(all.Count == 0 ? "name" : "emp");       // "Employee" alone is the name
             if (all.Count > 1 && !all.Exists(person.IsMatch)) all.Remove("name");       // "Station Name" is the station
             all.Sort(StringComparer.Ordinal);
             return string.Join(" ", all.ToArray());

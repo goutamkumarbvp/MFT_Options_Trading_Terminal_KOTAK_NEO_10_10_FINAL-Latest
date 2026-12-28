@@ -16,7 +16,7 @@ def story():
     check('AI chhoti window me, daayein', q['app'] and r[2] == screen and r[2] - r[0] <= max(480, screen * 0.45), (q['app'], r, screen)); check('box hata, madad AI ke bagal me', not window_() and place(panel())[2] <= r[0], (window_(), place(panel()), r))
     yield from until(lambda: 'Bharat ki rajdhani Nayi Dilli hai.' in [p['text'] for p in d.dump()]); yield from settled(); t = [p['text'] for p in d.dump()]
     check('jawab wahin, jahan cursor tha', t[:2] == ['Mera lekh', 'Bharat ki rajdhani Nayi Dilli hai.'], t); uniform(d, 'jawab'); yield from until(window_); check('box wapas, khali', window_() and said('ka jawab Word me aa gaya') and send(field_(), 14, 0, 0) == 0, controls(window_()))
-    # in the same chat the user asks on, and presses Copy: that comes too. A part of the page that he copies does not
+    # in the same chat the user asks on, and presses Copy: that comes too. A part of the page that the user copies does not
     yield from until(lambda: len(d.dump()) > 2 and 'Doosra jawab yeh hai.' in [p['text'] for p in d.dump()], 15); yield from settled(); t = [p['text'] for p in d.dump()]
     check('usi chat ka agla jawab bhi aaya', t[1:3] == ['Bharat ki rajdhani Nayi Dilli hai.', 'Doosra jawab yeh hai.'], t); check('page ka tukda nahi aaya', not any('tukda' in x for x in t), t); uniform(d, 'agla jawab'); check('Enter do baar: sawal ek hi baar gaya', len(asked()) == 1, asked())
     yield from until(window_); click('Wahi chat kholo', of=window_()); yield 0.8; check('wahi chat saamne', win32gui.GetForegroundWindow() == h, front())
@@ -27,7 +27,7 @@ def story():
     bring(d.hwnd); yield 0.6; i = next(i for i, p in enumerate(d.dump()) if p['text'] == 'Mera lekh'); u.click(d.main.start(i), d.main.start(i) + 9); yield 0.6
     yield from write('ise chhota karo'); yield from until(lambda: len(asked()) > 1, 12); check('chuna hua text saath gaya', asked()[-1]['q'].startswith('ise chhota karo\n\nMera lekh'), asked()[-1]); check('pichhli AI window band', not win32gui.IsWindow(h))
     yield from until(lambda: 'Chhota kiya hua paragraph.' in [p['text'] for p in d.dump()]); yield from settled(); t = [p['text'] for p in d.dump()]; check('uske theek neeche', t[:2] == ['Mera lekh', 'Chhota kiya hua paragraph.'], t)
-    # closed by the user: gone for this file, there again with the next one, and when he asks for it
+    # closed by the user: gone for this file, there again with the next one, and when it is asked for
     yield from until(window_); win32gui.PostMessage(window_(), win32con.WM_CLOSE, 0, 0); yield 1.2; check('band kiya: is file par nahi aata', not window_()); u.click(d.main.end - 1); yield 0.8; u.key('ctrl', 'alt', 'g'); yield from until(window_); yield 0.5
     check('Ctrl+Alt+G khali line par: box khula, likhne ko taiyar', window_() and win32gui.GetForegroundWindow() == window_(), (front(), d.dump()[-1])); win32gui.PostMessage(window_(), win32con.WM_CLOSE, 0, 0); yield 1
     e = Doc('Document2'); app.show(e); yield from until(window_); check('nayi file: phir aaya', window_(), (front(), win32gui.GetForegroundWindow() == e.hwnd, [(win32gui.GetWindowText(h), place(h)) for h in tops()]))

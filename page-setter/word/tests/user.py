@@ -189,9 +189,14 @@ def into(label, x):
     """Clicks into the field under its label, and waits until its window has the keyboard."""
     t, h, r, v = next(c for c in controls(up=True) if c[0] == label and c[3]); at(r[0] + x, r[3] + 12, h); yield from until(lambda: win32gui.GetForegroundWindow() == panel(), 3); yield 0.2
 def click(text, dx=None, of=None):
-    t, h, r, v = next(c for c in controls(of, True) if c[0] == text and c[3]); at(r[0] + (dx or (r[2] - r[0]) // 2), (r[1] + r[3]) // 2, h)
+    """Clicks on what has this text. A window of Windows itself is there before all that belongs in it."""
+    end = time.time() + 5
+    while not (it := next((c for c in controls(of, True) if c[0] == text and c[3]), None)):
+        assert time.time() < end, ('nothing to click on', text, [c[0] for c in controls(of) if c[3]])
+        aside(lambda: time.sleep(0.1))
+    t, h, r, v = it; at(r[0] + (dx or (r[2] - r[0]) // 2), (r[1] + r[3]) // 2, h)
 def keys(s):
-    for c in s: k = 0xBE if c == '.' else 9 if c == '\t' else ord(c); win32api.keybd_event(k, 0, 0, 0); win32api.keybd_event(k, 0, 2, 0)
+    for c in s: k = {'.': 0xBE, ',': 0xBC}.get(c, ord(c)); win32api.keybd_event(k, 0, 0, 0); win32api.keybd_event(k, 0, 2, 0)
 def news():
     """What the window says: the second text below the state, which begins with a dot."""
     c = [t for t, h, r, v in controls() if v]; return next((c[i + 2] for i, t in enumerate(c[:-2]) if t[:1] == '●'), '')

@@ -13,6 +13,7 @@ namespace PageSetter
 
         readonly Engine engine;
         readonly Converter<string, bool> choose, pick;
+        readonly TableLayoutPanel rows = Rows();
         readonly FlowLayoutPanel who = new FlowLayoutPanel();
         readonly TextBox words = new TextBox();
         readonly Label says = new Label(), ask = new Label();
@@ -26,26 +27,26 @@ namespace PageSetter
         readonly List<IntPtr> shut = new List<IntPtr>();                        // the windows for which the user has closed it
         IntPtr host, wanted;                                                    // the window of Word or Excel it stands beside; the one for which the user has asked for it
         Point off;                                                              // how far the user has moved it away from its corner
-        bool drive, filling, moving, held;                                      // drive: the answer is to come from the files in Google Drive, without an AI; held: Enter is still down
+        bool drive, filling, moving, held, unseen;                              // drive: the answer is to come from the files in Google Drive, without an AI; held: Enter is still down; unseen: what was said last is still to be scrolled to
         string shown, last = "";                                                // the choice of AIs as it stands there; the last question
-        int asked;                                                              // when that was
+        int asked, tall, pieces;                                                // when that was; how high the window beside it was when the talk got its size; how many pieces the talk has
         readonly Dictionary<Control, int> moved = new Dictionary<Control, int>();       // when each of these has come to where it is
 
         /// <param name="choose">Takes the name of the AI the user has chosen here.</param>
-        /// <param name="pick">Takes the model of the AI on this computer that he has chosen.</param>
+        /// <param name="pick">Takes the model of the AI on this computer that was chosen.</param>
         /// <param name="popup">Takes whether it comes with every file.</param>
         public Box(Engine engine, Converter<string, bool> choose, Converter<string, bool> pick, Converter<bool, bool> popup, MethodInvoker attach) : base("AI se poochho")
         {
             this.engine = engine; this.choose = choose; this.pick = pick;
             FormBorderStyle = FormBorderStyle.FixedToolWindow; ShowInTaskbar = false;
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            TableLayoutPanel rows = Rows();
             rows.Padding = Pad(8, 6, 8, 6);
             who.AutoSizeMode = AutoSizeMode.GrowAndShrink; who.MaximumSize = new Size(Px(Wide), 0); who.Margin = new Padding(0);
             Put(rows, who);
             foreach (FlowLayoutPanel f in new FlowLayoutPanel[] { modes, after, tips }) { f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.MaximumSize = new Size(Px(Wide), 0); f.Margin = new Padding(0); }
             Put(rows, modes);
             talk.ReadOnly = true; talk.BorderStyle = BorderStyle.FixedSingle; talk.BackColor = Color.White; talk.DetectUrls = false; talk.Visible = false; talk.AccessibleName = "Baatcheet"; talk.Margin = Pad(0, 2, 0, 4); talk.TabStop = false;
+            talk.Size = new Size(Px(Wide), Px(70));
             rows.Controls.Add(talk);
             Put(rows, after); Put(rows, tips);
             ask.Margin = Pad(0, 4, 0, 2);
@@ -72,9 +73,9 @@ namespace PageSetter
             says.UseMnemonic = false; says.BackColor = Color.FromArgb(238, 243, 250); says.Padding = Pad(6, 4, 6, 4); says.Margin = Pad(0, 0, 0, 4);
             says.MinimumSize = new Size(Px(Wide), 0); says.MaximumSize = new Size(Px(Wide), 0);
             Put(rows, says);
-            FlowLayoutPanel now = Line(stop = Push("Roko", delegate { engine.Do(engine.Forget); engine.Tell("Rok diya."); }), chat = Push("Wahi chat kholo", Meant(delegate { Native.Front(Browser.Window); })),
+            FlowLayoutPanel now = Line(clear = Push("Nayi baat", Meant(delegate { Talk.Clear(host); engine.Accept(); })),
                 none = Push("File hatao", Meant(delegate { engine.Files = new string[0]; engine.Tell("File hata di. Ab sawal bina file ke jayega."); })),
-                clear = Push("Nayi baat", Meant(delegate { Talk.Clear(host); engine.Accept(); })));       // only what there is something to do for
+                stop = Push("Roko", delegate { engine.Do(engine.Forget); engine.Tell("Rok diya."); }), chat = Push("Wahi chat kholo", Meant(delegate { Native.Front(Browser.Window); })));       // only what there is something to do for; what goes by itself is last, so that no other one moves
             now.Margin = new Padding(0); stop.Margin = chat.Margin = none.Margin = clear.Margin = Pad(0, 0, 8, 4);
             Put(rows, now);
             foreach (Control c in new Control[] { this, who, modes, after, tips, now, chat, none, clear }) Watch(c);
@@ -175,12 +176,12 @@ namespace PageSetter
         /// <summary>Shows the AIs, the settings and the news as they are now.</summary>
         public void Fresh()
         {
+            SuspendLayout(); rows.SuspendLayout();                              // all of it in one go, so that nothing jumps
             Standard s = engine.S;
             string own = s.AiName == "" ? Ai.Own : s.AiName, on = drive ? Ai.Files : s.Ai, now = own + "\n" + on + "\n" + s.AiLink + "\n" + Local.Models.Length;
             if (now != shown)
             {
                 shown = now;
-                SuspendLayout();
                 while (who.Controls.Count > 0) who.Controls[0].Dispose();
                 List<string> all = new List<string>(main);
                 all.Add(Ai.Files);
@@ -190,10 +191,10 @@ namespace PageSetter
                 foreach (string name in all) { string one = name; Add(name == Ai.Own ? own : name == Ai.Files ? "Drive" : name.Replace("Google ", "").Replace("Microsoft ", ""), name == on, delegate { Take(one); }); }
                 Button more = Add("Aur AI ▼", false, null);
                 more.Click += delegate { Others(more); };
-                ResumeLayout(true);
             }
             filling = true; each.Checked = s.Popup; filling = false;
-            Say(); Modes(); After(); Tips();
+            bool said = Say();
+            Modes(); After(); Tips();
             page.Visible = mode == Mode.Chat && !drive;
             clear.Visible = told != "";
             string[] f = engine.Files;
@@ -203,14 +204,18 @@ namespace PageSetter
             says.Text = (f.Length == 0 ? "" : "File judi hai: " + System.IO.Path.GetFileName(f[0]) + (f.Length > 1 ? " aur " + (f.Length - 1) : "") + "\n") +
                 (engine.News != "" ? engine.News : "Jawab isi file me aayega, jahan cursor hai.");
             chat.Visible = Native.There(Browser.Window);
+            rows.ResumeLayout(true);
+            if (said) Grow();
+            ResumeLayout(true);
+            Down();
         }
 
         bool Sheets { get { return Native.IsExcel(host); } }
 
-        /// <summary>What was said beside this file.</summary>
-        void Say()
+        /// <summary>Writes what was said beside this file. False when that stands there already.</summary>
+        bool Say()
         {
-            List<string> all = new List<string>();                              // who is speaking, and what he says
+            List<string> all = new List<string>();                              // who is speaking, and what is said
             foreach (Turn t in Talk.Of(host))
             {
                 bool stays = t.Question.Mode == Mode.Chat || t.Question.Table != null;
@@ -221,18 +226,28 @@ namespace PageSetter
                 all.Add(t.Question.To.Name + ": "); all.Add(!t.Ended && t.Answer == "" ? "..." : !stays ? t.Note : text + (t.Note == "" ? "" : "\n" + t.Note));
             }
             string now = string.Join("\n", all.ToArray());
-            if (now == told) return;
-            told = now;
+            if (now == told) return false;
+            string more = all.Count == pieces && now.StartsWith(told, StringComparison.Ordinal) ? now.Substring(told.Length) : "";       // an answer that is just being written: only what is new
+            told = now; pieces = all.Count;
+            if (more != "")
+            {
+                unseen |= talk.GetPositionFromCharIndex(talk.TextLength).Y < talk.Height;        // when the user reads further up, that stays
+                Write(more, Color.Black);
+                return true;
+            }
+            unseen = true;
             talk.Clear();
             for (int i = 0; i < all.Count; i += 2)
             {
                 Write((i % 4 == 0 && i > 0 ? "\n" : "") + all[i], i % 4 == 0 ? Blue : Green);
                 Write(all[i + 1] + (i + 2 < all.Count ? "\n" : ""), Color.Black);
             }
-            talk.ScrollToCaret();
             talk.Visible = now != "";
-            Grow();
+            return true;
         }
+
+        /// <summary>Goes to what was said last. A window that is not there does not scroll, so then it is done when it comes.</summary>
+        void Down() { if (unseen && talk.Visible) { unseen = false; Native.Bottom(talk.Handle); } }
 
         void Write(string text, Color colour) { talk.SelectionStart = talk.TextLength; talk.SelectionColor = colour; talk.AppendText(text); }
 
@@ -251,8 +266,11 @@ namespace PageSetter
         {
             if (told == "" || told == "-") return;
             Rectangle r = Native.Bounds(host);
+            tall = r.Height;
             r.Intersect(Screen.FromHandle(host).WorkingArea);
-            int need = talk.GetPositionFromCharIndex(talk.TextLength).Y - talk.GetPositionFromCharIndex(0).Y + 2 * talk.Font.Height, room = r.Height - Px(110) - (Height - talk.Height);
+            int one = talk.Font.Height, need = Math.Max(talk.GetLineFromCharIndex(talk.TextLength) * one, talk.GetPositionFromCharIndex(talk.TextLength).Y - talk.GetPositionFromCharIndex(0).Y) + 2 * one;       // not every Windows tells the position while the window is not there
+            if (engine.Open != null) need += 5 * one - need % (5 * one);        // by some lines at once while an answer is being written: what is above it moves each time
+            int room = r.Height - Px(110) - (rows.PreferredSize.Height - talk.Height) - (Height - ClientSize.Height);
             Size to = new Size(Px(Wide), Math.Max(Px(70), Math.Min(need, Math.Min(Px(420), room))));
             if (talk.Size != to) talk.Size = to;
         }
@@ -421,7 +439,7 @@ namespace PageSetter
         }
 
         // ---------- where it is ----------
-        /// <summary>Asked for by the user: it comes, whatever the setting, and he can write at once.</summary>
+        /// <summary>Asked for by the user: it comes, whatever the setting, ready to be written in at once.</summary>
         public void Open() { Open(Native.OfficeWindow()); }
 
         void Open(IntPtr h)
@@ -446,9 +464,10 @@ namespace PageSetter
         /// <summary>Stands in the lower right corner of that window, beside the page, or where the user has moved it. Without room beside our own windows it stays away, unless the user has asked for it.</summary>
         void Stand(IntPtr h)
         {
-            if (h != host) { Native.Box = Handle; Native.Beside = host = h; told = "-"; if (Visible) Fresh(); off = Point.Empty; shut.RemoveAll(delegate(IntPtr x) { return !Native.There(x); }); }
+            if (h != host) { Native.Box = Handle; Native.Beside = host = h; told = "-"; off = Point.Empty; if (Visible) Fresh(); shut.RemoveAll(delegate(IntPtr x) { return !Native.There(x); }); }
             if (!Visible) Fresh();
             Rectangle r = Native.Bounds(h), all = Screen.FromHandle(h).WorkingArea;
+            if (r.Height != tall) Grow();
             r.Intersect(all);
             Point p = new Point(r.Right - Width - Px(24) + off.X, r.Bottom - Height - Px(52) + off.Y);
             p = new Point(Math.Max(all.Left, Math.Min(p.X, all.Right - Width)), Math.Max(all.Top, Math.Min(p.Y, all.Bottom - Height)));
@@ -460,7 +479,7 @@ namespace PageSetter
                 at.Location = p;
             }
             if (Location != at.Location) Location = at.Location;
-            if (!Visible) Show();
+            if (!Visible) { Show(); Down(); }
         }
 
         /// <summary>This place, or the next one to the left where it does not cover another window of Page Setter.</summary>
@@ -486,7 +505,12 @@ namespace PageSetter
             off = new Point(Left - (r.Right - Width - Px(24)), Top - (r.Bottom - Height - Px(52)));
         }
 
-        /// <summary>It gets higher with what it says: then upwards, so that all of it stays to be seen.</summary>
+        /// <summary>It gets higher with what it says: then upwards, so that its lower edge stays where it is.</summary>
+        protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
+        {
+            base.SetBoundsCore(x, Visible && !moving && y == Top ? y + Height - height : y, width, height, specified);
+        }
+
         protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); if (Visible && host != IntPtr.Zero) Stand(host); }
 
         protected override void OnFormClosing(FormClosingEventArgs e)

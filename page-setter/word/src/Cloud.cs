@@ -1,4 +1,4 @@
-// Google Sheets. On this computer Google Drive has only a small file with the link of each, "Staff.gsheet". The data is brought by the user's own browser, where he is
+// Google Sheets. On this computer Google Drive has only a small file with the link of each, "Staff.gsheet". The data is brought by the user's own browser, which is
 // logged in: Google's page for a sheet as an Excel file is opened there, and what comes into "Downloads" is kept here and read like any other file.
 // Page Setter itself has no key and no password, and does not go to the internet.
 using System;
@@ -146,7 +146,7 @@ namespace PageSetter
             IntPtr p;
             if (SHGetKnownFolderPath(ref downloads, 0, IntPtr.Zero, out p) == 0) { all.Add(Marshal.PtrToStringUni(p)); Marshal.FreeCoTaskMem(p); }
             else all.Add(Path.Combine(Environment.GetEnvironmentVariable("USERPROFILE") ?? "", "Downloads"));
-            all.Add(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)); all.Add(Environment.GetFolderPath(Environment.SpecialFolder.Personal));      // where a user may save it, when he is asked
+            all.Add(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)); all.Add(Environment.GetFolderPath(Environment.SpecialFolder.Personal));      // where a user may save it, when the browser asks
             return all.FindAll(delegate(string x) { return x != "" && Directory.Exists(x); }).ToArray();
         }
 

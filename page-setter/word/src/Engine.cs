@@ -144,7 +144,7 @@ namespace PageSetter
         string model, found = "";                                               // the document that has just become a template; what was found in the file of a new one
         uint clip;
         int failed, tries;
-        int since, held, input;                                                 // what the user has pressed since the last look, and still holds down; when he had touched anything at that look
+        int since, held, input;                                                 // what the user has pressed since the last look, and still holds down; when anything had been touched at that look
         readonly long[] until = new long[4];                                    // how long the effect of that may still show in the text: for each bit of Native.Keys
         long began, soon, next;                                                 // when this look began; until when something is about to happen in Word; how long to wait after this look
         string wrong;
@@ -631,7 +631,7 @@ namespace PageSetter
                 if (x != null) Ask(x, Question.InCell(x.Text, S));
                 return x != null;
             }
-            catch (WordBusy) { typed = true; next = 200; }                      // he is writing in the next cell already
+            catch (WordBusy) { typed = true; next = 200; }                      // the user is writing in the next cell already
             catch (WordGone) { }
             catch (WordShut) { }
             catch (Exception e) { Disk.Log(e); }
@@ -982,7 +982,7 @@ namespace PageSetter
         }
 
         // ---------- the small window beside the page ----------
-        /// <summary>There is nothing to ask at the cursor: the user is to write his question in the small window.</summary>
+        /// <summary>There is nothing to ask at the cursor: the user is to write the question in the small window.</summary>
         public volatile bool Wanted;
         void Popup() { Tell("Apna sawal chhote box me likhein, phir Enter dabayein."); Wanted = true; Raise(); }
 
@@ -1140,7 +1140,7 @@ namespace PageSetter
         // ---------- the user's own files ----------
         readonly Dictionary<string, Paper> attached = new Dictionary<string, Paper>();
 
-        /// <summary>The files in which data for a table is looked for: those that the user has attached, else the one in Google Drive whose name he has given, else all there.</summary>
+        /// <summary>The files in which data for a table is looked for: those that the user has attached, else the one in Google Drive whose name was given, else all there.</summary>
         Paper[] Papers()
         {
             if (Files.Length > 0)
@@ -1303,7 +1303,7 @@ namespace PageSetter
             return true;
         }
 
-        /// <summary>Asks it. The answer comes by itself, while the user goes on with his work.</summary>
+        /// <summary>Asks it. The answer comes by itself, while the user goes on working.</summary>
         bool Straight(Question q)
         {
             if (q.Rows != null && q.Data == null) { Tell(q.To.Name + " Google Drive me nahi dekh sakta. 'File jodo' se wo Excel ya Word file jodein jisme yeh data hai, phir dobara dabayein." + Cloud.Hint); return false; }
@@ -1347,7 +1347,7 @@ namespace PageSetter
                 "1. " + q.To.Name + " me Ctrl+V dabayein: file jud jayegi.\n2. Phir se Ctrl+V dabayein: ab sawal aayega.\n3. File chadhne par Enter dabayein.\n4. Jawab poora hone par uske neeche Copy dabayein.";
         }
 
-        /// <summary>Sees what the user presses. When he has pasted the files in the AI, the question takes their place on the clipboard; the browser gets a second to read them.</summary>
+        /// <summary>Sees what the user presses. When the files have been pasted in the AI, the question takes their place on the clipboard; the browser gets a second to read them.</summary>
         /// <returns>Whether something was pressed that Word or Excel is about to show.</returns>
         bool Watch()
         {
@@ -1645,7 +1645,7 @@ namespace PageSetter
                     int before = doc.Obj("Content").Int("End");
                     if (over != null) foreach (KeyValuePair<W, string> x in over) { Edits.Reword(doc, x.Key, x.Value); came = true; }
                     else doc.Obj("Range", a, a).Do("InsertFile", file);
-                    if (open.To.Direct && over == null && !instead && end < z && start >= 0 && start != open.Cursor) w.Sel.Do("SetRange", start, end);       // the user has gone on writing in that very line: he stays there, not behind the answer
+                    if (open.To.Direct && over == null && !instead && end < z && start >= 0 && start != open.Cursor) w.Sel.Do("SetRange", start, end);       // the user has gone on writing in that very line: the cursor stays there, not behind the answer
                     came = true; to = over != null ? z + 1 : a + 1;             // whatever goes wrong from here on, it must not come in a second time
                     s.Begin();                                                  // Word has opened that file, which may have ended the step
                     int size = doc.Obj("Content").Int("End");
@@ -1703,7 +1703,7 @@ namespace PageSetter
         }
 
         /// <summary>Remembers an answer that has just come into the page, so that the user can still change it or take it back.</summary>
-        /// <param name="now">The text of the document right after it. Null when the user went on writing meanwhile: what he writes must not be taken back with it.</param>
+        /// <param name="now">The text of the document right after it. Null when the user went on writing meanwhile: what they write must not be taken back with it.</param>
         void Keep(Made m, Question q, string now)
         {
             if (q.For == null || q.Version < 0) { m.Versions.Add(new KeyValuePair<string, string>(q.Answer, q.Html)); m.At = m.Versions.Count - 1; } else m.At = q.Version;
@@ -1718,7 +1718,7 @@ namespace PageSetter
             if (w == null) return null;
             W doc = w.Doc;
             string now = doc.Obj("Content").Str("Text");
-            if (now != m.Before)                                                // else he has done it himself, with Ctrl+Z
+            if (now != m.Before)                                                // else it was done already, with Ctrl+Z
             {
                 if (now != m.After) return null;
                 Setter.Editable(doc);
@@ -1836,7 +1836,7 @@ namespace PageSetter
 
         // ---------- the AI changes the file itself ----------
         /// <summary>Makes the changes in the answer to the open question. With others in the document only when the user has seen them.</summary>
-        /// <param name="agreed">He has.</param>
+        /// <param name="agreed">The user has agreed.</param>
         void Changes(Here w, bool agreed)
         {
             Question q = open;
