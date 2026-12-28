@@ -594,6 +594,7 @@ class Selection(Com):
     def Paragraphs(s): return s.Range().Paragraphs()
     def Information(s, n): return s.Range().Information(n)
     def Tables(s): return s.Range().Tables()
+    def SetRange(s, a, b): s.s, s.e = a, b
 
 
 class Window(Com):

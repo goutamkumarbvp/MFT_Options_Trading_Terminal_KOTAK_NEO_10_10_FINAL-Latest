@@ -4,7 +4,7 @@
 # Word that the stand-in plays, unless a test names another: 12.0 (Word 2007, and RUN-ALL.bat on a computer with only .NET 3.5), 14.0
 # (Word 2010), 15.0 (Word 2013), or 16.0 (Word 2016 and every later one).
 W=$(realpath "${PS_WORK:?set PS_WORK to the work folder}"); HERE=$(dirname "$(realpath "$0")"); WORD=$(realpath "$HERE/.."); export LC_ALL=C.UTF-8
-VERSION=${VERSION:-16.0}; [ $# -gt 0 ] || set -- new_page $([ $VERSION = 16.0 ] && echo new_page:365) paste old_file ask ask:joins again closed typing documents answers new_word two_words ai own_ai grammar review window window:ask wide_table template template:typed template:more table excel cells files speed trouble trouble:temp long
+VERSION=${VERSION:-16.0}; [ $# -gt 0 ] || set -- new_page $([ $VERSION = 16.0 ] && echo new_page:365) paste letter old_file ask ask:joins again closed typing documents answers new_word two_words ai own_ai grammar review window window:ask box local local:more local:model local:table wide_table template template:typed template:more table excel cells files drive speed trouble trouble:temp long
 dos() { echo "Z:$1" | tr / '\\'; }
 win() { local n=$1 e=(); shift; while [[ $1 == *=* ]]; do e+=("$1"); shift; done
   env -i HOME="$HOME" PATH=/usr/bin:/bin LC_ALL=C.UTF-8 WINEPREFIX="$W/wp$n" WINEDEBUG=-all DISPLAY=:$((90 + n)) PS_WORD=$VERSION PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 "${e[@]}" /usr/lib/wine/wine64 "$@"; }
@@ -13,8 +13,10 @@ home() { local d; for d in "$W/wp$1"/drive_c/users/*/AppData/Local; do echo "$d/
 
 for n in 1 2 3; do pgrep -f "Xvfb :$((90 + n)) " >/dev/null || { setsid Xvfb :$((90 + n)) -screen 0 1366x768x24 >/dev/null 2>&1 & }; done; sleep 1
 if [ -z "$NOBUILD" ]; then
-  for n in 1 2 3; do                                                            # links open in the browser that browser.py plays
-    py=$(python $n); p="$W/wp$n/drive_c/$(echo "${py#C:\\}" | tr '\\' /)"; [ -f "$p/chrome.exe" ] || cp "$p/python.exe" "$p/chrome.exe"
+  for n in 1 2 3; do                                                            # links open in the browser that browser.py plays, without a console
+    py=$(python $n); p="$W/wp$n/drive_c/$(echo "${py#C:\\}" | tr '\\' /)"; cp "$p/pythonw.exe" "$p/chrome.exe"
+    # a desktop of its own, as Windows has: without one, and without a window manager, Wine waits two seconds whenever a window is hidden
+    win $n reg.exe add 'HKCU\Software\Wine\Explorer' /v Desktop /d Default /f >/dev/null 2>&1; win $n reg.exe add 'HKCU\Software\Wine\Explorer\Desktops' /v Default /d 1366x768 /f >/dev/null 2>&1
     win $n reg.exe add 'HKCR\https' /v 'URL Protocol' /d '' /f >/dev/null 2>&1; win $n reg.exe add 'HKCR\https\shell\open\command' /ve /d "\"$py\\chrome.exe\" \"$(dos "$HERE/browser.py")\" \"%1\"" /f >/dev/null 2>&1
   done
   for n in 1 2 3; do mkdir -p "$W/wp$n/drive_c/Meri AI"; mcs -target:winexe -r:System.Windows.Forms.dll -out:"$W/wp$n/drive_c/Meri AI/meri-ai.exe" "$HERE/OwnAi.cs"; done
@@ -51,10 +53,12 @@ if [ -z "$NOBUILD" ]; then
 fi
 
 one() {                                                                         # one test in one test Windows; again if Wine's own X11 driver fell over
+  if [[ $2 == local* ]]; then until mkdir "$W/local.lock" 2>/dev/null; do sleep 1; done; fi        # they play a server, and all the test Windows have the same ports
   local try; for try in 1 2 3 4; do once "$@"; grep -q "^X Error" "$W/x-${2//[:@]/_}.txt" || break; done
+  [[ $2 != local* ]] || rmdir "$W/local.lock"
 }
 once() {
-  local n=$1 t=${2%@*} run=${2//[:@]/_} v=$VERSION h; h=$(home $1); [[ $2 == *@* ]] && v=${2#*@}; local name=${t%%:*}; rm -rf "$h"/{log.txt,backup,templates,settings.txt,jawab.txt,chhode.txt} "$W"/{browser-$run-[0-9]*.json,answers-$run.json,own-$run.txt,out-$run.txt}; : >"$W/x-$run.txt"
+  local n=$1 t=${2%@*} run=${2//[:@]/_} v=$VERSION h; h=$(home $1); [[ $2 == *@* ]] && v=${2#*@}; local name=${t%%:*}; rm -rf "$h"/{log.txt,backup,templates,settings.txt,jawab.txt,chhode.txt,drive.dat} "$W"/{browser-$run-[0-9]*.json,answers-$run.json,own-$run.txt,out-$run.txt}; : >"$W/x-$run.txt"
   local e=(PS_OUT="$(dos "$W")" PS_TEST=$run PS_DATA=${t#*:} PS_WORD=$v)
   win $n "${e[@]}" "$(dos "$h/PageSetter.exe")" quiet >/dev/null 2> >(cat >>"$W/x-$run.txt" 2>&1) </dev/null &
   win $n "${e[@]}" "$(python $n)\python.exe" "$(dos "$HERE/test_$name.py")" >/dev/null 2> >(cat >>"$W/x-$run.txt" 2>&1) </dev/null; local rc=$?
@@ -63,7 +67,7 @@ once() {
   { echo "== $2"; [ $rc = 0 ] || echo "FAIL the test ended with $rc"; grep -aE "^(ok|FAIL) |^[0-9]+ ok|Traceback|Error" "$W/out-$run.txt" | cut -c1-700; [ -f "$h/log.txt" ] && sed 's/^/   log: /' "$h/log.txt" | head -20; } >"$W/result-$run.txt"
 }
 printf '%s\n' "$@" >"$W/todo.txt"; for t in "$@"; do printf '== %s\nFAIL no result\n' "$t" >"$W/result-${t//[:@]/_}.txt"; done
-pids=
+pids=; rmdir "$W/local.lock" 2>/dev/null
 for n in 1 2 3; do (while t=$(flock "$W/todo.lock" sh -c 'head -1 "$0"; sed -i 1d "$0"' "$W/todo.txt"); [ -n "$t" ]; do one $n "$t"; done) & pids="$pids $!"; done
 wait $pids
 for t in "$@"; do cat "$W/result-${t//[:@]/_}.txt"; done

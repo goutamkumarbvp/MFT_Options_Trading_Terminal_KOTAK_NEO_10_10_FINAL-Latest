@@ -30,14 +30,14 @@ def story():
     check('lamba jawab: khane me line todkar, column 60 tak', s['B3'] == long.strip() and s['B4'] == '1. CGST' and s['B5'] == '2. SGST' and s.widths[2] == 60 and s.wrapped == {(3, 2)} and 3 in s.fitted and (3, 2) in s.top, (s.rows(), s.widths, s.wrapped, s.fitted)); k = len(asked())
 
     # no room below or beside; then there is
-    s = Sheet('Bhara', [['gemini: chhutti ka niyam', 'x'], ['', 'y'], ['neeche', 'z']]); b.sheets.append(s); b.sheet = s; s.click('A2'); keys('\r'); yield from waiting(k); yield from until(lambda: seen('jagah khali nahi')); check('jagah nahi: bataya, kuch mitaya nahi', seen('Sawal ke neeche 3 khali row banayein') and [s['A3'], s['B2']] == ['neeche', 'y'], (news(), s.rows()))
+    s = Sheet('Bhara', [['gemini: chhutti ka niyam', 'x'], ['', 'y'], ['neeche', 'z']]); b.sheets.append(s); b.sheet = s; s.click('A2'); keys('\r'); yield from waiting(k); yield from until(lambda: seen('jagah khali nahi')); check('jagah nahi: bataya, kuch mitaya nahi', seen('neeche 3 khali row banayein') and [s['A3'], s['B2']] == ['neeche', 'y'], (news(), s.rows()))
     for i in range(3): s.insert(2)
     yield from came(); yield 0.4; check('jagah banate hi jawab aaya', [s['A' + str(n)] for n in range(1, 7)] == ['chhutti ka niyam', 'Line ek', 'Line do', 'Line teen', '', 'neeche'], s.rows()); k = len(asked())
     s = Sheet('Beech', [['', ''], ['ai: kul kitna hua', 'bhara'], ['', '']]); b.sheets.append(s); b.sheet = s; s.click('A3'); keys('\r'); yield from waiting(k); yield from came(); yield 0.4; check('daayein bhara tha: neeche aaya, rakam asli number', s['A3'] == 4500.5 and s['B2'] == 'bhara' and s.text((3, 1)) == '4,500.50', s.rows()); k = len(asked())
 
     # a merged cell; one of the user's own words; Ctrl+Alt+G on any text; a protected sheet
     s = Sheet('Joda', [['gpt: mera naam kya hai', '', ''], ['', '', '']]); s.merged = [(1, 1, 2, 3)]; b.sheets.append(s); b.sheet = s; s.click('A3'); keys('\r'); yield from waiting(k); yield from came(); yield 0.4; check('jude hue khane ka sawal: jawab uske daayein', s['D1'] == 'Ram' and s['A1'] == 'mera naam kya hai', s.rows()); k = len(asked())
-    s = Sheet('Seedha', [['2 aur 5 jama karo']]); b.sheets.append(s); b.sheet = s; s.click('A1'); yield 0.4; User.key(None, 'ctrl', 'alt', 'g'); yield from waiting(k); check('Ctrl+Alt+G: khane ka text hi sawal', asked()[-1]['q'].startswith('2 aur 5 jama karo\n'), asked()[-1]); yield from came(); yield 0.4; check('Ctrl+Alt+G: jawab daayein', s['B1'] == 7.0 and s['A1'] == '2 aur 5 jama karo', s.rows()); k = len(asked())
+    s = Sheet('Seedha', [['2 aur 5 jama karo']]); b.sheets.append(s); b.sheet = s; s.click('A1'); yield 1; User.key(None, 'ctrl', 'alt', 'g'); yield from waiting(k); check('Ctrl+Alt+G: khane ka text hi sawal', asked()[-1]['q'].startswith('2 aur 5 jama karo\n'), asked()[-1]); yield from came(); yield 0.4; check('Ctrl+Alt+G: jawab daayein', s['B1'] == 7.0 and s['A1'] == '2 aur 5 jama karo', s.rows()); k = len(asked())
     s.protected = True; s.click('A2'); xl.front(b); write(s, 'A5', 'gpt: jama 2', 'A6'); yield from until(lambda: seen('protected hai')); check('protected sheet: bataya', seen('Unprotect Sheet') and len(asked()) == k, news()); s.protected = False
 
     # Word is open too: each gets its own answer

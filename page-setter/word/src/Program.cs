@@ -1,10 +1,13 @@
 // The small window, and the ways to start the program:
-//   PageSetter.exe         the window; it stays joined to Word and Excel ("quiet": only the small icon next to the clock, "again": the same once the one that fell is gone,
-//                          "new": also puts it on the desktop and on Windows' list of apps)
-//   PageSetter.exe ai      opens the page of the AI chosen in the window, for RUN-ALL.bat
-//   PageSetter.exe word    opens Word with an empty page, or brings the open one to the front, for RUN-ALL.bat; the exit code is 1 when there is no Word, 2 when Page Setter does not run
-//   PageSetter.exe quit    closes the running one, so that RUN-ALL.bat can replace it
+//   PageSetter.exe         the window; it stays joined to Word and Excel ("quiet": only the small icon next to the clock, "again": the same once the one that fell is gone)
 //   PageSetter.exe remove  takes the program off the computer, after asking the user
+// and for the setup and RUN-ALL.bat:
+//   PageSetter.exe quit    closes the running one, so that it can be replaced
+//   PageSetter.exe new     puts it on the desktop, into the start menu and on Windows' list of apps
+//   PageSetter.exe always  lets it start together with the computer; "always off": no longer
+//   PageSetter.exe ai      opens the page of the AI chosen in the window
+//   PageSetter.exe read    gives the text of a file, for Page Setter itself (Filter.cs)
+//   PageSetter.exe word    opens Word with an empty page, or brings the open one to the front; the exit code is 1 when there is no Word, 2 when Page Setter does not run
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -19,7 +22,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Page Setter")]
 [assembly: AssemblyProduct("Page Setter")]
-[assembly: AssemblyVersion("5.0.0.0")]
+[assembly: AssemblyVersion("6.2.0.0")]
 
 namespace PageSetter
 {
@@ -27,10 +30,12 @@ namespace PageSetter
     {
         public static readonly string Exe = Assembly.GetExecutingAssembly().Location, Version = Assembly.GetExecutingAssembly().GetName().Version.ToString(2), Name = "Page Setter " + Version;
 
-        static readonly string link = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Page Setter.lnk");
+        static readonly string[] links = { Link(Environment.SpecialFolder.DesktopDirectory), Link(Environment.SpecialFolder.Programs) };
         const string Windows = @"Software\Microsoft\Windows\CurrentVersion\", Run = Windows + "Run", Apps = Windows + @"Uninstall\PageSetter";
 
         delegate bool Known();
+
+        static string Link(Environment.SpecialFolder place) { return Path.Combine(Environment.GetFolderPath(place), "Page Setter.lnk"); }
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
@@ -84,7 +89,7 @@ namespace PageSetter
             }
         }
 
-        /// <summary>Puts it on Windows' list of apps, where it can be removed, and on the desktop.</summary>
+        /// <summary>Puts it on Windows' list of apps, where it can be removed, on the desktop and into the start menu.</summary>
         static void Settle()
         {
             try
@@ -94,10 +99,13 @@ namespace PageSetter
                     k.SetValue("DisplayName", "Page Setter"); k.SetValue("DisplayVersion", Version); k.SetValue("DisplayIcon", Exe);
                     k.SetValue("UninstallString", "\"" + Exe + "\" remove"); k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1);
                 }
-                if (File.Exists(link)) return;
-                W made = new W(Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")), null).Obj("CreateShortcut", link);
-                made.Set("TargetPath", Exe);
-                made.Do("Save");
+                foreach (string link in links)
+                {
+                    if (File.Exists(link)) continue;
+                    W made = new W(Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")), null).Obj("CreateShortcut", link);
+                    made.Set("TargetPath", Exe);
+                    made.Do("Save");
+                }
             }
             catch (Exception e) { Disk.Log(e); }                                // only a convenience
             finally { W.ReleaseAll(); }
@@ -110,7 +118,7 @@ namespace PageSetter
             Wait(delegate { return !Signal("Quit", true); });
             Always(false);
             Registry.CurrentUser.DeleteSubKey(Apps, false);
-            Disk.Delete(link);
+            foreach (string link in links) Disk.Delete(link);
             if (Directory.Exists(Disk.Home)) foreach (string f in Directory.GetFiles(Disk.Home)) if (!f.EndsWith("\\" + Path.GetFileName(Exe), StringComparison.OrdinalIgnoreCase)) Disk.Delete(f);
             // it cannot delete itself while it runs, so that is done as soon as it has ended; the folder goes when nothing is left in it
             ProcessStartInfo i = new ProcessStartInfo("cmd.exe", "/c (for /l %i in (1,1,20) do if exist \"" + Exe + "\" (ping -n 2 127.0.0.1 >nul & del \"" + Exe + "\")) & rd /s /q \"" + Path.Combine(Disk.Home, "new") + "\" & rd \"" + Disk.Home + "\"");
@@ -123,16 +131,18 @@ namespace PageSetter
         static int Main(string[] args)
         {
             string how = args.Length > 0 ? args[0] : "";
+            if (how == "read" && args.Length > 2) return Filter.Read(args[1], args[2]);
             SetProcessDPIAware();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (how == "word") return OpenWord();
-            if (how == "ai") OpenAi();
+            if (how == "ai") { if (!Ai.Chosen(Standard.Load()).Direct) OpenAi(); }        // else there is no page: the window tells whether it is running
             else if (how == "remove") Remove();
             else if (how == "quit") Wait(delegate { return !Signal("Quit", true); });
+            else if (how == "new") Settle();
+            else if (how == "always") Always(args.Length < 2);
             else
             {
-                if (how == "new") Settle();
                 if (how == "again") Wait(delegate { return !Signal("Quit", false); });
                 Stay(how == "quiet" || how == "again");
             }
@@ -167,7 +177,7 @@ namespace PageSetter
                 try
                 {
                     if ((DateTime.Now - me.StartTime).TotalSeconds > 30) Process.Start(Exe, "again");
-                    else MessageBox.Show("Page Setter ruk gaya. RUN-ALL.bat dobara chalayein. Phir bhi ruke to yeh file bhej dein:\n" + Path.Combine(Disk.Home, "log.txt"), Name);
+                    else MessageBox.Show("Page Setter ruk gaya. Desktop ke icon se dobara kholein. Phir bhi ruke to yeh file bhej dein:\n" + Path.Combine(Disk.Home, "log.txt"), Name);
                 }
                 finally { me.Kill(); }
         }
@@ -182,22 +192,25 @@ namespace PageSetter
 
         readonly Engine engine = new Engine();
         readonly Findings findings;
-        readonly Label state = new Label(), name = new Label(), news = new Label(), how = new Label(), mistakes = new Label(), files = new Label(), chip = new Label();
+        readonly Shelf shelf;
+        readonly Box box;
+        readonly Label state = new Label(), name = new Label(), news = new Label(), how = new Label(), mistakes = new Label(), files = new Label(), chip = new Label(), drive = new Label();
         readonly ComboBox forms = new ComboBox();
         readonly Button drop, letter;                                           // take the chosen template away; a new letter with it
-        readonly CheckBox auto = new CheckBox(), proof = new CheckBox(), numbers = new CheckBox(), always = new CheckBox();
+        readonly CheckBox auto = new CheckBox(), proof = new CheckBox(), numbers = new CheckBox(), always = new CheckBox(), share = new CheckBox(), popup = new CheckBox();
         readonly NumericUpDown[] sides = new NumericUpDown[4];
         readonly ComboBox ai = new ComboBox();
         readonly TextBox ownName = new TextBox(), ownLink = new TextBox(), file = new TextBox();
         readonly TableLayoutPanel more = Rows(), other = Rows(), own = Rows();       // more: what stands below the news, about the page; other: right of all that, about the AI
-        readonly Button cancel, turn, none;
+        readonly Button cancel, turn, none, get, see, back;                     // get: Google's own app; see: the files; back: from a folder of the user's choice to Google Drive
         readonly NotifyIcon tray = new NotifyIcon();
         readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
         readonly EventWaitHandle show, quit;
-        bool ready, leaving, told, quiet, key, guiding, wasHidden;
+        bool ready, leaving, told, quiet, key, guiding, wasHidden, seeking;
         int later, known;                                                       // known: the mistakes the user has been told about
         string form;                                                            // the template of the document in front, as last heard from the engine
         DateTime warned;
+        Point before;                                                           // where it was before it became the guide
 
         public Panel(EventWaitHandle show, EventWaitHandle quit, bool quiet) : base("Page Setter")
         {
@@ -205,6 +218,8 @@ namespace PageSetter
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
             findings = new Findings(engine);
+            shelf = new Shelf(engine, Attach);
+            box = new Box(engine, delegate(string to) { ai.SelectedIndex = Array.IndexOf(Ai.Names, to); if (to == Ai.Own && engine.S.AiLink == "") Open(); if (to == Ai.Computer && engine.Model == "") OpenAi(); return true; }, Pick, delegate(bool on) { return popup.Checked = on; }, Attach);
 
             // always in sight: is Word joined, what happened last, what to do next
             TableLayoutPanel both = Rows(), all = Rows();
@@ -250,21 +265,40 @@ namespace PageSetter
             Put(more, Line(Push("Galtiyan dekho", delegate { List(); }), mistakes));
             always.Text = "Computer ke saath chalu ho"; always.AutoSize = true; always.Margin = Pad(0, 8, 12, 0);
             Label version = Hint("Version " + Program.Version); version.AutoSize = true; version.Margin = Pad(0, 9, 0, 0);
-            Put(more, Line(always, version));
+            string guide = Path.Combine(Disk.Home, "README.txt");               // from the setup or the ZIP
+            LinkLabel help = new LinkLabel();
+            help.Text = "Madad"; help.AutoSize = true; help.Margin = Pad(12, 9, 0, 0); help.Visible = File.Exists(guide);
+            help.LinkClicked += delegate { Process.Start(guide); };
+            Put(more, Line(always, version, help));
             Put(all, more);
 
             Label first = Title("AI: jawab kaun de");
             first.Margin = Pad(3, 2, 3, 2);
             Put(other, first);
             ai.DropDownStyle = ComboBoxStyle.DropDownList; ai.Items.AddRange(Ai.Names); ai.Width = Px(170); ai.Margin = Pad(0, 2, 8, 0); ai.AccessibleName = "AI";
-            Put(other, Line(ai, Push("AI kholo", delegate { if (!Program.OpenAi()) engine.Tell("AI nahi khula. Browser ya uska address dekh lein."); })));
+            Put(other, Line(ai, Push("AI kholo", delegate { OpenAi(); })));
             ownName.MaxLength = 24;
             Put(own, Line(Field("Naam", ownName, 100), Field("Website link ya .exe ka path", ownLink, 226)));
             Put(own, Hint("Website link se hi sawal leti ho to link aise likhein:\nexample.com/?q={sawal}"));
             Put(other, own);
             how.UseMnemonic = false; how.MaximumSize = new Size(Px(350), 0);
             Put(other, how);
-            Put(other, Line(Push("Cursor wali line AI se poochho", delegate { engine.Do(engine.AskHere); })));
+            Put(other, Line(Push("Cursor wali line AI se poochho", delegate { engine.Do(engine.AskHere); }), Push("AI ka box", delegate { box.Open(); })));
+            popup.Text = "Word, Excel file khulte hi AI ka box kholo";
+            Put(other, popup);
+
+            Put(other, Title("Google Drive ki sari files"));
+            drive.UseMnemonic = false; drive.MaximumSize = new Size(Px(350), 0); drive.Margin = Pad(3, 0, 3, 3);
+            Put(other, drive);
+            Put(other, Line(get = Push("Drive lagao", delegate { Process.Start(Drive.App); }), see = Push("Files dekho", delegate { Files(); }), Push("Folder chuno", delegate { Folder(); }), back = Push("Google Drive par wapas", delegate { Folder(""); })));
+            share.Text = "Sawal ke saath inka data AI ko do";
+            Put(other, share);
+
+            Put(other, Title("Table bharo: Google Drive ya file se"));
+            Put(other, Hint("Word ya Excel ki table me upar heading likhein (HRMS ID, Name, PF No...), har row me ID. Baaki khane khali chhodein."));
+            Button fill = Push("Table me data bharo", delegate { engine.Do(engine.Table); });
+            fill.Margin = Pad(0, 16, 0, 0);                                     // beside the field, not beside its name
+            Put(other, Line(Field("Drive ki file ka naam (zaroori nahi)", file, 200), fill));
 
             Put(other, Title("PDF, photo, file: AI padh kar jawab de"));
             Put(other, Line(Push("File jodo", delegate { Attach(); }), none = Push("Hatao", delegate { engine.Files = new string[0]; engine.Tell("File hata di. Ab sawal bina file ke jayega."); })));
@@ -274,16 +308,12 @@ namespace PageSetter
             DragEnter += delegate(object o, DragEventArgs e) { if (!guiding && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
             DragDrop += delegate(object o, DragEventArgs e) { Attach((string[])e.Data.GetData(DataFormats.FileDrop)); };
 
-            Put(other, Title("Table bharo: Google Drive ya file se"));
-            Put(other, Hint("Word ya Excel ki table me upar heading likhein (HRMS ID, Name, PF No...). Har row me ID likhein, baaki khane khali chhodein."));
-            Put(other, Line(Field("Drive ki file ka naam (zaroori nahi)", file, 200)));
-            Put(other, Line(Push("Table me data bharo", delegate { engine.Do(engine.Table); })));
             other.Margin = Pad(24, 0, 0, 0);
             both.Controls.Add(all); both.Controls.Add(other);
             Controls.Add(both);
 
             Fill();
-            auto.CheckedChanged += Changed; proof.CheckedChanged += Changed; numbers.CheckedChanged += Changed;
+            auto.CheckedChanged += Changed; proof.CheckedChanged += Changed; numbers.CheckedChanged += Changed; share.CheckedChanged += Changed; popup.CheckedChanged += Changed;
             ai.SelectedIndexChanged += Changed; ownName.TextChanged += Changed; ownLink.TextChanged += Changed;
             forms.SelectedIndexChanged += Changed; file.TextChanged += Changed;
             NumericUpDown into = null;                                          // the one the user has clicked into
@@ -304,11 +334,12 @@ namespace PageSetter
             };
 
             tray.Icon = new Icon(Icon, SystemInformation.SmallIconSize); tray.Text = Program.Name; tray.Visible = true;
-            tray.ContextMenu = new ContextMenu(new MenuItem[] { new MenuItem("Kholo", delegate { Open(); }), new MenuItem("Galtiyan dekho", delegate { List(); }), new MenuItem("Band karo", delegate { Exit(); }), new MenuItem("-"), new MenuItem("Computer se hatao...", delegate { Process.Start(Program.Exe, "remove"); }) });
+            tray.ContextMenu = new ContextMenu(new MenuItem[] { new MenuItem("Kholo", delegate { Open(); }), new MenuItem("AI se poochho", delegate { box.Open(); }), new MenuItem("Galtiyan dekho", delegate { List(); }), new MenuItem("Google Drive ki files", delegate { Files(); }), new MenuItem("Band karo", delegate { Exit(); }), new MenuItem("-"), new MenuItem("Computer se hatao...", delegate { Process.Start(Program.Exe, "remove"); }) });
             tray.BalloonTipClicked += delegate { if (engine.Checker.Found.Length > 0) List(); };
             tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Open(); };
 
-            engine.Changed += delegate { try { BeginInvoke(new MethodInvoker(Fresh)); } catch (InvalidOperationException) { } };
+            ThreadStart changed = delegate { try { BeginInvoke(new MethodInvoker(Fresh)); } catch (InvalidOperationException) { } };
+            engine.Changed += changed; Drive.Changed += changed; Local.Changed += changed;
             Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e)
             {
                 Disk.Log(e.Exception);
@@ -331,7 +362,7 @@ namespace PageSetter
         {
             ready = false;
             Standard s = engine.S;
-            auto.Checked = s.Auto; proof.Checked = s.Proof; file.Text = s.DriveFile;
+            auto.Checked = s.Auto; proof.Checked = s.Proof; file.Text = s.DriveFile; share.Checked = s.Share; popup.Checked = s.Popup;
             ai.SelectedIndex = Math.Max(0, Array.IndexOf(Ai.Names, s.Ai)); ownName.Text = s.AiName; ownLink.Text = s.AiLink;
             string[] all = Template.Names();
             form = chosen;
@@ -345,12 +376,62 @@ namespace PageSetter
             ready = true;
         }
 
+        /// <summary>Another model of the AI on this computer is to answer.</summary>
+        bool Pick(string model)
+        {
+            Standard s = engine.S.Copy();
+            s.Model = model;
+            engine.S = s;
+            return s.Save();
+        }
+
+        /// <summary>Opens the page of the chosen AI. The one on this computer has none: there this leads to one that runs.</summary>
+        void OpenAi()
+        {
+            Ai a = Ai.Chosen(engine.S);
+            if (!a.Direct) { if (!Program.OpenAi()) engine.Tell("AI nahi khula. Browser ya uska address dekh lein."); return; }
+            if (Local.Getting) { if (Sure("Model download ho raha hai. Rokna hai?") && Local.Getting) { Local.Drop(); engine.Tell("Download ruk gaya. 'AI kholo' se wahin se aage chalega."); } return; }
+            if (seeking) return;
+            seeking = true;
+            engine.Tell(a.Name + " dhoondh raha hoon...");
+            Thread t = new Thread(delegate()                                    // Ollama takes some seconds to open
+            {
+                bool runs = a.Name == Ai.Computer && Local.Runs();
+                string model = Local.Model(a, engine.S.Model, 5000);
+                try { BeginInvoke(new MethodInvoker(delegate { try { Sought(a, model, runs); } finally { seeking = false; } })); } catch (InvalidOperationException) { }
+            });
+            t.IsBackground = true; t.Start();
+        }
+
+        /// <param name="runs">Whether Ollama is running. Without a model, when there is none.</param>
+        void Sought(Ai a, string model, bool runs)
+        {
+            double gb = Native.Memory;
+            if (model != "") engine.Tell(a.Name + " chalu hai (" + model + "). Word ya Excel me sawal likhein, jawab bina Copy dabaye aayega.");
+            else if (a.Name != Ai.Computer) engine.Tell(a.Name + " jawab nahi de raha. Use chalu karein, ya uska address dekh lein.");
+            else if (runs)
+            {
+                engine.Tell("Ollama chalu hai, par usme abhi koi model nahi hai.");
+                if (Sure("Ollama chalu hai. Ab use ek model chahiye.\n\n" + Local.First + " download karein? Lagbhag " + Local.Size + " data lagega. Download Ollama karta hai, ek hi baar." +
+                    (gb >= 6 ? "" : "\n\nIs computer me RAM kam hai (" + Math.Ceiling(gb) + " GB): yeh AI yahan bahut dheema chalega. ChatGPT, Claude ya Gemini behtar rahenge."))) Local.Get(engine.Tell);
+            }
+            else
+            {
+                engine.Tell("Is computer par chalta hua AI nahi mila.");
+                if (Sure("Is computer par abhi koi AI nahi hai.\n\nOllama lagana hai? Yeh muft hai. Yes dabane par uska page khulega: wahan se download karke install karein. Phir Page Setter me 'AI kholo' dobara dabayein.\n\nLM Studio laga hai to usme Local Server chalu karein.") &&
+                    !Program.OpenAi()) engine.Tell("Page nahi khula. Browser me kholein: " + Local.App);
+            }
+        }
+
+        /// <summary>Asks the user, in front of everything: our own window may be closed. Enter, meant for the page, says no.</summary>
+        bool Sure(string what) { return MessageBox.Show(what, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2, (MessageBoxOptions)0x50000) == DialogResult.Yes; }
+
         void Changed(object sender, EventArgs e)
         {
             if (!ready) return;
             bool kept = true;
             Standard s = engine.S.Copy();
-            s.Auto = auto.Checked; s.Proof = proof.Checked; s.DriveFile = file.Text.Trim();
+            s.Auto = auto.Checked; s.Proof = proof.Checked; s.DriveFile = file.Text.Trim(); s.Share = share.Checked; s.Popup = popup.Checked;
             s.Ai = Ai.Names[ai.SelectedIndex]; s.AiName = ownName.Text.Trim(); s.AiLink = ownLink.Text.Trim();
             if (sender is NumericUpDown || sender == numbers)
             {
@@ -364,6 +445,7 @@ namespace PageSetter
             if (sender == forms) s.Template = Form;
             if (!s.Save() || !kept) engine.Tell("Yeh setting save nahi hui. Disk bhari ho to jagah banayein.");
             engine.S = s;
+            Local.Own(Ai.Asks(s));
             if (sender == forms) { engine.Choose(Form); Fill(Form); }
             Fresh();
         }
@@ -413,7 +495,8 @@ namespace PageSetter
             }
         }
 
-        void Attach(string[] add)
+        /// <summary>These files go with every question from now on. False when there is none among them.</summary>
+        bool Attach(string[] add)
         {
             const int most = 10;                                                // Gemini takes no more at once
             List<string> all = new List<string>(engine.Files);
@@ -422,6 +505,33 @@ namespace PageSetter
             if (many) all.RemoveRange(most, all.Count - most);
             engine.Files = all.ToArray();
             engine.Tell(all.Count == 0 ? "Folder nahi, uske andar ki file chunein." : (many ? "Ek saath " + most + " file tak ja sakti hain, baaki nahi judi." : "File jud gayi.") + " Ab Word ya Excel me sawal likhein, jaise:\n/ai is file ka saaransh likho");
+            return all.Count > 0;
+        }
+
+        // ---------- Google Drive ----------
+        /// <summary>Opens the list of its files.</summary>
+        void Files() { shelf.Fresh(); shelf.Show(); shelf.Activate(); }
+
+        /// <summary>Lets the user choose another folder: one where Google Drive is not found, or any other one with his files.</summary>
+        void Folder()
+        {
+            using (FolderBrowserDialog d = new FolderBrowserDialog())
+            {
+                d.Description = "Woh folder chunein jiski files me data dhoondhna hai:"; d.ShowNewFolderButton = false;
+                if (engine.S.DriveFolder != "") d.SelectedPath = engine.S.DriveFolder;
+                if (d.ShowDialog(this) == DialogResult.OK) Folder(d.SelectedPath);
+            }
+        }
+
+        /// <param name="chosen">"" for Google Drive itself, wherever that is.</param>
+        void Folder(string chosen)
+        {
+            Standard s = engine.S.Copy();
+            s.DriveFolder = chosen;
+            s.Save();
+            engine.S = s;
+            Drive.Choose(chosen);
+            Fresh();
         }
 
         /// <summary>The names of the files, as many as there is room for.</summary>
@@ -458,10 +568,17 @@ namespace PageSetter
             mistakes.Text = engine.Checker.State;
             mistakes.ForeColor = engine.Checker.Found.Length > 0 ? Amber : Gray;
             if (findings.Visible) findings.Fresh();
+            if (box.Visible) box.Fresh();
+            if (engine.Wanted) { engine.Wanted = false; box.Open(); }
+            if (shelf.Visible) shelf.Fresh();
+            bool there = Drive.Places.Length > 0, elsewhere = engine.S.DriveFolder != "";
+            drive.Text = Shelf.State(engine.S);
+            drive.ForeColor = there ? Green : Drive.Looked ? Amber : Gray;
+            get.Visible = !there && Drive.Looked && !elsewhere; see.Visible = there; back.Visible = elsewhere;
             if (engine.Form != form) Fill();                                    // the user has gone to a document with another template
             drop.Visible = letter.Visible = Form != "";
             string word = Ai.OwnWord(engine.S);
-            how.Text = "Word me likhein:  /ai aapka sawal   aur Enter dabayein.\nSeedha bhi:  /gpt   /claude   /gemini" + (word == "" ? "" : "   /" + word) + "\nExcel ke khane me:  ai: aapka sawal  (gpt: claude: gemini:)\nKisi bhi line ya khane par Ctrl+Alt+G bhi chalta hai.";
+            how.Text = "Word me likhein:  /ai aapka sawal   aur Enter dabayein.\nSeedha bhi:  /gpt  /claude  /gemini  /copilot  /computer" + (word == "" ? "" : "  /" + word) + "\nExcel ke khane me:  ai: aapka sawal  (gpt: claude: gemini:)\nBina AI, seedha Drive se:  /drive Ram Kumar ka PF No.\nKisi bhi line ya khane par Ctrl+Alt+G bhi chalta hai.";
             own.Visible = Ai.Names[ai.SelectedIndex] == Ai.Own;
             if (engine.Guide != guiding) Guide(!guiding);
         }
@@ -470,6 +587,7 @@ namespace PageSetter
         void Guide(bool on)
         {
             guiding = on;
+            if (on) before = Location;
             more.Visible = other.Visible = !on;
             if (on)
             {
@@ -478,6 +596,9 @@ namespace PageSetter
                 if (WindowState == FormWindowState.Minimized) Native.ShowWindow(Handle, 4);        // without taking the keyboard from the browser
             }
             SetWindowPos(Handle, new IntPtr(on ? -1 : -2), 0, 0, 0, 0, 0x13);
+            Rectangle beside = Browser.Place;
+            if (!on) Location = before;
+            else if (beside.Width > 0) Location = new Point(beside.Left - Width - Px(8), beside.Top + Px(60));        // beside the AI, not over it
             if (!on && wasHidden) Hide();
         }
 
@@ -489,6 +610,7 @@ namespace PageSetter
             if (show.WaitOne(0, false)) Open();
             bool front = Native.InFront;                                        // Ctrl+Alt+G is ours only while the user is in Word or Excel
             if (front != key) { if (front) RegisterHotKey(Handle, 1, 3, 'G'); else UnregisterHotKey(Handle, 1); key = front; }
+            box.Follow();
             Warn();
             if (later > 0 && --later == 0) engine.Do(engine.Pages);
         }
@@ -521,7 +643,7 @@ namespace PageSetter
                 Fresh();
                 Rectangle r = Screen.PrimaryScreen.WorkingArea;
                 Location = new Point(r.Right - PreferredSize.Width - Px(24), r.Top + Px(60));
-                clock.Start(); engine.Start();
+                clock.Start(); engine.Start(); Drive.Start(engine.S.DriveFolder); Local.Own(Ai.Asks(engine.S)); Local.Start();
             }
             if (quiet) { quiet = false; on = false; }
             base.SetVisibleCore(on);
@@ -548,6 +670,7 @@ namespace PageSetter
                 told = true;
                 return;
             }
+            Native.EndMenu();                                                   // one that is open would keep the program
             clock.Stop(); engine.Stop(); tray.Visible = false;
             if (key) UnregisterHotKey(Handle, 1);
             base.OnFormClosing(e);

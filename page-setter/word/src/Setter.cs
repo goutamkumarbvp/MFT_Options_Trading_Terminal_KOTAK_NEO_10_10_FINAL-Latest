@@ -581,14 +581,34 @@ namespace PageSetter
         string next = "";                                                       // what stands right below the text to set, "" when that is not written yet
         int rest;                                                               // where a letterhead that is typed into the text ends
 
+        /// <summary>The part of a letter that each line is, told from the lines around. above: how many of these stand above the paragraphs.</summary>
+        string[] Letters(List<Para> ps, int size, out List<string> lines, out int above)
+        {
+            lines = Texts(Math.Max(0, first - Far), first);
+            above = lines.Count;
+            foreach (Para x in ps) lines.Add(Line(x));
+            lines.AddRange(Texts(last, Math.Min(size, last + Near)));
+            return Letter.Parts(lines);
+        }
+
+        /// <summary>A part of a letter only looks like a heading: a name in capitals below "Yours faithfully", for example.</summary>
+        void Plain(List<Para> ps, string[] roles, int size)
+        {
+            Predicate<int> guessed = delegate(int i) { return Plan.Head(roles[i]) && ps[i].Role == ""; };
+            bool any = false;
+            for (int i = 0; i < roles.Length; i++) any |= guessed(i);
+            if (!any) return;
+            List<string> lines; int above;
+            string[] parts = Letters(ps, size, out lines, out above);
+            for (int i = 0; i < roles.Length; i++) if (guessed(i) && Letter.Is(parts[above + i])) roles[i] = "body";
+        }
+
         /// <summary>Puts the parts of a letter among the roles, and gives the line above the space it needs now.</summary>
         void Parts(List<Para> ps, string[] roles, int size)
         {
-            List<string> lines = Texts(Math.Max(0, first - Far), first);
-            int above = lines.Count, end = above + ps.Count;
-            foreach (Para x in ps) lines.Add(Line(x));
-            lines.AddRange(Texts(last, Math.Min(size, last + Near)));
-            string[] parts = Letter.Parts(lines);
+            List<string> lines; int above;
+            string[] parts = Letters(ps, size, out lines, out above);
+            int end = above + ps.Count;
             Plan.Letter(roles, parts, above);
             if (t == null) return;
             for (int i = Math.Min(first == 0 ? t.Typed(lines) : 0, ps.Count) - 1; i >= 0; i--) { roles[i] = "letterhead"; rest = Math.Max(rest, ps[i].End); }
@@ -624,7 +644,7 @@ namespace PageSetter
                 }
                 catch (WordError) { }
             string[] roles = Roles(ps, size, cursor, s.Headings, top, top || pasted);
-            if (t != null || old) Parts(ps, roles, size);
+            if (t != null || old) Parts(ps, roles, size); else Plain(ps, roles, size);
             Restyle(ps, roles);
             Layers layers = Dress(ps, roles, pasted);
             Same();

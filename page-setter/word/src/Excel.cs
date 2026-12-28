@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace PageSetter
@@ -25,6 +26,12 @@ namespace PageSetter
         /// <summary>Why nothing can be written here, or null.</summary>
         public readonly string Shut;
 
+        /// <summary>The cells that are chosen, and what they show, when that is more than one: a line for each row, also for an empty one.</summary>
+        public string Area, Chose = "";
+
+        /// <summary>What the cell shows.</summary>
+        public string Shows { get { return (Text.StartsWith("=") ? cell.Str("Text") : Text).Trim(); } }
+
         /// <summary>The table, after Table.</summary>
         public Grid Grid;
 
@@ -38,15 +45,39 @@ namespace PageSetter
             if (sheet.Yes("ProtectContents")) Shut = "Yeh sheet protected hai. Excel me Review > Unprotect Sheet dabayein, phir dobara koshish karein.";
         }
 
-        /// <summary>The cell the user is in, in the window that was used last. Null when no sheet is open there.</summary>
-        static W Chosen()
-        {
-            IntPtr h = Native.ExcelWindow();
-            W window = h == IntPtr.Zero ? null : Native.Excel(h);
-            return window == null ? null : window.Obj("ActiveCell");
-        }
+        /// <summary>The window that was used last. Null when no sheet is open there.</summary>
+        static W Front() { IntPtr h = Native.ExcelWindow(); return h == IntPtr.Zero ? null : Native.Excel(h); }
+
+        /// <summary>The cell the user is in there.</summary>
+        static W Chosen() { W window = Front(); return window == null ? null : window.Obj("ActiveCell"); }
 
         public static Excel Here() { W at = Chosen(); return at == null ? null : new Excel(at); }
+
+        /// <summary>The same with all cells that are chosen, not only the one with the cursor.</summary>
+        public static Excel Marked()
+        {
+            Excel x = Here();
+            if (x == null) return null;
+            W all = Front().Obj("RangeSelection");
+            int high = Math.Min(200, all.Obj("Rows").Int("Count")), wide = Math.Min(30, all.Obj("Columns").Int("Count"));       // the user may have chosen whole columns
+            all = all.Obj("Item", 1, 1).Obj("Resize", high, wide);
+            x.Area = all.Str("Address");
+            if (high * wide == 1 || x.cell.Obj("MergeArea").Str("Address") == x.Area) return x;
+            object[] has = all.All("Formula"), values = all.All("Value2");
+            StringBuilder b = new StringBuilder();
+            for (int r = 1; r <= high; r++)
+            {
+                string line = "";
+                for (int c = 1; c <= wide; c++)
+                {
+                    string text = Held(has[(c - 1) * high + r - 1], values, (c - 1) * high + r - 1);
+                    line += (c > 1 ? "\t" : "") + (text == "" ? "" : Shown(all.Obj("Item", r, c), text));
+                }
+                b.Append(line.TrimEnd()).Append('\n');
+            }
+            x.Chose = b.ToString().TrimEnd();
+            return x;
+        }
 
         /// <summary>The cell of an open question, or null when its file is closed.</summary>
         public static Excel At(string place)
@@ -83,16 +114,11 @@ namespace PageSetter
             for (int i = 0; i < texts.Length; i++)
             {
                 int row = i % high + 1, column = i / high + 1;
-                string text = Plain(texts[i]);
-                if (text.StartsWith("="))
-                {
-                    if (values == null) values = area.All("Value2");
-                    text = Plain(values[i]);
-                    if (text.Trim() == "") text = "=";                          // a formula that shows nothing, or an error: not an empty cell
-                }
+                if (values == null && Plain(texts[i]).StartsWith("=")) values = area.All("Value2");
+                string text = Held(texts[i], values, i);
                 if (text != "" || row > 5 || !Inside(area.Obj("Item", row, column))) cells.Add(new Cell(row, column, text, null));
             }
-            Grid = new Grid(cells); Grid.Shown = Shown;
+            Grid = new Grid(cells); Grid.Shown = delegate(Cell c) { return Shown(area.Obj("Item", c.Row, c.Column), c.Text); };
         }
 
         /// <summary>Finds all cells of the table. Among empty cells Excel sees only the part around the chosen one, so it is asked from the full ones beside and above it too: from the ID, or a heading, it sees all.</summary>
@@ -129,27 +155,38 @@ namespace PageSetter
             return value is bool ? (bool)value ? "TRUE" : "FALSE" : value as string ?? "";
         }
 
-        /// <summary>A cell as the user sees it, a date above all; but a number with all its digits.</summary>
-        string Shown(Cell c)
+        /// <summary>What a cell holds, for a formula what came out of it: "=" when that is nothing to see, or an error, as the cell is not empty.</summary>
+        static string Held(object formula, object[] values, int i)
         {
-            string s = Regex.Replace(area.Obj("Item", c.Row, c.Column).Str("Text"), @"\s+", " ").Trim();
-            return c.Text != "=" && (s == "" || s[0] == '#' || s.Contains("E+") || s.Replace(",", "") == c.Text) ? c.Text : s;
+            string s = Plain(formula);
+            if (!s.StartsWith("=")) return s;
+            s = Plain(values[i]);
+            return s.Trim() == "" ? "=" : s;
+        }
+
+        /// <summary>A cell as the user sees it, a date above all; but a number with all its digits.</summary>
+        static string Shown(W cell, string held)
+        {
+            string s = Regex.Replace(cell.Str("Text"), @"\s+", " ").Trim();
+            return held != "=" && (s == "" || s[0] == '#' || s.Contains("E+") || s.Replace(",", "") == held) ? held : s;
         }
 
         /// <summary>Writes the data into the table.</summary>
-        public void Write(List<KeyValuePair<Cell, string>> all)
+        /// <param name="show">Not when the user may be writing somewhere else by now.</param>
+        public void Write(List<KeyValuePair<Cell, string>> all, bool show)
         {
             W app = sheet.Obj("Application"), done = null;
+            bool old = sheet.Obj("Parent").Yes("Date1904");                     // a file from a Mac counts the days in another way: a date goes in as it is shown
             List<int> columns = new List<int>();
             foreach (KeyValuePair<Cell, string> x in all)
             {
                 W at = area.Obj("Item", x.Key.Row, x.Key.Column);
-                Put(at, x.Value);
+                Put(at, old ? Figure.Shown(x.Value) : x.Value);
                 done = done == null ? at : app.Obj("Union", done, at);
                 if (!columns.Contains(x.Key.Column)) columns.Add(x.Key.Column);
             }
             foreach (int c in columns) Fit(area.Obj("Columns").Obj("Item", c), 50);
-            Show(done);
+            if (show) Show(done);
         }
 
         // ---------- a question ----------
@@ -176,13 +213,15 @@ namespace PageSetter
         public string Key { get { return Place + "\n" + Text; } }
 
         /// <summary>Puts the answer beside the question when it is one line, else below it, and never over anything. Returns why that has to wait, or null.</summary>
-        public string Answer(Question open, List<Block> blocks, Standard s)
+        /// <param name="same">For work on the text in cells: what comes beside each row of them. Null for any other answer.</param>
+        public string Answer(Question open, List<Block> blocks, List<string[]> same, Standard s)
         {
-            List<string[]> rows = new List<string[]>();
+            List<string[]> rows = same ?? new List<string[]>();
             List<int> heads = new List<int>();
             int across = 1;
             bool table = false;
-            foreach (Block b in blocks)
+            foreach (string[] r in rows) across = Math.Max(across, r.Length);
+            if (same == null) foreach (Block b in blocks)
             {
                 if (rows.Count > 0 && (table || b.Rows != null)) rows.Add(new string[] { "" });        // before and after a table
                 table = b.Rows != null;
@@ -196,15 +235,18 @@ namespace PageSetter
             }
             if (rows.Count == 0) return null;
 
-            W q = Find(open.Typed), own = q.Obj("MergeArea"), to = open.Spot == null ? null : sheet.Obj("Range", open.Spot);       // that is known when it was begun, and Excel was busy then
-            bool beside = rows.Count > 1 || across > 1;
-            for (int i = 0; i < 2 && to == null; i++)
+            W own = open.Area == null ? Find(open.Typed).Obj("MergeArea") : sheet.Obj("Range", open.Area), q = own.Obj("Item", 1, 1), to = open.Spot == null ? null : sheet.Obj("Range", open.Spot);       // that is known when it was begun, and Excel was busy then
+            bool into = open.Area != null && Array.TrueForAll<object>(own.All("Formula"), delegate(object x) { return Plain(x) == ""; });       // the chosen cell is empty: it is for the answer
+            List<int[]> places = new List<int[]>();                             // row and column, counted from the question
+            if (into) places.Add(new int[] { 1, 1 });
+            for (int i = 1; i <= (same == null ? 1 : 20); i++) places.Add(new int[] { 1, own.Obj("Columns").Int("Count") + i });       // for work also farther to the right: beside a name there may be its amount
+            places.Insert(places.Count - (same == null && (rows.Count > 1 || across > 1) ? 1 : 0), new int[] { own.Obj("Rows").Int("Count") + 1, 1 });
+            for (int i = 0; i < places.Count && to == null; i++)
             {
-                beside = !beside;
-                to = q.Obj("Item", beside ? 1 : own.Obj("Rows").Int("Count") + 1, beside ? own.Obj("Columns").Int("Count") + 1 : 1).Obj("Resize", rows.Count, across);
+                to = q.Obj("Item", places[i][0], places[i][1]).Obj("Resize", rows.Count, across);
                 if (to.Str("MergeCells") != "False" || !Array.TrueForAll<object>(to.All("Formula"), delegate(object x) { return Plain(x) == ""; })) to = null;
             }
-            if (to == null) return "Sawal ke neeche aur daayein jagah khali nahi hai. Sawal ke neeche " + rows.Count + " khali row banayein, jawab apne aap aa jayega.";
+            if (to == null) return "" + (open.Area == null ? "Sawal" : "Chune hue khane") + " ke neeche aur daayein jagah khali nahi hai. Uske neeche " + rows.Count + " khali row banayein, jawab apne aap aa jayega.";
             open.Spot = to.Str("Address");
 
             for (int r = 0; r < rows.Count; r++) for (int c = 0; c < rows[r].Length; c++) if (rows[r][c].Trim() != "") Put(to.Obj("Item", r + 1, c + 1), rows[r][c]);
@@ -221,7 +263,7 @@ namespace PageSetter
                 for (int r = 0; r < rows.Count; r++) if (c < rows[r].Length && rows[r][c].Length > width) { to.Obj("Item", r + 1, c + 1).Set("WrapText", true); tall = true; }
             }
             if (tall) { to.Set("VerticalAlignment", -4160); to.Obj("Rows").Do("AutoFit"); }
-            Show(to);
+            if (!open.To.Direct) Show(to);
             return null;
         }
 
@@ -235,10 +277,18 @@ namespace PageSetter
         }
 
         // ---------- writing ----------
-        /// <summary>Writes one value: a plain number as a number, anything else exactly as it is.</summary>
+        /// <summary>Writes one value: a plain number as a number, one from another sheet as it is there, anything else exactly as it is.</summary>
         static void Put(W at, string value)
         {
             string format = at.Str("NumberFormat");
+            string[] exact = Figure.Open(value);
+            if (exact != null && format != "@")
+            {
+                at.Set("Value2", double.Parse(exact[0], CultureInfo.InvariantCulture));
+                if (format == "General") at.Try("NumberFormat", exact[1]);
+                return;
+            }
+            value = Figure.Shown(value);
             bool text = format == "@" || words.IsMatch(value);                  // a cell for text keeps all as it comes, also the mark
             if (text || !number.IsMatch(value)) { at.Set("Value2", (text ? "" : "'") + value.Replace('\v', '\n')); return; }       // with the mark it stays as it is; else Excel would take 01-04-2015 for the 4th of January, and what begins with = for a formula
             at.Set("Value2", double.Parse(value.Replace(",", ""), CultureInfo.InvariantCulture));

@@ -1,0 +1,60 @@
+<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css">
+<style>html,body{margin:0;height:100%}#main{height:100%}</style>
+<!-- One Word page without the rest of the app, for the tests. -->
+<main id="main"><div id="room"><div id="stage"><div id="sheets"></div><div id="flow"><div id="gaps" aria-hidden="true"></div><div id="doc" class="w" contenteditable="true" spellcheck="false"></div></div><div id="edges"></div><div id="probe" class="w" aria-hidden="true"></div></div></div></main>
+<script type="module">
+const names = ['ai', 'answer', 'change', 'clip', 'docx', 'docx-write', 'dom', 'editor', 'fonts', 'look', 'page', 'paper', 'paras', 'paste', 'plan', 'runs', 'setter', 'styles', 'table', 'template'];
+const all = Object.fromEntries(await Promise.all(names.map(async (n) => [n.replace('-w', 'W'), await import(`./${n}.js`)])));
+const { docx: { WordFile }, editor: { Editor, elements }, look: { Look }, page: { Pages }, paper: { Paper }, paras: { Para, inside, say }, plan: { Standard }, runs: { read, seen } } = all;
+const look = new Look(), pages = new Pages(document.getElementById('main'));
+// What the app gives to a page, and what the page has told it.
+const host = {
+  settings: { auto: true, proof: false, ai: 'ChatGPT', aiName: '', aiLink: '', driveFile: '', skipped: [] }, templates: new Map(), chosen: '', files: [], isNew: true, told: [], kept: [], sent: [], log: [],
+  standard: new Standard(), async design(name) { return host.templates.get(name) ?? host.standard; },
+  tell: (t) => host.told.push(t), keep: (b) => host.kept.push(b), send: (q) => { host.sent.push(q); return true; }, found: () => {}, changed: () => {},
+};
+const ed = new Editor(pages, look, {
+  write: (kind) => { host.log.push(kind); paper.wrote(kind); }, state: () => paper.moved(), drawn: (t) => paper.drawn(t),
+  copy: (taken, data, gone) => { const c = all.clip.copy(taken, ed.file, gone); data.setData('text/plain', c.text); data.setData('text/html', c.html); },
+  paste: async (data) => { const make = await all.clip.paste(data, ed.file); if (make) paper.paste(make); },
+});
+const paper = new Paper(ed, host), doc = ed.doc;
+Object.assign(window, all, { look, pages, host, ed, paper, inside, bytesOf: async (url) => new Uint8Array(await (await fetch(url)).arrayBuffer()) });
+
+/** Opens a file, or a new page. */
+window.load = async (url, more = {}) => {
+  Object.assign(host, { isNew: !url, told: [], kept: [], sent: [], log: [], files: [], ...more });
+  const file = window.file = url ? await WordFile.open(url instanceof Uint8Array ? url : await bytesOf(url)) : await WordFile.blank();
+  await paper.open(file); doc.focus();
+};
+/** Puts this HTML on the page as if it had been there when the file was opened. */
+window.put = (...html) => { for (const r of ['title', 'h1', 'h2', 'h3', 'list']) file.styles.for(r); look.restyle(); ed.act(() => doc.replaceChildren(...elements(html))); ed.steps = []; ed.at = 0; host.log = []; };
+window.at = (i, n, j = 0) => { const p = inside(doc.children.item(i < 0 ? doc.children.length + i : i))[j]; return { p, at: n < 0 ? all.dom.textOf(p).length : n }; };
+window.cur = () => { const m = ed.mark(), of = (x) => [x.i, x.j, x.at].join(); return m && (of(m.a) === of(m.z) ? of(m.a) : of(m.a) + ' ' + of(m.z)); };
+window.html = () => [...doc.children].map((e) => e.outerHTML.replace(/ (?:data-(?:[ez]|k)|src)(="[^"]*")?/g, '')).join('\n');
+window.texts = () => ed.doc.innerText === '' ? [] : [...doc.children].flatMap(inside).map((p) => all.dom.textOf(p));
+/** Every paragraph as the user sees it. */
+window.dump = (root = [...doc.children], f = file) => root.flatMap((e) => inside(e).map((q) => {
+  const letters = read(q, f), d = q.dataset, style = f.styles.r(d.s), own = f.p.get(+d.p || 0).look, list = f.lists.of(+d.num || 0, +d.lv || 0), up = { ...f.styles.p(d.s), ...(list && { left: list.left, first: list.first }), ...own }, n = (v) => Math.round((v ?? 0) * 100) / 100;
+  const looks = letters.filter((x) => x.text?.trim()).map((x) => seen(x.look, style, f)), one = (k) => { const v = [...new Set((looks.length ? looks : [seen(letters.look, style, f)]).map((x) => x[k] ?? ''))]; return v.length > 1 ? v.join('|') : v[0]; };
+  return {
+    text: say(letters), cell: e !== q, cursor: ed.place?.z.p === q, role: f.styles.role(d.s) || (d.s === f.styles.for('list') ? 'list' : ''), style: f.styles.list.get(d.s ?? f.styles.normal)?.name ?? '', font: one('font'), size: one('size'), bold: one('bold') === true, italic: one('italic') === true, under: one('under') === true, color: one('color') || 'auto',
+    align: up.align ?? 0, before: n(up.before), after: n(up.after), lines: n(up.lines), rule: up.rule ?? 5, left: n(up.left), right: n(up.right), first: n(up.first), num: +d.num || 0, level: +d.lv || 0, keep: up.keepNext === true,
+  };
+}));
+window.margins = () => { const { top, bottom, left, right, wide, high } = file.last, n = (v) => Math.round(v * 100) / 100; return { top: n(top), bottom: n(bottom), left: n(left), right: n(right), wide: n(wide), high: n(high) }; };
+/** The headers and footers on the sheets. */
+window.edges = () => [...document.querySelectorAll('.head,.foot')].map((e) => ({ head: e.classList.contains('head'), text: [...e.querySelectorAll('p')].map((q) => q.textContent).join(' / '), photos: e.querySelectorAll('img').length })).filter((e) => e.text || e.photos);
+/** Pastes as another app would have copied it. */
+window.pasting = async ({ text = '', html = '', files = [] }) => {
+  const data = new DataTransfer();
+  data.setData('text/plain', text); if (html) data.setData('text/html', html);
+  for (const [name, type, bytes] of files) data.items.add(new File([bytes], name, { type }));
+  const before = host.log.length;
+  (getSelection().anchorNode?.parentElement?.closest('#doc') ?? doc).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  for (let i = 0; i < 100 && host.log.length === before; i++) await new Promise((r) => setTimeout(r, 10));
+  await new Promise((r) => setTimeout(r, 30));
+};
+await Promise.all(['', 'bold ', 'italic ', 'italic bold '].map((l) => document.fonts.load(l + '12pt "Times New Roman"')));
+window.ready = true;
+</script>

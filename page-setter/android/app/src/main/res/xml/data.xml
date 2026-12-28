@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The documents stay on this phone. When the user moves to a new one, they go along. -->
+<data-extraction-rules>
+    <cloud-backup><exclude domain="root" path="." /><exclude domain="file" path="." /></cloud-backup>
+    <device-transfer><include domain="file" path="." /></device-transfer>
+</data-extraction-rules>

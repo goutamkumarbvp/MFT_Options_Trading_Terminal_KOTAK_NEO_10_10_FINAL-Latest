@@ -29,7 +29,7 @@ if not defined csc (
   goto wait
 )
 echo  Page Setter taiyar ho raha hai. Yeh sirf pehli baar hota hai...
-"%csc%" /nologo /codepage:65001 /target:winexe /optimize+ /out:"%new%\PageSetter.exe" /win32icon:"%~dp0src\page-setter.ico" /resource:"%~dp0src\page-setter.ico",icon /resource:"%~dp0src\words-en.txt",words-en /resource:"%~dp0src\words-hi.txt",words-hi /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "%~dp0src\*.cs" > "%place%\build.txt" 2>&1
+"%csc%" /nologo /codepage:65001 /target:winexe /optimize+ /out:"%new%\PageSetter.exe" /win32icon:"%~dp0src\page-setter.ico" /resource:"%~dp0src\page-setter.ico",icon /resource:"%~dp0src\words-en.txt",words-en /resource:"%~dp0src\words-hi.txt",words-hi /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Xml.dll "%~dp0src\*.cs" > "%place%\build.txt" 2>&1
 if errorlevel 1 (
   type "%place%\build.txt"
   echo.
@@ -48,8 +48,10 @@ if exist "%new%\PageSetter.exe" (
 copy /y "%new%\source.txt" "%place%\source.txt" >nul
 
 :run
+if exist "%~dp0README.txt" copy /y "%~dp0README.txt" "%place%\" >nul
+start "" /wait "%place%\PageSetter.exe" new
 echo  1. Page Setter chalu ho raha hai...
-start "" "%place%\PageSetter.exe" new
+start "" "%place%\PageSetter.exe"
 echo  2. Aapka AI khul raha hai (ChatGPT, Claude, Gemini ya apna)...
 start "" "%place%\PageSetter.exe" ai
 echo  3. Microsoft Word aa raha hai...

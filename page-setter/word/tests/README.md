@@ -5,18 +5,20 @@
 Linux or macOS with Mono, from this folder:
 
 ```sh
-mkdir -p /tmp/ps && cp answer.md /tmp/ps && mcs -langversion:3 -main:PageSetter.Tests -r:System.Drawing.dll -r:System.Windows.Forms.dll -resource:../src/words-en.txt,words-en -resource:../src/words-hi.txt,words-hi -out:/tmp/ps/tests.exe Tests.cs ../src/*.cs && mono /tmp/ps/tests.exe
+mkdir -p /tmp/ps && cp -r answer.md drive /tmp/ps && mcs -langversion:3 -main:PageSetter.Tests -r:System.Drawing.dll -r:System.Windows.Forms.dll -r:System.Xml.dll -resource:../src/words-en.txt,words-en -resource:../src/words-hi.txt,words-hi -out:/tmp/ps/tests.exe Tests.cs ../src/*.cs && mono /tmp/ps/tests.exe
 ```
 
 The program is compiled on the user's computer by the compiler that comes with Windows, which knows C# 5 at most and refuses some things that later compilers take: a name with two meanings in one block, for example. The C# compiler of Mono 3.2.8 (`mono-mcs_3.2.8+dfsg-4ubuntu4_all.deb` from old-releases.ubuntu.com) is as strict. It runs without being installed; build with it before a release:
 
 ```sh
-mono mcs.exe -langversion:3 -codepage:65001 -noconfig -nostdlib -target:winexe -out:/tmp/ps/old.exe -r:mscorlib.dll -r:System.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll ../src/*.cs      # the four from the NuGet package Microsoft.NETFramework.ReferenceAssemblies.net20
+mono mcs.exe -langversion:3 -codepage:65001 -noconfig -nostdlib -target:winexe -out:/tmp/ps/old.exe -r:mscorlib.dll -r:System.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll -r:System.Xml.dll ../src/*.cs      # the five from the NuGet package Microsoft.NETFramework.ReferenceAssemblies.net20
 ```
 
 ## The whole program against stand-ins for Word and Excel 2007 and every later version
 
-`fakeword.py` is a small Word in its own process: Word's window classes, its COM objects, the styles of each version, tables, lists, fields, bookmarks, steps for Ctrl+Z, Protected View, Read Mode, documents that others have open too, dialogs that turn calls away. It refuses every name that the version it plays does not have, and every wrong number of arguments. `fakeexcel.py` is a small Excel of the same kind, with sheets, merged and protected cells, number formats and formulas. The tests type, paste, undo, ask and press Copy like a person, while the real `PageSetter.exe` runs next to it. `RUN-ALL.bat` builds it and opens the stand-in as `winword.exe`, which is the first test. No test goes online: `browser.py` plays the websites of ChatGPT, Claude, Gemini and the user's own AI, and the person who pastes files and question there and presses Copy; `drag.py` drags files as Explorer does; `OwnAi.cs` plays an AI that is a program. The answers are in `answers.json`, by a word of the question; a test can bring its own. `speed` has limits for the time that things take and for the number of questions to Word, which is what makes a program like this slow. `trouble` damages and locks files, and takes the program off the computer. `long` works for a minute without a pause and looks at what the program holds on to.
+`test_box.py` uses the small window for questions; `test_local.py` plays an AI on this computer, as Ollama and as LM Studio talk, and has text in the page worked on; `test_beside.py` does it with the browser this Windows has (on GitHub), and a page of its own in the place of the AI.
+
+`fakeword.py` is a small Word in its own process: Word's window classes, its COM objects, the styles of each version, tables, lists, fields, bookmarks, steps for Ctrl+Z, Protected View, Read Mode, documents that others have open too, dialogs that turn calls away. It refuses every name that the version it plays does not have, and every wrong number of arguments. `fakeexcel.py` is a small Excel of the same kind, with sheets, merged and protected cells, number formats and formulas. `drive/` is a small Google Drive with made-up files, one of each kind that Page Setter reads itself; the tests put it where Google's app would show it. The tests type, paste, undo, ask and press Copy like a person, while the real `PageSetter.exe` runs next to it. `RUN-ALL.bat` builds it and opens the stand-in as `winword.exe`, which is the first test. No test goes online: `browser.py` plays the websites of ChatGPT, Claude, Gemini and the user's own AI, and the person who pastes files and question there and presses Copy; `drag.py` drags files as Explorer does; `OwnAi.cs` plays an AI that is a program. The answers are in `answers.json`, by a word of the question; a test can bring its own. `speed` has limits for the time that things take and for the number of questions to Word, which is what makes a program like this slow. `trouble` damages and locks files, and takes the program off the computer. `long` works for a minute without a pause and looks at what the program holds on to.
 
 ```sh
 PS_WORK=/path/to/work ./run.sh                      # all, about 12 minutes, as Office 2016 and later
@@ -39,7 +41,7 @@ The work folder needs:
 
 ## On a real Windows
 
-`windows.py` runs on GitHub's Windows with every pull request that changes something here (`.github/workflows/page-setter.yml`): `RUN-ALL.bat` as a user starts it, the quick checks with Windows' own compiler, then the tests that need no browser, in three parts side by side. There is no Word on it, so these run against the stand-in too. The results are shown at the pull request; logs and pictures of the screen are in the artifact of the run.
+`windows.py` runs on GitHub's Windows with every pull request that changes something here (`.github/workflows/page-setter.yml`): `RUN-ALL.bat` as a user starts it, or the setup in every way it can be used, the quick checks with Windows' own compiler, then the tests that need no browser, in four parts side by side. There is no Word on it, so these run against the stand-in too. The results are shown at the pull request; logs and pictures of the screen are in the artifact of the run.
 
 ## The word lists
 

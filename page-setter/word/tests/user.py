@@ -120,14 +120,23 @@ def window(joined='Word se juda hai'):
     """Opens it, as a double-click on its icon does."""
     subprocess.Popen([os.path.expandvars(r'%LOCALAPPDATA%\PageSetter\PageSetter.exe')], **NONE)
     yield from until(lambda: seen(joined)); yield 0.5
-def panel(): return win32gui.FindWindow(None, 'Page Setter')
+def find(kind, title):
+    """A window, 0 when there is none. Windows calls it an error when one closes at that moment."""
+    try: return win32gui.FindWindow(kind, title)
+    except win32gui.error: return 0
+def panel(): return find(None, 'Page Setter')
 def tops():
     """All windows that are to be seen."""
     out = []; win32gui.EnumWindows(lambda h, l: out.append(h) if win32gui.IsWindowVisible(h) else None, None); return out
 def controls(of=None, up=False):
     """[text, window, place, whether it is visible] of all that is in a window. Up: it comes before the others first, as with a click on its icon, but is not used yet."""
     if up: bring(of or panel(), False)
-    out = []; win32gui.EnumChildWindows(of or panel(), lambda h, l: out.append((win32gui.GetWindowText(h), h, win32gui.GetWindowRect(h), win32gui.IsWindowVisible(h))) or True, None); return out
+    out = []
+    def one(h, l):
+        try: out.append((win32gui.GetWindowText(h), h, win32gui.GetWindowRect(h), win32gui.IsWindowVisible(h)))
+        except win32gui.error: pass                                             # it has just gone
+        return True
+    win32gui.EnumChildWindows(of or panel(), one, None); return out
 def seen(text, of=None): return any(v and text in t for t, h, r, v in controls(of))
 def still(x, y):
     """Brings the mouse there. While a window is being opened, Wine can put it back to where it was before."""
@@ -159,7 +168,7 @@ def news():
 # ---------- the list of mistakes ----------
 def found():
     """Its window, 0 while it is closed."""
-    h = win32gui.FindWindow(None, 'Grammar aur spelling - Page Setter'); return h if h and win32gui.IsWindowVisible(h) else 0
+    h = find(None, 'Grammar aur spelling - Page Setter'); return h if h and win32gui.IsWindowVisible(h) else 0
 
 def rows():
     """[ticked, wrong, right, why] of every row. The texts are in the memory of Page Setter."""
@@ -211,6 +220,12 @@ def fill(label, text):
 
 # ---------- a table that gets its data from Google Drive through the AI ----------
 BUTTON = 'Table me data bharo'; FILE = 'Drive ki file ka naam (zaroori nahi)'
+TITLE = 'AI ke liye file chunein'
+def pick(*files):
+    """Files, in Windows' own dialog."""
+    click('File jodo'); yield from until(lambda: find('#32770', TITLE)); yield 0.8
+    h = find('#32770', TITLE); send(next(c[1] for c in controls(h) if win32gui.GetClassName(c[1]) == 'Edit'), win32con.WM_SETTEXT, 0, ' '.join('"%s"' % f for f in files) if len(files) > 1 else files[0]); click('&Open', of=h)
+    yield from until(lambda: not find('#32770', TITLE)); yield 0.5
 def md(rows): return '\n'.join('| ' + ' | '.join(r) + ' |' for r in [rows[0], ['---'] * len(rows[0]), *rows[1:]])
 def html(rows): return '<table><thead><tr>' + ''.join(f'<th>{c}</th>' for c in rows[0]) + '</tr></thead><tbody>' + ''.join('<tr>' + ''.join(f'<td>{c}</td>' for c in r) + '</tr>' for r in rows[1:]) + '</tbody></table>'
 def copy(text, wait=1.0, **more): return dict(do='copy', text=text, wait=wait, **more)

@@ -3,7 +3,7 @@ import os, site, sys, time, urllib.parse, json
 site.addsitedir(r'C:\ps\env\Lib\site-packages')
 import pythoncom, win32gui, win32con, win32clipboard, win32api
 from win32com.server.util import wrap
-here = os.path.dirname(os.path.abspath(__file__)); url = sys.argv[1]
+here = os.path.dirname(os.path.abspath(__file__)); app = sys.argv[1].startswith('--app='); url = sys.argv[1][6 * app:]      # app: in a small window of its own
 own = os.path.join(os.environ['PS_OUT'], 'answers-%s.json' % os.environ.get('PS_TEST'))      # a test may bring its own answers
 answers = json.load(open(own if os.path.exists(own) else os.path.join(here, 'answers.json'), encoding='utf-8'))
 byhand = answers.pop('by hand', False); stay = answers.pop('stay', 0)           # by hand: the person does not press Ctrl+V for the files; stay: seconds for which the page stays open for another question
@@ -57,11 +57,12 @@ while True:
     if files and byhand: win32gui.BringWindowToTop(h); win32gui.SetForegroundWindow(h)      # the person clicks into the chat
     there = clip().replace('\r\n', '\n')
     if not q: q = question(); paste()                                           # not in the link: the person pastes it
-    json.dump({'url': url, 'q': q, 'clip': there, 'files': Page.dropped if byhand else files}, open(os.path.join(os.environ['PS_OUT'], 'browser-%s-%d.json' % (os.environ.get('PS_TEST'), int(time.time() * 10))), 'w'))
+    json.dump({'url': url, 'app': app, 'place': win32gui.GetWindowRect(h), 'q': q, 'clip': there, 'files': Page.dropped if byhand else files}, open(os.path.join(os.environ['PS_OUT'], 'browser-%s-%d.json' % (os.environ.get('PS_TEST'), int(time.time() * 10))), 'w'))
     wait(1.0)
     for key, steps in answers.items():
         if key in q:
             for s in steps:
+                if s['do'] == 'front': win32gui.BringWindowToTop(h); win32gui.SetForegroundWindow(h)
                 if s['do'] == 'copy': copy(s['text'], s.get('html'), s.get('source', ''))
                 wait(s.get('wait', 1.5))
             break

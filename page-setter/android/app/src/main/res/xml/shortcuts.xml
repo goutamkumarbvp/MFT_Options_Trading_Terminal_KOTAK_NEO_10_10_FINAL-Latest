@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="page" android:shortcutShortLabel="@string/page" android:icon="@drawable/page">
+        <intent android:action="app.pagesetter.PAGE" android:targetPackage="app.pagesetter" android:targetClass="app.pagesetter.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="sheet" android:shortcutShortLabel="@string/sheet" android:icon="@drawable/sheet">
+        <intent android:action="app.pagesetter.SHEET" android:targetPackage="app.pagesetter" android:targetClass="app.pagesetter.MainActivity" />
+    </shortcut>
+</shortcuts>

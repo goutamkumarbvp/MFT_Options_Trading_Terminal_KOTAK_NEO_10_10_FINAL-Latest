@@ -1,26 +1,26 @@
 // The AIs a question from Word can go to, and how their answer is known. Page Setter itself never goes online: the
 // question opens in the user's own browser, with the user's own account, and the answer comes back through the Copy
-// button. The user's own AI may also be a program on this computer.
+// button. The user's own AI may also be a program on this computer. One that answers other programs is asked directly: Local.cs.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
-using Microsoft.Win32;
 
 namespace PageSetter
 {
     sealed class Ai
     {
-        public const string Gpt = "ChatGPT", Own = "Apna AI app";
-        public static readonly string[] Names = { Gpt, "Claude", "Google Gemini", Own };    // as they stand in the window and in the settings
+        public const string Gpt = "ChatGPT", Own = "Apna AI app", Computer = "Computer ka AI", Files = "Google Drive";       // Files: no AI at all, the answer is looked up in the user's own files
+        public static readonly string[] Names = { Gpt, "Claude", "Google Gemini", "Microsoft Copilot", "Perplexity", "Grok", "DeepSeek", "Meta AI", Computer, Own };       // as they stand in the window and in the settings
 
         static readonly Regex place = new Regex(@"\{sawal\}|%s", RegexOptions.IgnoreCase);  // where the question goes in a link
-        static readonly Regex sites = new Regex(@"(^|\.)(chatgpt\.com|openai\.com|claude\.ai|gemini\.google\.com)$", RegexOptions.IgnoreCase);
+        static readonly Regex sites = new Regex(@"(^|\.)(chatgpt\.com|openai\.com|claude\.ai|gemini\.google\.com|copilot\.microsoft\.com|perplexity\.ai|grok\.com|deepseek\.com|meta\.ai)$", RegexOptions.IgnoreCase);
 
         public string Name, Home;                                               // Home: its page or program, "" while the user has not given one
         public bool Fills;                                                      // its link is known to fill the question in
+        public bool Direct;                                                     // it runs on this computer, and answers without the user pressing anything
         string link;                                                            // its page with the question in it, or null
 
         static Ai Make(string name, Standard s)
@@ -35,9 +35,30 @@ namespace PageSetter
                 case "Google Gemini":                                           // Google has no link that does it
                     a.Home = "https://gemini.google.com/app";
                     break;
+                case "Microsoft Copilot":
+                    a.Home = "https://copilot.microsoft.com/";
+                    break;
+                case "Perplexity":                                              // these two have such a link, but do not promise it
+                    a.Home = "https://www.perplexity.ai/"; a.link = a.Home + "search?q={sawal}";
+                    break;
+                case "Grok":
+                    a.Home = "https://grok.com/"; a.link = a.Home + "?q={sawal}";
+                    break;
+                case "DeepSeek":
+                    a.Home = "https://chat.deepseek.com/";
+                    break;
+                case "Meta AI":
+                    a.Home = "https://www.meta.ai/";
+                    break;
+                case Computer:
+                    a.Home = Local.App; a.Direct = true;
+                    break;
+                case Files:
+                    a.Home = Files;
+                    break;
                 case Own:
                     if (s.AiName.Trim() != "") a.Name = s.AiName.Trim();
-                    a.Home = Address(s.AiLink);
+                    a.Home = Address(s.AiLink); a.Direct = Local.Is(a.Home);
                     if (a.Home.IndexOf('\\') < 0 && place.IsMatch(a.Home)) { a.link = a.Home; a.Home = place.Replace(a.link, ""); }
                     break;
                 default:
@@ -60,6 +81,11 @@ namespace PageSetter
                 case "gpt": case "chatgpt": return Make(Gpt, s);
                 case "claude": return Make("Claude", s);
                 case "gemini": return Make("Google Gemini", s);
+                case "copilot": return Make("Microsoft Copilot", s);
+                case "perplexity": case "grok": case "deepseek": return Make(Array.Find(Names, delegate(string n) { return n.ToLowerInvariant() == word; }), s);
+                case "meta": return Make("Meta AI", s);
+                case "computer": return Make(Computer, s);
+                case "drive": return Make(Files, s);
             }
             return word == OwnWord(s) ? Make(Own, s) : null;
         }
@@ -68,8 +94,11 @@ namespace PageSetter
         public static string OwnWord(Standard s)
         {
             string word = Regex.Replace(s.AiName.ToLowerInvariant(), @"[^\p{L}\p{M}\p{N}]", "");
-            return Regex.IsMatch(word, "^(ai|ask|search|gpt|chatgpt|claude|gemini)$") ? "" : word;
+            return Regex.IsMatch(word, "^(ai|ask|search|gpt|chatgpt|claude|gemini|copilot|perplexity|grok|deepseek|meta|computer|drive)$") ? "" : word;
         }
+
+        /// <summary>The address of the user's own AI when a program may ask it, else "".</summary>
+        public static string Asks(Standard s) { string a = Address(s.AiLink); return Local.Is(a) ? a : ""; }
 
         /// <summary>What the user gave as the address, in the form Windows opens: a link, an app link or the path of a program.</summary>
         static string Address(string s)
@@ -104,7 +133,7 @@ namespace PageSetter
             return b.ToString();
         }
 
-        bool Web { get { return Regex.IsMatch(Home, "^https?:", RegexOptions.IgnoreCase); } }
+        public bool Web { get { return Regex.IsMatch(Home, "^https?:", RegexOptions.IgnoreCase); } }
 
         /// <summary>Whether this is the user's own AI program. A shortcut or app link does not tell its name: then it is any program that is not known to be another.</summary>
         public bool Runs(string program)
@@ -132,13 +161,23 @@ namespace PageSetter
         public List<string> Rows;                                               // the IDs whose data is wanted, when it is for a table
         public string Sheet, Typed, Spot;                                       // when it is from Excel: file, sheet and cell, in three lines, what stood in that cell, and the cells of the answer
         public string[] Files;                                                  // those that go to the AI with it, or null
+        public string Data;                                                     // what other files of the user have for it, or null
+        public readonly List<string> From = new List<string>();                 // the names of these files
+        public List<Block> Blocks;                                              // the answer, when it is from the files themselves
+        public string Area;                                                     // asked beside the sheet: the cells that were chosen, beside or below which the answer goes, or into them
+        public bool More;                                                       // no question at all: one more answer from the chat beside Word, for where the cursor is
+        public Work Work;                                                       // what is to be done with text that is in Word already, or null
+        public string Old;                                                      // that text, a line for each paragraph, or for each row of cells
+        public bool Cells;                                                      // it is from more than one cell of Excel
+        public int Cursor;                                                      // where the user was in the document
+        public string Wrong;                                                    // why there will be no answer
         public bool Given;                                                      // they are there: the question itself is what the user has to paste now
         public Ai To;
         public DateTime Since = DateTime.UtcNow;
 
         static readonly Regex ask = new Regex(@"^\s*/\s?([\p{L}\p{M}\p{N}]+)(?![\p{L}\p{M}\p{N}_])[\s:,-]*(\S[\s\S]*)$");
 
-        static readonly Regex colon = new Regex(@"^\s*(?!(?:ask|search)\s*:)([\p{L}\p{M}\p{N}]+)\s*[:：]\s*(\S[\s\S]*)$", RegexOptions.IgnoreCase);
+        static readonly Regex colon = new Regex(@"^\s*(?!(?:ask|search|meta|computer)\s*:)([\p{L}\p{M}\p{N}]+)\s*[:：]\s*(\S[\s\S]*)$", RegexOptions.IgnoreCase);
 
         const string proof = "Correct the spelling and grammar in the numbered paragraphs below.";
 
@@ -163,12 +202,17 @@ namespace PageSetter
             return to == null ? null : new Question(m.Groups[2].Value.Trim(), to);
         }
 
-        /// <summary>The question as the AI gets it. Without these words some put a long answer in a file or a side page, where its Copy button is another one.</summary>
-        public string Full
+        /// <summary>The question as the AI gets it.</summary>
+        public string Full { get { return Asked + (Data == null ? "" : "\n\n--- From my files ---" + Data); } }
+
+        /// <summary>The same without the data. Without the words in brackets some put a long answer in a file or a side page, where its Copy button is another one.</summary>
+        string Asked
         {
             get
             {
-                return Read != null || Rows != null ? Text : Text + "\n\n(" + (Files == null ? "" : "Use the attached " + Named(Files) + " If you cannot read one of them, say so. ") + "Reply in the language of the question. Write only the answer itself, right here in the chat, not in a file, canvas or artifact." +
+                if (Work != null && Work.Order != null) return Work.Order + " Write only the answer itself, right here in the chat, not in a file, canvas or artifact. No explanations.\n\n" + Old;
+                return Read != null || Rows != null ? Text : Text + "\n\n(" + (Files == null ? "" : "Use the attached " + Named(Files) + " If you cannot read one of them, say so. ") +
+                    (Data == null ? "" : "Below is what my own files have about this. Copy names, numbers and dates exactly as they stand there, and never guess one that is missing. ") + "Reply in the language of the question. Write only the answer itself, right here in the chat, not in a file, canvas or artifact." +
                     (Sheet == null ? "" : " It goes into an Excel sheet: give lists and figures as a table with headings, anything else in short lines.") + ")";
             }
         }
@@ -177,39 +221,21 @@ namespace PageSetter
         public static string Named(string[] files) { return (files.Length == 1 ? "file: \"" : "files: \"") + string.Join("\", \"", Array.ConvertAll<string, string>(files, Path.GetFileName)) + "\"."; }
 
         static readonly Regex sources = new Regex("chatgpt|claude|gemini|chrom|firefox|iexplore|brave|opera|vivaldi|ucbrowser|duckduckgo|waterfox|palemoon|maxthon|^(msedge|arc|browser|zen|atlas|comet|whale)$", RegexOptions.IgnoreCase);
-        static string usual;
-
-        /// <summary>The program name of the default browser, in case it is one we do not know.</summary>
-        static string Browser()
-        {
-            if (usual != null) return usual;
-            usual = "";
-            try
-            {
-                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice"))
-                using (RegistryKey c = Registry.ClassesRoot.OpenSubKey((k == null ? "https" : k.GetValue("ProgId") as string) + @"\shell\open\command"))
-                {
-                    Match m = Regex.Match(c.GetValue("") as string, @"([^\\""]+)\.exe", RegexOptions.IgnoreCase);
-                    if (m.Success) usual = m.Groups[1].Value.ToLowerInvariant();
-                }
-            }
-            catch (Exception) { }                                               // only a help: the list above has the usual ones
-            return usual;
-        }
 
         /// <summary>Whether text copied in this program, while the question is open, is the answer to it.</summary>
         public bool IsAnswer(string text, string html, string owner)
         {
             bool own = To.Runs(owner);
-            if (text == null || !own && !sources.IsMatch(owner) && (owner == "" || owner != Browser())) return false;
+            if (text == null || !own && !sources.IsMatch(owner) && (owner == "" || owner != Browser.Name)) return false;
             Match from = Regex.Match(html ?? "", @"^SourceURL:\s*https?://([^/\s:]+)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
             if (!own && from.Success && !To.Owns(from.Groups[1].Value)) return false;       // copied from another page
             if (Read != null) return !text.Contains(proof) && Checker.IsOpinion(text);
             if (Rows != null) return text.Trim() != "" && !text.Contains(Grid.Begin);
-            string t = Flat(text), q = Flat(Full);
-            return t != "" && !q.Contains(t) && !Regex.IsMatch(t, @"^https?://\S+$");
+            string t = Flat(text), q = Flat(Asked);
+            if (Work != null && Work.Instead && t == Flat(Old)) return true;    // nothing to put right
+            return t != "" && t != Flat(Text) && t != Flat(Full) && (t.Split(' ').Length < 4 || !q.Contains(t)) && !Regex.IsMatch(t, @"^https?://\S+$");       // a short answer can stand in the question: "Patna ya Delhi?"
         }
 
-        static string Flat(string s) { return Regex.Replace(s, @"\s+", " ").Trim(); }
+        public static string Flat(string s) { return Regex.Replace(s, @"\s+", " ").Trim(); }
     }
 }

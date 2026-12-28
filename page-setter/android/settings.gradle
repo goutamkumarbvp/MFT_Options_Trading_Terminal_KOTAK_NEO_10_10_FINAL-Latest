@@ -1,0 +1,6 @@
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+rootProject.name = 'PageSetter'
+include ':app'
+include ':ai'                                                                   // an app for the tests on an emulator
+project(':ai').projectDir = file('tests/ai')

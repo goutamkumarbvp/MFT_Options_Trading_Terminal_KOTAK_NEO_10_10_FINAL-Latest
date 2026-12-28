@@ -34,7 +34,7 @@ def story():
     d.main.paras = [P('Staff ki soochi'), *table([HEAD, ['', '20230011', '', '', '', ''], ['', '20230012', '', 'Clerk', '', ''], ['', '20230013', '', '', '', ''], ['', '20230099', '', '', '', '']]), P('Upar di gayi soochi office ke record se li gayi hai aur sahi hai.'), P()]; d.saved = False
     yield from settled(6); app.front(d); yield 0.5; n = d.undo; d.steps = []
     # Ctrl+Alt+G in the table
-    u.click(cell(d, '20230011')); yield 0.4; u.key('ctrl', 'alt', 'g'); yield from waiting(0); q = asked()[-1]['q'] if asked() else ''; print(q)
+    u.click(cell(d, '20230011')); yield 1; u.key('ctrl', 'alt', 'g'); yield from waiting(0); q = asked()[-1]['q'] if asked() else ''; print(q)
     check('sawal: kya chahiye, kis ID ke liye', 'Fill in the table below' in q and '| HRMS ID | Name | Designation | PF No. | Basic Pay |' in q and all(x in q for x in ('| 20230011 |  |  |  |  |', '| 20230012 |  | Clerk |  |  |', '"HRMS ID"')) and 'S.No.' not in q, q); check('sawal me baaki document nahi', 'soochi' not in q and 'office ke record' not in q, q)
     i = d.main.start(next(i for i, p in enumerate(d.main.paras) if p.cell and p.cell[1:] == (3, 5))); u.click(i); u.put('19,100'); u.click(d.main.end - 1)      # the user goes on while the AI looks
     yield from until(lambda: seen('khane bhar gaye')); yield from settled(4); show(d); print(news()); g = grid(d)
@@ -75,7 +75,7 @@ def story():
     h.main.paras = [P('Nayi soochi'), P('Naye karmchari', cell=(t, 0, 0), mark='\a'), P(cell=(t, 0, -1), mark='\a'), *rows, P()]; app.show(h); yield from settled(6); app.front(h); User(h).click(cell(h, '20240021')); yield 0.4; n = len(asked()); click(BUTTON); yield from waiting(n); yield from until(lambda: grid(h)[2][1] != ''); yield from settled(3)
     check('upar judi hui row: sahi khane bhare', grid(h) == [['Naye karmchari'], ['HRMS ID', 'Name', 'PF No.'], ['20240021', 'Anil Singh', '0098765']], (grid(h), news()))
     # a table of words: Ctrl+Alt+G asks what stands there, as always
-    n = len(asked()); app.front(g); yield 0.4; User(g).click(cell(g, 'Ganga')); yield 0.4; User(g).key('ctrl', 'alt', 'g'); yield from waiting(n); check('bina ID wali table: Ctrl+Alt+G pehle jaisa', 'Fill in the table' not in asked()[-1]['q'] and 'Ganga' in asked()[-1]['q'], asked()[-1]['q'])
+    n = len(asked()); app.front(g); yield 0.4; User(g).click(cell(g, 'Ganga')); yield 1; User(g).key('ctrl', 'alt', 'g'); yield from waiting(n); check('bina ID wali table: Ctrl+Alt+G pehle jaisa', 'Fill in the table' not in asked()[-1]['q'] and 'Ganga' in asked()[-1]['q'], asked()[-1]['q'])
 
 d = Doc('Document1'); app.show(d); u = User(d)
 check('poora hua', run(story(), 170)); finish()

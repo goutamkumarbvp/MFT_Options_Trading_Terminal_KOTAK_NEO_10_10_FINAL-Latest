@@ -1,5 +1,5 @@
-# Page Setter on a real Windows: RUN-ALL.bat builds it as on a user's computer, then the tests that need no browser run
-# with the stand-in for Word. The rest is described in page-setter/word/tests/README.md.
+# Page Setter on a real Windows: installed by its setup, or built by RUN-ALL.bat as on a user's computer, then the tests that
+# need no browser run with the stand-in for Word. The rest is described in page-setter/word/tests/README.md.
 name: Page Setter
 on:
   pull_request:
@@ -10,19 +10,37 @@ concurrency:
   group: page-setter-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends nsis > /dev/null
+      - run: page-setter/word/setup/build.sh "$RUNNER_TEMP/setup"
+      - uses: actions/upload-artifact@v7
+        with: {name: Page-Setter-Setup, path: '${{ runner.temp }}/setup/Page-Setter-Setup.exe', if-no-files-found: error}
   windows:
+    needs: setup
     runs-on: windows-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        tests: ['new_page typing paste old_file documents', 'grammar wide_table closed window template:typed template:more', 'own_ai:program speed trouble long']
+        include:
+          - tests: new_page typing paste letter old_file documents
+          - tests: grammar wide_table closed window template:typed template:more
+          - tests: own_ai:program speed trouble long drive:alone local:alone local:more local:model local:table
+          - {tests: 'beside letter window template:typed speed', setup: Page-Setter-Setup.exe}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with: {python-version: '3.12'}
       - run: pip install --quiet pywin32 lxml dnfile pillow
+      - uses: actions/download-artifact@v7
+        if: matrix.setup
+        with: {name: Page-Setter-Setup}
       - run: python page-setter/word/tests/windows.py "${{ runner.temp }}\work" ${{ matrix.tests }}
+        env: {SETUP: '${{ matrix.setup }}'}
       - uses: actions/upload-artifact@v7
         if: always()
         with: {name: 'page-setter-${{ strategy.job-index }}', path: '${{ runner.temp }}\work'}

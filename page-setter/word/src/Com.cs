@@ -244,6 +244,7 @@ namespace PageSetter
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] public static extern bool EndMenu();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
@@ -272,6 +273,12 @@ namespace PageSetter
 
         [StructLayout(LayoutKind.Sequential)] struct LastInput { public int Size, Time; }
 
+        [StructLayout(LayoutKind.Sequential)] struct Room { public int Size, Load; public ulong Total, Free, AllPages, FreePages, AllHere, FreeHere, More; }
+        [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Room r);
+
+        /// <summary>The memory of this computer in GB, a little less than what it is sold with.</summary>
+        public static double Memory { get { Room r = new Room(); r.Size = Marshal.SizeOf(typeof(Room)); return GlobalMemoryStatusEx(ref r) ? r.Total / (double)(1 << 30) : 0; } }
+
         static string Class(IntPtr h) { StringBuilder s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
         static string Title(IntPtr h) { StringBuilder s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
 
@@ -289,6 +296,44 @@ namespace PageSetter
         {
             int pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid);
             return pid == 0 || pid == Process.GetCurrentProcess().Id || InFront ? IntPtr.Zero : GetForegroundWindow();
+        }
+
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Box4 r);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, int flags);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int message, IntPtr w, IntPtr l);
+        struct Box4 { public int Left, Top, Right, Bottom; }
+
+        public static System.Drawing.Rectangle Bounds(IntPtr h) { Box4 r; return GetWindowRect(h, out r) ? System.Drawing.Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : System.Drawing.Rectangle.Empty; }
+
+        /// <summary>Brings a window to this place, also a maximized one, without giving it the keyboard.</summary>
+        public static void Move(IntPtr h, System.Drawing.Rectangle to)
+        {
+            if (IsZoomed(h) || IsIconic(h)) ShowWindow(h, 4);
+            SetWindowPos(h, IntPtr.Zero, to.X, to.Y, to.Width, to.Height, 0x14);
+        }
+        [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+
+        /// <summary>Asks a window to close, as its X does.</summary>
+        public static void Shut(IntPtr h) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
+
+        /// <summary>The program a window belongs to, as "chrome".</summary>
+        public static string Owner(IntPtr h)
+        {
+            int pid; GetWindowThreadProcessId(h, out pid);
+            try { return pid == 0 ? "" : Process.GetProcessById(pid).ProcessName.ToLowerInvariant(); } catch (Exception) { return ""; }
+        }
+
+        public static List<IntPtr> BrowserWindows() { return Windows("Chrome_WidgetWin_1"); }
+
+        /// <summary>The window of Word or Excel that was used last, or zero.</summary>
+        public static IntPtr OfficeWindow() { List<IntPtr> all = Windows(word, excel); return all.Count > 0 ? all[0] : IntPtr.Zero; }
+
+        /// <summary>Whether a file is open in this window of Word or Excel.</summary>
+        public static bool Paper(IntPtr h)
+        {
+            bool found = false;
+            EnumChildWindows(h, delegate(IntPtr c, IntPtr l) { string s = Class(c); return !(found = (s == "_WwG" || s == "EXCEL7") && IsWindowVisible(c)); }, IntPtr.Zero);
+            return found;
         }
 
         /// <summary>Whether a window is still open.</summary>

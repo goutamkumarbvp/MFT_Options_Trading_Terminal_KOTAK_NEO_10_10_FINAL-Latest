@@ -34,7 +34,7 @@ def story():
     hidden = sum(c[2] for c in link('', '').chars)
     for app.codes in (False, True):
         u.click(d.main.end - 1); yield from u.paste([link('See ', ' and recieve it. He go home.'), P('recieve esjk uke jkgqy gS vkSj the and of to is', f=dict(Name='Kruti Dev 010')), P()])
-        yield from until(lambda: len(wrong()) == 2); check('link ke baad ki galtiyan, Kruti Dev nahi', wrong() == ['recieve', 'He go'], rows())
+        yield from until(lambda: len(wrong()) == 2, 25); check('link ke baad ki galtiyan, Kruti Dev nahi', wrong() == ['recieve', 'He go'], (rows(), news(), [c[0] for c in controls() if 'galti' in c[0] or 'aanch' in c[0]]))
         press('Tick wali'); yield from until(lambda: 'See this page and receive it. He goes home.' in texts()); q = next(p for p in d.main.paras if p.text.startswith('See'))
         check('link ke baad theek hua', q.text == 'See this page and receive it. He goes home.' and sum(c[2] for c in q.chars) == hidden, (q.text, sum(c[2] for c in q.chars), news()))
         q.chars = P('Done.').chars; u.click(d.main.end - 1); yield 1

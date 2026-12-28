@@ -14,7 +14,7 @@ if other:
 home = os.path.expandvars(r'%LOCALAPPDATA%\PageSetter')
 d = Doc('Document1'); app.show(d); u = User(d)
 def texts(): return [p['text'] for p in d.dump()]
-def b(): return win32gui.FindWindow('OpusApp', 'Doosre Word ki file.docx' + (' - Microsoft Word' if V > 12 else ' - Word'))
+def b(): return find('OpusApp', 'Doosre Word ki file.docx' + (' - Microsoft Word' if V > 12 else ' - Word'))
 def story():
     yield from ready(4); yield from window(); app.front(d); yield 0.5
     yield from u.line('Pehle Word me likha hua paragraph.', 40); yield 1.2

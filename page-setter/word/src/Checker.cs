@@ -39,7 +39,7 @@ namespace PageSetter
         readonly ThreadStart done;
         readonly AutoResetEvent work = new AutoResetEvent(false);
         volatile string text;                                                   // of the document, as it was given last
-        Result ready;
+        Result ready, stale;                                                    // stale: the document had another text already when this was to be taken
 
         /// <param name="done">Called on the checking thread when a list is ready to be taken.</param>
         public Checker(ThreadStart done)
@@ -50,7 +50,7 @@ namespace PageSetter
         }
 
         /// <summary>Whether there is a list to take.</summary>
-        public bool Ready { get { return ready != null; } }
+        public bool Ready { get { Result now = ready; return now != null && now != stale; } }
 
         /// <summary>One line for the window.</summary>
         public string State { get { int n = Found.Length; return why != "" ? why : n == 0 ? "Koi galti nahi mili." : n + (n == 1 ? " galti mili." : " galtiyan mili."); } }
@@ -106,6 +106,7 @@ namespace PageSetter
         /// <summary>A text to check. False when it is the one that was given last.</summary>
         public bool Give(string document, string text)
         {
+            stale = null;
             if (document == this.document && text == this.text)
             {
                 if (typing >= 0) { typing = -1; Sift(); }
@@ -154,28 +155,32 @@ namespace PageSetter
             return true;
         }
 
-        /// <summary>Takes the list from the checking thread. False when there is no new one. When Word is busy, it stays there for the next time.</summary>
+        /// <summary>Takes the list from the checking thread. False when there is no new one, or the text has changed meanwhile. When Word is busy, it stays there for the next time.</summary>
         public bool Take(W doc)
         {
             Result now = ready;
-            if (now == null || now.Text != text) return false;
+            if (now == null || now == stale || now.Text != text) return false;
             string font = doc.Obj("Content").Obj("Font").Str("Name");           // "" when there are several
             string rest = Fonts.OldHindi(font) ? "Kruti Dev jaise purane font me jaanch nahi hoti." : "";
-            all = font == "" ? Readable(doc, now.Found) : Fonts.Foreign(font) ? none : now.Found;
+            Mistake[] list = font == "" ? Readable(doc, now.Found) : Fonts.Foreign(font) ? none : now.Found;
+            if (list == null) { stale = now; return false; }
+            all = list;
             Interlocked.CompareExchange(ref ready, null, now);                  // unless there is a newer one already
             why = rest;
             Sift();
             return true;
         }
 
-        /// <summary>Without what is written in Kruti Dev, a symbol font or a font for computer code: there the letters are not words.</summary>
+        /// <summary>Without what is written in Kruti Dev, a symbol font or a font for computer code: there the letters are not words. Null when the places are not those of this text any more.</summary>
         Mistake[] Readable(W doc, Mistake[] found)
         {
             if (foreign.Count > 5000) foreign.Clear();
-            List<Mistake> ask = new List<Mistake>();
-            foreach (Mistake m in found) if (m.Slip.Old[0] < 128 && !foreign.ContainsKey(m.Paragraph)) { ask.Add(m); foreign[m.Paragraph] = false; }
+            List<Mistake> ask = new List<Mistake>();                            // one in each new paragraph
+            Dictionary<string, bool> once = new Dictionary<string, bool>();
+            foreach (Mistake m in found) if (m.Slip.Old[0] < 128 && !foreign.ContainsKey(m.Paragraph) && !once.ContainsKey(m.Paragraph)) { ask.Add(m); once[m.Paragraph] = true; }
+            if (ask.Count > 0 && Text(doc.Obj("Content")) != text) return null;
             W[] places = Places(doc, ask);
-            for (int i = 0; i < places.Length; i++) if (places[i] != null) foreign[ask[i].Paragraph] = Fonts.Foreign(places[i].Obj("Font").Str("Name"));
+            for (int i = 0; i < places.Length; i++) foreign[ask[i].Paragraph] = places[i] != null && Fonts.Foreign(places[i].Obj("Font").Str("Name"));
             return Array.FindAll(found, delegate(Mistake m) { return m.Slip.Old[0] > 127 || !foreign[m.Paragraph]; });
         }
 

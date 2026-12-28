@@ -19,7 +19,7 @@ def story():
     uniform(d, 'jawab'); check('nishan hata', not d.main.marks, d.main.marks); check('Word saamne aaya', front() == 'OpusApp', front())
     yield from u.line('Iske baad main khud likh raha hoon.'); yield 1.3; uniform(d, 'jawab ke baad likhna')
     # any line, with Ctrl+Alt+G; the answer has no Markdown, only the copied page
-    yield from u.type('yoga ke fayde batao'); yield 0.7; u.key('ctrl', 'alt', 'g'); yield from until(lambda: 'Yoga ke fayde' in texts()); yield from settled()
+    yield from u.type('yoga ke fayde batao'); yield 1; u.key('ctrl', 'alt', 'g'); yield from until(lambda: 'Yoga ke fayde' in texts()); yield from settled()
     show(d); t = texts(); x = {p['text']: p for p in d.dump()}
     check('Ctrl+Alt+G: sawal raha, jawab uske neeche', 'yoga ke fayde batao' in t and t.index('Yoga ke fayde') == t.index('yoga ke fayde batao') + 1, t)
     check('HTML jawab: list, table, code', x.get('Tanav kam hota hai', {}).get('list') and x.get('Tadasana', {}).get('cell') and 'x = 1\vy = 2' in t, t)
