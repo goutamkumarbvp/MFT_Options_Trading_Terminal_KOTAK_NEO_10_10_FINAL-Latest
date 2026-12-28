@@ -191,9 +191,22 @@ test('the text as wide as the screen, and back on its pages', async () => {
 test('pages go to the printer as they stand on the screen', async () => {
   await word(); await p.evaluate(() => { const d = new DataTransfer(); d.setData('text/plain', Array.from({ length: 40 }, (_, i) => `${i + 1} number ka paragraph. ` + 'Yeh line do teen baar aati hai taaki page bhar jaye. '.repeat(4)).join('\n')); document.querySelector('#doc p').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }); await rest(500);
   const ends = await p.evaluate(() => [...document.querySelectorAll('.sheet')].length); assert.ok(ends >= 2);
-  let pages; device.printing = async () => { pages = await p.evaluate(() => [...document.querySelectorAll('#print section')].map((s) => { const w = s.querySelector('[style*="overflow"]').getBoundingClientRect(); return { foot: s.querySelector('.foot').textContent, seen: [...s.querySelectorAll('.w > p')].filter((q) => { const r = q.getBoundingClientRect(); return r.bottom > w.top + 8 && r.top < w.bottom - 8; }).map((q) => parseInt(q.textContent)).filter(Boolean) }; })); };
+  let pages; device.printing = async () => { pages = await p.evaluate(() => [...document.querySelectorAll('#print section')].map((s) => { const w = s.querySelector('[style*="overflow"]').getBoundingClientRect(), on = s.getBoundingClientRect(), one = s.querySelector('.w > p').getBoundingClientRect(), cm = (px) => (px / 96 * 2.54).toFixed(2); return { foot: s.querySelector('.foot').textContent, sides: [cm(one.left - on.left), cm(on.right - one.right)], seen: [...s.querySelectorAll('.w > p')].filter((q) => { const r = q.getBoundingClientRect(); return r.bottom > w.top + 8 && r.top < w.bottom - 8; }).map((q) => parseInt(q.textContent)).filter(Boolean) }; })); };
   await p.tap('#more'); await item('Print ya PDF'); await rest(600);
-  assert.equal(pages[0].foot, `Page 1 of ${pages.length}`); assert.deepEqual([...new Set(pages.flatMap((x) => x.seen))], Array.from({ length: 40 }, (_, i) => i + 1)); assert.equal(await p.evaluate(() => document.querySelector('#print')), null); assert.equal(device.last('print').lying, false);
+  assert.equal(pages[0].foot, `Page 1 of ${pages.length}`); assert.deepEqual(pages[0].sides, ['2.54', '2.54']); assert.deepEqual([...new Set(pages.flatMap((x) => x.seen))], Array.from({ length: 40 }, (_, i) => i + 1)); assert.equal(await p.evaluate(() => document.querySelector('#print')), null); assert.equal(device.last('print').lying, false);
+});
+
+test('the phone is turned, and turned back', async () => {
+  const size = p.viewportSize(), wide = () => p.evaluate(() => Math.round(document.querySelector('.sheet').getBoundingClientRect().width)), turn = async (yes) => { await p.setViewportSize(yes ? { width: size.height, height: size.width } : size); await rest(200); };
+  await word(); await line('Mera Lekh'); await type('Yeh pehla paragraph hai.'); await rest(400); const near = await wide(); assert.ok(near > size.width);
+  await turn(true); await turn(false); assert.equal(await wide(), near);
+  await p.evaluate(() => document.activeElement.blur()); await back(); await p.tap('#docs .row > button'); await rest(500); assert.equal(await wide(), size.width); await turn(true); assert.equal(await wide(), size.height); await turn(false); assert.equal(await wide(), size.width);
+});
+
+test('the bar at the bottom makes room for the keyboard', async () => {
+  const bars = () => p.evaluate(() => ['strip', 'tabs'].map((id) => document.getElementById(id).offsetHeight > 0));
+  assert.deepEqual((await word(), await bars()), [true, true]);
+  assert.ok(await p.evaluate(() => document.getElementById('news').getBoundingClientRect().bottom <= document.getElementById('strip').getBoundingClientRect().top), 'a message covers no button'); await says('keys', true); assert.deepEqual(await bars(), [true, false]); await says('keys', false); await rest(800); assert.deepEqual(await bars(), [false, true]);
 });
 
 test('a photo of a bill from the camera', async () => {

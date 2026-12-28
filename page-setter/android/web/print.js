@@ -6,7 +6,7 @@ const make = (tag, css, ...kids) => { const e = document.createElement(tag); e.s
 
 /** The sheets of a document. A sheet that lies while the first one stands is turned. */
 export function sheets(pages) {
-  const { list } = pages, first = pages.pages[0].s, lies = (s) => s.wide > s.high, all = make('div', '');
+  const { list } = pages, first = pages.pages[0].s, lies = (s) => s.wide > s.high, all = make('div', pages.side);
   all.id = 'print';
   pages.pages.forEach((p, n) => {
     const { s, then } = p, text = make('div', `display:flow-root;width:${pages.wide}px;margin-left:${-s.at}px`), turned = lies(s) !== lies(first), [wide, high] = turned ? [s.high, s.wide] : [s.wide, s.high];

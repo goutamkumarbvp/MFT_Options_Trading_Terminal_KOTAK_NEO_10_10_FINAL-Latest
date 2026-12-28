@@ -65,6 +65,11 @@ export class Calc {
     for (const f of todo) { const mine = on.get(f.sheet); if (!by.has(mine)) by.set(mine, new Map()); put(by.get(mine), f.c, f); }
     for (const columns of by.values()) for (const own of columns.values()) own.sort((a, b) => a.r - b.r);
     const stack = [], lists = new Map(), { old } = this.book, need = (f) => { if (f !== undefined && f.round === round && f.state === 0) stack.push(f); };
+    const wait = {}, ready = ([to, top, left, bottom, right]) => {
+      if (top === bottom && left === right) need(to.all.get(key(top, left)));
+      else if ((bottom - top + 1) * (right - left + 1) <= FEW) { for (let y = top; y <= bottom; y++) for (let z = left; z <= right; z++) need(to.all.get(key(y, z))); } else by.get(to)?.forEach((own, c) => { if (c >= left && c <= right) within(own, top, bottom); });
+    };
+    const reach = (a) => { const { length } = stack; ready([on.get(a.sheet), a.top, a.left, a.bottom, a.right]); if (stack.length > length) throw wait; };       // cells that a formula names only while it is worked out: others may have to come first
     const within = (own, top, bottom) => { let a = 0; for (let z = own.length; a < z;) { const i = (a + z) >> 1; if (own[i].r < top) a = i + 1; else z = i; } for (; a < own.length && own[a].r <= bottom; a++) need(own[a]); };
     for (const first of todo) {
       stack.push(first);
@@ -73,14 +78,11 @@ export class Calc {
         if (f.state === 2) { stack.pop(); continue; }
         if (f.state === 0) {
           f.state = 1;
-          for (const [to, top, left, bottom, right] of f.refs) {
-            if (top === bottom && left === right) need(to.all.get(key(top, left)));
-            else if ((bottom - top + 1) * (right - left + 1) <= FEW) { for (let y = top; y <= bottom; y++) for (let z = left; z <= right; z++) need(to.all.get(key(y, z))); } else by.get(to)?.forEach((own, c) => { if (c >= left && c <= right) within(own, top, bottom); });
-          }
+          f.refs.forEach(ready);
           if (stack.length > length) continue;
         }
+        try { f.sheet.answer(f.r, f.c, result(f.made, { row: f.r, col: f.c, old, lists, reach }, f.whole)); } catch (e) { if (e === wait) continue; if (!(e instanceof Unknown)) throw e; }
         stack.pop(); f.state = 2;
-        try { f.sheet.answer(f.r, f.c, result(f.made, { row: f.r, col: f.c, old, lists }, f.whole)); } catch (e) { if (!(e instanceof Unknown)) throw e; }
       }
     }
   }

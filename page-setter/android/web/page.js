@@ -50,7 +50,7 @@ export class Pages {
     const main = this.sections.at(-1), side = (z) => this.fluid ? '--l:16px;--r:16px;--high:80vh' : `--l:${z.at + z.left}px;--r:${this.wide - z.at - z.wide + z.right}px;--high:${z.room}px`;
     this.flow.style.paddingTop = this.fluid ? '16px' : this.sections[0].top + 'px';
     this.stage.style.width = this.fluid ? '' : this.wide + 'px';
-    this.doc.style.cssText = this.probe.style.cssText = side(main);
+    this.doc.style.cssText = this.probe.style.cssText = this.side = side(main);
     this.rules ??= document.head.appendChild(make('style'));
     this.rules.textContent = this.sections.map((z, i) => side(z) === side(main) ? '' : `[data-z="${i}"]{${side(z)}}`).join('');
     this.odd = this.sections.map((z) => side(z) !== side(main));

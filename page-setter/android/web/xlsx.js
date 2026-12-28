@@ -171,7 +171,7 @@ export class Sheet {
   }
 
   /** What a formula has given. */
-  answer(r, c, v) { const x = this.cell(r, c); if (x.v !== v && !(typeof v === 'object' && x.v?.error === v.error)) this.own(r).cells[c] = new Cell(v, x.s, x.f, -1, -1); }
+  answer(r, c, v) { const x = this.cell(r, c); if (x.v !== v && !(typeof v === 'object' && x.v?.error === v.error)) this.own(r).cells[c] = new Cell(v, x.s, x.f, -1, -1, x.odd, x.more?.replace(/ vm="[^"]*"/, '')); }
 
   /** Changes a column: { width: in letters, best: not the user but its text has given it, hidden, style: the format of its empty cells }. */
   spread(c, change) {

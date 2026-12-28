@@ -35,9 +35,9 @@ async function join_() {
   };
   await call('Runtime.enable');
   await page(() => {                                                            // what the keyboard tells the page, for the case that something goes wrong
-    if (window.keys) return;
-    window.keys = [];
-    for (const name of ['keydown', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'paste']) document.addEventListener(name, (e) => { const s = getSelection(), n = s.focusNode, p = n && (n.nodeType === 1 ? n : n.parentNode).closest('#doc > *'); keys.push([name, e.inputType, e.key, e.data, e.target.id, p ? `${[...p.parentNode.children].indexOf(p)}:${s.focusOffset}` : ''].filter(Boolean).join(' ')); }, true);
+    if (window.pressed) return;
+    window.pressed = [];
+    for (const name of ['keydown', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'paste']) document.addEventListener(name, (e) => { const s = getSelection(), n = s.focusNode, p = n && (n.nodeType === 1 ? n : n.parentNode).closest('#doc > *'); pressed.push([name, e.inputType, e.key, e.data, e.target.id, p ? `${[...p.parentNode.children].indexOf(p)}:${s.focusOffset}` : ''].filter(Boolean).join(' ')); }, true);
   });
 }
 const call = (method, params = {}) => new Promise((ok, no) => { calls.set(++last, [ok, no]); line.send(JSON.stringify({ id: last, method, params })); });
@@ -65,7 +65,7 @@ const seen = (what, pkg = '') => nodes().find((n) => n.on && shown(n) && n.pkg.i
 const press = async (what, pkg, ms) => { const n = await until(`${what} on the screen`, () => seen(what, pkg), ms); sh(`input tap ${middle(n.box).join(' ')}`); await rest(400); return n; };
 
 let origin = [0, 0];                                                            // where the page begins on the screen
-const place = async () => { origin = (await until('the page on the screen', () => nodes().find((n) => n.pkg === APP && n.kind === 'android.webkit.WebView' && shown(n)))).box; };
+const place = async () => { origin = (await until('the page on the screen', async () => { const all = nodes(), slow = all.find((n) => n.text === 'Wait' && n.id === 'android:id/aerr_wait'); if (slow) { note(all.find((n) => /responding/.test(n.text))?.text); sh(`input tap ${middle(slow.box).join(' ')}`); return; } return all.find((n) => n.pkg === APP && n.kind === 'android.webkit.WebView' && shown(n)); }, 40000)).box; };          // an emulator that has just started is slow: Android says so, in front of everything
 /** Where something of the page is on the screen. what: a selector, or [selector, text in it]. */
 async function where(what) {
   const [selector, text = ''] = [what].flat();
@@ -82,8 +82,6 @@ const tap = async (what) => { sh(`input tap ${(await where(what)).join(' ')}`); 
 const type = (t) => sh(`input text ${quote(t.replaceAll(' ', '%s'))}`), key = (k) => sh(`input keyevent ${k}`), ENTER = 66, BACK = 4, HOME = 3;
 const text = () => page(() => [...document.querySelectorAll('#doc > *')].map((e) => e.innerText.replace(/\u200B/g, '').trim())), news = () => page(() => document.getElementById('news').hidden ? '' : document.getElementById('news').textContent);
 const item = async (t) => { await tap(['dialog[open] .row > button', t]); };
-/** The keyboard goes away, if it is there. */
-const hide = async () => { if (/mInputShown=true/.test(sh('dumpsys input_method'))) { key(BACK); await rest(700); } };
 /** The app of the AI has come. Android asks once whether the app may tell the user something. */
 const arrived = async () => { await until('the AI is there', async () => { if (seen(/^Allow$/)) { shot('may-tell'); await press(/^Allow$/); } return seen('Test AI', AI); }, 25000); await rest(500); };
 
@@ -148,7 +146,7 @@ step('the answer comes by the Share button, and text without a question becomes 
 });
 
 step('the way back over the long press: Paste of Android', async () => {
-  answer('Ek **notice**\n\nDo', '<h2>Ek notice</h2><p>Kal <b>chhutti</b> hai.</p>'); sh(`am start -n ${AI}/.MainActivity`); await press('Copy', AI); await fresh(); await tap('#doc'); await rest(800); await hold('#doc'); shot('long-press'); await press(/^Paste$/); await wait('it is there', () => /chhutti/.test(document.getElementById('doc').textContent)); await rest(800); shot('pasted');
+  answer('Ek notice\nKal chhutti hai.', '<h2>Ek notice</h2><p>Kal <b>chhutti</b> hai.</p>'); sh(`am start -n ${AI}/.MainActivity`); await press('Copy', AI); await fresh(); await tap('#doc'); await rest(800); await hold('#doc'); shot('long-press'); await press(/^Paste$/); await wait('it is there', () => /chhutti/.test(document.getElementById('doc').textContent)); await rest(800); shot('pasted');
   assert.equal(await page(() => [...document.querySelectorAll('#doc *')].some((e) => e.textContent === 'chhutti' && +getComputedStyle(e).fontWeight >= 700)), true);
 });
 
@@ -184,7 +182,7 @@ step('the phone closes the app in the background', async () => {
 step('files for the AI: a PDF and a photo go with the question', async () => {
   await fresh(); await tap(['#tabs button', 'AI']); await tap(['dialog[open] .button', 'File jodo']); await rest(1500); await choose('scan.pdf'); await wait('it is there', () => /scan\.pdf/.test(document.querySelector('dialog[open] .files')?.textContent)); await tap(['dialog[open] .button', 'File jodo']); await rest(1500); await choose('bill.png'); await wait('both', () => /bill\.png/.test(document.querySelector('dialog[open] .files')?.textContent)); shot('files-for-ai');
   await tap('dialog[open] textarea'); type('is bill ka total kitna hai'); answer('Total 1,250 rupaye hai.'); key(BACK); await rest(600); await tap(['dialog[open] .button.main', 'Poochho']); await arrived(); shot('ai-files'); const a = asked(); note(JSON.stringify(a)); assert.deepEqual(a.files.map((f) => f.name), ['scan.pdf', 'bill.png']); assert.ok(a.files.every((f) => f.size > 60)); await press('Copy', AI); key(BACK); await wait('the answer', () => /1,250/.test(document.getElementById('doc').textContent));
-  await hide(); await tap(['#tabs button', 'AI']); for (let i = 0; i < 2; i++) await tap('dialog[open] .files .chip .tool'); await rest(300); key(BACK); await rest(400);
+  await tap(['#tabs button', 'AI']); for (let i = 0; i < 2; i++) await tap('dialog[open] .files .chip .tool'); await rest(300); key(BACK); await rest(400);
 });
 
 step('the camera', async () => {
@@ -216,7 +214,7 @@ step('a large file, and how fast it is', async () => {
 
 // ---------- one after the other ----------
 mkdirSync(OUT, { recursive: true });
-sh('echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome; settings put secure show_ime_with_hard_keyboard 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system screen_off_timeout 1800000; input keyevent 82');
+sh('settings put global hide_error_dialogs 1; echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line; am set-debug-app --persistent com.android.chrome; settings put secure show_ime_with_hard_keyboard 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system screen_off_timeout 1800000; input keyevent 82');
 for (const apk of ['app/build/outputs/apk/release/app-release.apk', 'tests/ai/build/outputs/apk/debug/ai-debug.apk']) adb('install', '-r', '-g', built(apk));
 sh(`pm revoke ${APP} android.permission.POST_NOTIFICATIONS || true; pm clear ${APP}`);
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAUAQMAAADFiO34AAAABlBMVEVEcsT/wAA+8djoAAAAFklEQVR42mNgYOD//5+JgYGBgYGeJAD2VAI0NuT39AAAAABJRU5ErkJggg==', 'base64'), long = Array.from({ length: 1500 }, (_, i) => { const [t, look] = sample[i % sample.length]; return [`Paragraph ${i + 1}: ${t || 'Yeh ek line hai.'}`, look]; });
@@ -229,7 +227,7 @@ for (const [name, work] of steps) {
   const begin = Date.now(); told = [];
   try { await work(); if (told.length) throw new Error('the page told: ' + told.join('\n')); console.log(`ok   ${name} (${Date.now() - begin} ms)`); } catch (e) {
     bad++; console.log(`FAIL ${name} (${Date.now() - begin} ms)\n${e.stack}`); if (told.length) console.log(told.join('\n'));
-    try { note(JSON.stringify(await page(() => ({ text: [...document.querySelectorAll('#doc > *')].slice(0, 12).map((e) => e.textContent.slice(0, 80)), cells: [...document.querySelectorAll('.pane .c')].slice(0, 40).map((e) => e.textContent), news: document.getElementById('news').textContent, keys: window.keys.slice(-90) })))); } catch (x) { note(x.message); }
+    try { note(JSON.stringify(await page(() => ({ text: [...document.querySelectorAll('#doc > *')].slice(0, 12).map((e) => e.textContent.slice(0, 80)), cells: [...document.querySelectorAll('.pane .c')].slice(0, 40).map((e) => e.textContent), news: document.getElementById('news').textContent, keys: window.pressed.slice(-90) })))); } catch (x) { note(x.message); }
     try { shot('FAIL'); note(nodes().filter((n) => n.text || n.says).slice(0, 40).map((n) => `${n.pkg.split('.').pop()}:${n.says || n.text}`).join(' | ').slice(0, 1500)); } catch (x) { note(x.message); }
     try { sh('cmd statusbar collapse; settings put system user_rotation 0; cmd uimode night no'); sh(`am force-stop ${APP}`); await open(); } catch (x) { note(x.message); }
   }

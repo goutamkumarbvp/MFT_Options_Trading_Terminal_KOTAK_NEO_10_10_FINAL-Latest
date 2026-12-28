@@ -61,8 +61,8 @@ test('formulas: cells are named by a tap, a mistake is told, results follow', as
   await write('A2', '20000'); await key('Escape'); assert.ok((await seen()).includes('1,01,100.50') && (await seen()).includes('70000'), String(await seen()));
   await write('C1', '=A2+*3'); await rest(150); assert.match(await news(), /Is formula me galti hai/); assert.equal(await writing(), true); assert.equal(await entry(), '=A2+*3');
   await key('Control+A'); await type('=IF(A2>100,"haan","nahi")'); await key('Enter'); await key('Escape');
-  await write('C2', '=TOTAL(A2)'); assert.match(await news(), /yahan nahi nikalta/); await key('Escape'); await write('C3', '=1/0'); await key('Escape'); await write('C4', '+A2-1'); await key('Escape'); await write('C5', '+91 98765 43210'); await key('Escape'); await write('C6', '-Ram'); await key('Escape');
-  const s = await seen(); for (const t of ['haan', '=TOTAL(A2)', '#DIV/0!', '19999', '+91 98765 43210', '-Ram']) assert.ok(s.includes(t), `${t}: ${s}`);
+  await write('C2', '=TOTAL(A2)'); assert.match(await news(), /'TOTAL' naam ka koi formula nahi hai/); await key('Escape'); await write('C3', '=1/0'); await key('Escape'); await write('C4', '+A2-1'); await key('Escape'); await write('C5', '+91 98765 43210'); await key('Escape'); await write('C6', '-Ram'); await key('Escape');
+  const s = await seen(); for (const t of ['haan', '#NAME?', '#DIV/0!', '19999', '+91 98765 43210', '-Ram']) assert.ok(s.includes(t), `${t}: ${s}`);
   assert.deepEqual((await rows()).map((r) => r[2]), ['=IF(A2>100,"haan","nahi")', '=TOTAL(A2)', '=1/0', '=+A2-1', '+91 98765 43210', '-Ram']);
 });
 

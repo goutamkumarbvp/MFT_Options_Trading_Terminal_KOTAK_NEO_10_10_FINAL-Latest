@@ -97,7 +97,7 @@ export class Asking {
   }
 
   /** Stops waiting. */
-  async forget() { await this.app.store.ask(undefined); this.show(); await phone('wait', { on: false }); }
+  async forget() { const gone = this.app.store.ask(undefined); this.show(); await gone; await phone('wait', { on: false }); }
 
   // ---------- what is seen ----------
   /** The card of the question that waits. */

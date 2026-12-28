@@ -1,5 +1,6 @@
 package app.pagesetter;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -12,6 +13,7 @@ import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
@@ -32,6 +34,7 @@ import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
 import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -139,6 +142,7 @@ public class Bridge {
             case "share": app.startActivity(Intent.createChooser(send(a), null)); break;
             case "launch": launch(a.getString("app")); break;
             case "browse": browse(a.getString("url")); break;
+            case "update": update(); break;
             case "view": view(a); break;
             case "print": print(id, a); return;
             case "finish": app.moveTaskToBack(true); break;
@@ -378,6 +382,15 @@ public class Bridge {
             i.putExtras(tab).putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", app.getColor(R.color.bar)).putExtra("android.support.customtabs.extra.SHARE_MENU_ITEM", true);
         }
         app.startActivity(i);
+    }
+
+    /** Opens the page of the store where that is updated which shows the pages of all apps: Chrome, on most phones with Android 7 to 9, or else Android System WebView. */
+    @SuppressLint("PrivateApi")
+    private void update() {
+        PackageInfo p = null;
+        try { p = Build.VERSION.SDK_INT >= 26 ? WebView.getCurrentWebViewPackage() : (PackageInfo) Class.forName("android.webkit.WebViewFactory").getMethod("getLoadedPackageInfo").invoke(null); } catch (ReflectiveOperationException e) { /* then it is the second one */ }
+        String name = p != null && p.packageName.contains("chrome") ? p.packageName : "com.google.android.webview";
+        try { browse("market://details?id=" + name); } catch (ActivityNotFoundException e) { browse("https://play.google.com/store/apps/details?id=" + name); }
     }
 
     /** Opens a document in Word or Excel, or in another app that can do it. */

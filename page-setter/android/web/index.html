@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="sheet.css">
 <script>
 document.documentElement.classList.toggle('dark', location.hash === '#dark');
-// What this app needs came to Android System WebView in 2022. An older one can be updated, on all phones that this app can be installed on.
+// What this app needs came to Android System WebView in 2022. An older one can be updated, on all phones that this app can be installed on. What tells so has to work in the oldest one.
 if (!window.CompressionStream || !window.Highlight || !CSS.supports('selector(:has(a))')) addEventListener('DOMContentLoaded', function () { document.getElementById('old').hidden = false; });
 else document.write('<script type="module" src="app.js"><\/script>');
 </script>
@@ -47,6 +47,6 @@ else document.write('<script type="module" src="app.js"><\/script>');
   </div>
 </section>
 <div id="news" role="status" hidden></div>
-<section id="old" hidden><h1>Page Setter</h1><p>Is phone ka "Android System WebView" purana hai, isliye app nahi chal sakta. Use Play Store se update karein, phir Page Setter dobara kholein.</p><button type="button" class="button main" onclick="Phone.call(1, 'browse', JSON.stringify({ url: 'market://details?id=com.google.android.webview' }))">Update karo</button></section>
+<section id="old" hidden><h1>Page Setter</h1><p>Is phone ka "Android System WebView" ya Chrome purana hai, isliye app nahi chal sakta. Neeche ke button se use update karein, phir Page Setter dobara kholein.</p><button type="button" class="button main" onclick="Phone.call(1, 'update', '{}')">Update karo</button></section>
 </body>
 </html>

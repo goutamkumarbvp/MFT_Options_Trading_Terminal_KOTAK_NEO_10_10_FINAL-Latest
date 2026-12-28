@@ -147,7 +147,7 @@ export class Excel {
     this.writing = undefined;
     if (value !== w.was) try { this.change([w.r, w.c, w.r, w.c], () => { says = type(this.sheet, w.r, w.c, text ? "'" + value : value); }, () => this.roomy([[w.r, w.c]])); } catch (e) {
       this.writing = w;
-      app.tell("Is formula me galti hai. Ise theek karein. Formula nahi hai to sabse aage ' lagayein.");
+      app.tell(e.says ?? "Is formula me galti hai. Ise theek karein. Formula nahi hai to sabse aage ' lagayein.");
       setTimeout(() => typed.focus({ preventScroll: true }));
       return false;
     }

@@ -217,9 +217,11 @@ export class Word {
   // ---------- how large the page is ----------
   get room() { return this.pages.main.clientWidth; }
   /** So that the whole width of the paper is on the screen; on a large one the paper has its real size. */
-  whole() { return Math.min(1.25, this.room / (this.pages.wide || 794)); }
+  whole(room = this.room) { return Math.min(1.25, room / (this.pages.wide || 794)); }
   /** How large it is when the text fills the screen. */
-  near() { const s = this.pages.sections?.at(-1); return s ? Math.min(1.25, this.room / (s.text + 2 * EDGE)) : this.whole(); }
+  near(room = this.room) { const s = this.pages.sections?.at(-1); return s ? Math.min(1.25, room / (s.text + 2 * EDGE)) : this.whole(room); }
+  /** The screen has another width: what filled it, fills it again. */
+  turned(old) { const { scale } = this.pages, was = (at) => Math.abs(scale - at) < 0.01; if (!was(this.whole(old)) && was(this.near(old))) this.close(); else this.zoom(was(this.whole(old)) ? this.whole() : Math.max(scale, this.whole())); }
   /** Makes it as large as that, with the text in the middle. */
   close(x, y) { const { pages } = this, s = pages.sections.at(-1), { main } = pages; this.zoom(this.near(), x, y); if (pages.room.offsetWidth > main.clientWidth) main.scrollLeft = (s.at + s.left - EDGE) * pages.scale; }
 
@@ -247,7 +249,7 @@ export class Word {
     });
     this.ed.doc.addEventListener('focus', () => document.body.classList.add('writing')); this.ed.doc.addEventListener('blur', () => document.body.classList.remove('writing'));
     this.ed.doc.addEventListener('focus', () => setTimeout(() => { if (this.pages.scale < this.near() - 0.01 && document.activeElement === this.ed.doc) { this.close(0, this.ed.caret()?.top ?? 0); this.ed.reveal(); } }, 250));
-    new ResizeObserver(() => { if (this.app.screen !== this || !this.ed.file) return; const w = main.clientWidth; if (w !== this.wide) { this.wide = w; if (this.pages.fluid) this.ed.measure(); else this.zoom(this.pages.scale); if (this.pages.scale < this.whole()) this.zoom(this.whole()); } else this.pages.draw(); this.ed.reveal(); }).observe(main);
+    new ResizeObserver(() => { if (this.app.screen !== this || !this.ed.file) return; const w = main.clientWidth, old = this.wide; if (w !== old) { this.wide = w; if (this.pages.fluid) this.ed.measure(); else this.turned(old); } else this.pages.draw(); this.ed.reveal(); }).observe(main);
   }
 
   /** The text as wide as the screen, or on its pages. */

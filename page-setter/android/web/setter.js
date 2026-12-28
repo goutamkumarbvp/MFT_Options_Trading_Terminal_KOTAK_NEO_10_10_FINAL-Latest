@@ -301,6 +301,7 @@ export class Setter {
     for (const x of ps) for (const { text, look } of x.all) if (text) { const f = this.fontOf(look, x.p); if (!this.texts.has(f)) this.texts.set(f, []); this.texts.get(f).push(text); }
     let roles = this.roles(ps, s.headings, top, top || pasted);
     if (this.t || this.old) roles = this.letters(ps, roles);
+    else if (ps.some((x, i) => isHead(roles[i]) && x.role === '')) { const parts = this.letters(ps, roles); roles = roles.map((r, i) => isHead(r) && ps[i].role === '' && isPart(parts[i]) ? 'body' : r); }        // a name in capitals below "Yours faithfully"
     this.restyle(ps, roles);
     ps.forEach((x, i) => { if (roles[i] !== 'drop' && roles[i] !== 'table' && roles[i] !== 'letterhead') this.dress(x, ps, roles, i, pasted); });
     const typed = new Set(ps.filter((_, i) => roles[i] === 'letterhead').map((x) => x.e));

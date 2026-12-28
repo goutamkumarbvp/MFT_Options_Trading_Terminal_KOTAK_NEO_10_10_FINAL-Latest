@@ -44,6 +44,8 @@ class App {
     for (const id of ['undo', 'redo']) $(id).addEventListener('mousedown', (e) => e.preventDefault());
     $('name').addEventListener('click', () => this.rename(this.doc));
     $('news').addEventListener('click', () => { $('news').hidden = true; });
+    const size = new ResizeObserver(() => this.lift());
+    for (const id of ['home', 'main', 'table']) size.observe($(id));            // a bar has come or gone
     const door = (name, kind, text, small, work) => h('button', { type: 'button', class: 'door ' + kind, onclick: work }, icon(name), h('span', {}, text, h('small', {}, small)));
     $('doors').append(door('word', 'blue', 'Naya Word page', 'Likhein ya paste karein, page apne aap set', () => this.add('docx')), door('sheet', 'green', 'Naya Excel sheet', 'Table bharein, sawal poochhein', () => this.add('xlsx')), door('open', '', 'File kholo', 'Word, Excel, text', () => this.pick()));
   }
@@ -53,9 +55,11 @@ class App {
     const e = $('news');
     clearTimeout(this.quiet);
     e.textContent = text; e.hidden = !text;
-    e.style.bottom = innerHeight - Math.min(innerHeight, ...[...$('middle').querySelectorAll('.tools, .nav, aside')].filter((x) => x.offsetHeight).map((x) => x.getBoundingClientRect().top)) + 12 + 'px';                  // above the bars
+    this.lift();
     this.quiet = setTimeout(() => { e.hidden = true; }, Math.max(BRIEF, text.length * 80));
   }
+  /** The message stands above the bars. */
+  lift() { const e = $('news'); if (!e.hidden) e.style.bottom = innerHeight - Math.min(innerHeight, ...[...$('middle').querySelectorAll('.tools, .nav, aside')].filter((x) => x.offsetHeight).map((x) => x.getBoundingClientRect().top)) + 12 + 'px'; }
   failed(what) { return (e) => { console.error(e); this.tell(`${what}: ${e.message}`); }; }
 
   // ---------- the first screen ----------
@@ -223,7 +227,7 @@ class App {
   }
 
   /** The keyboard has come or gone. When it is gone, the writing is over; but not when only another keyboard comes. */
-  keys(up) { clearTimeout(this.gone); if (!up) this.gone = setTimeout(() => document.activeElement?.blur(), 600); }
+  keys(up) { document.body.classList.toggle('keys', up); clearTimeout(this.gone); if (!up) this.gone = setTimeout(() => document.activeElement?.blur(), 600); }
 
   /** The user is back. */
   async focus() {

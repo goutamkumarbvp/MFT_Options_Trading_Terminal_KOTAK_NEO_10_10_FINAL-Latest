@@ -60,6 +60,14 @@ test('a paste of everything there is', async () => {
   await line('Khali lines ke baad ka paragraph.'); await good();
 });
 
+test('names in capitals or bold are no headings in a letter', async () => {
+  const text = 'Mujhe apne ghar jana hai, isliye do din ki chhutti dene ki kripa karein. Main 7 March ko wapas aa jaunga.';
+  await paste({ html: `<p>To,</p><p><b>THE MANAGER</b></p><p>STATE BANK, PATNA</p><p>Subject: Leave</p><p>Dear Sir,</p><p>${text}</p><p>Yours faithfully,</p><p><b>RAM KUMAR</b></p><p>PF No. 12345</p>`, text: 'x' });
+  assert.deepEqual((await dump()).filter((q) => q.role).map((q) => q.text), []); await good();
+  await key('Control+a'); await key('Delete'); await paste({ html: `<p>MERA GAON</p><p>${text}</p><p>RAM KUMAR</p><p>${text}</p>`, text: 'x' }); assert.equal((await dump()).filter((q) => q.role).length, 2, 'outside a letter they are');
+  await key('Control+a'); await key('Delete'); await line('To,'); await line('The Manager'); await line('Dear Sir,'); await line(text); await line('Yours faithfully,'); await line('RAM KUMAR'); await line('Clerk'); await rest(); assert.deepEqual((await dump()).filter((q) => q.role), []);
+});
+
 test('a title written by hand, with its text pasted below; two tables stay two', async () => {
   const lamba = 'Yeh lamba paragraph doosri jagah se copy kiya gaya hai, aur upar wali line maine khud likhi thi, isliye woh is lekh ka naam hai.';
   await line('Mera Lekh'); await key('Enter'); await paste({ text: lamba + '\nDoosra paragraph.' });

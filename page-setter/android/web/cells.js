@@ -1,7 +1,7 @@
 // What the user does to the cells of a sheet: he types, clears, copies, pastes, and changes how they look. All that changes something runs in Book.act().
 import { blocks, isMarkdown } from './answer.js';
 import { SHUT, laid } from './excel.js';
-import { Unknown, Wrong, areaName, compile, moved, stored } from './formula.js';
+import { Unknown, Wrong, areaName, compile, forMany, moved, place, stored, strange } from './formula.js';
 import { plain, round, show, typed } from './numbers.js';
 import { mine } from './phone.js';
 import { filed, friendly } from './tables.js';
@@ -54,8 +54,10 @@ const rank = (code) => /^(#,##)?0(\.0+)?$/.test(code) ? 1 + code.includes(',') +
 
 /** How the value of a new formula is shown: as the cells that it reads, or as a date. */
 function like(f, refs, sheet) {
-  if (/^(TODAY|DATE|WORKDAY)\(/.test(f)) return 'dd-mm-yyyy';
+  if (/^(TODAY|DATE|WORKDAY(\.INTL)?)\(/.test(f)) return 'dd-mm-yyyy';
   if (/^NOW\(/.test(f)) return 'dd-mm-yyyy h:mm';
+  if (/^(RATE|X?IRR|EFFECT|NOMINAL)\(/.test(f)) return '0.00%';
+  if (/^(I?PMT|PPMT|[FP]V|CUMIPMT|CUMPRINC|X?NPV|SLN|SYD|DD?B)\(/.test(f)) return '#,##0.00';
   const [first, ...more] = SAME.test(f) ? refs : [], look = (a) => a.on.look(a.ends[0], a.ends[1]);
   if (!first) return;
   const { code, date } = look(first);
@@ -71,11 +73,18 @@ export function type(sheet, r, c, text) {
   let says;
   const formula = () => {
     const f = written(sheet, r, c, first === '=' ? text.trim().slice(1) : text);
-    try { const { refs } = compile(f, book, sheet, r, c); if (first !== '=' && !refs.length) return false; sheet.put(r, c, { v: null, f, s: shown(like(f, refs, sheet)) }); } catch (e) {
-      if (e instanceof Wrong && first !== '=') return false;
+    try {
+      const made = compile(f, book, sheet, r, c), { refs } = made;
+      if (first !== '=' && !refs.length) return false;
+      const { whole, several } = forMany(made, { row: r, col: c, old: book.old, lists: new Map() });
+      sheet.put(r, c, { v: null, f, s: shown(like(f, refs, sheet)), odd: whole || several ? ` t="array" ref="${place(r, c)}"` : undefined });                // the newest Excel takes all values of an area by itself, an older one only so
+      if (several) says = 'Is formula ke kai jawab hain. Is khane me ek hi aayega.';
+    } catch (e) {
+      if (first !== '=' && (e instanceof Wrong || e instanceof Unknown)) return false;
       if (!(e instanceof Unknown)) throw e;
-      if (first !== '=') return false;
-      sheet.put(r, c, { v: null, f, s: bare }); says = 'Is formula ka jawab yahan nahi nikalta. Excel me kholte hi nikal aayega.';
+      const no = strange(f);
+      if (no?.special) throw new Wrong(f, `${no.name} wala formula yahan nahi likh sakte. Ise Excel me likhein.`);
+      sheet.put(r, c, { v: no ? { error: '#NAME?' } : null, f, s: bare }); says = no ? `Excel me '${no.name}' naam ka koi formula nahi hai. Naam dekh lein.` : 'Is formula ka jawab yahan nahi nikalta. Excel me kholte hi nikal aayega.';
     }
     return true;
   };

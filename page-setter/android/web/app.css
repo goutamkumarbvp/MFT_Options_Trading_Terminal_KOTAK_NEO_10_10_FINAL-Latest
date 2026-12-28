@@ -48,6 +48,7 @@ svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; s
 .pick span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick > svg:last-child { width: 18px; height: 18px; color: var(--soft); }
 #docs { margin: 0 -8px; }
+#docs .hint { margin: 10px 8px; }
 
 /* ---------- pieces ---------- */
 .row { display: flex; align-items: center; border-radius: 12px; }
@@ -134,9 +135,9 @@ dialog::backdrop { background: #0008; }
 .nav span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav button:active { background: var(--hint); }
 .nav [aria-pressed="true"] { color: var(--link); }
-.writing .nav { display: none; }
+.keys .nav { display: none; }
 body:not(.writing) #strip { display: none; }
-@media (min-width: 700px) and (min-height: 500px) { .writing .nav { display: flex; } body:not(.writing) #strip { display: flex; } }
+@media (min-width: 700px) and (min-height: 500px) { .keys .nav, body:not(.writing) #strip { display: flex; } }
 
 /* ---------- a question that waits, looking for text, messages ---------- */
 #waiting { background: var(--wait); border-bottom: 1px solid var(--wait-line); padding: 4px 4px 12px 16px; flex: none; max-height: 60%; overflow: auto; font-size: 0.9375rem; }
@@ -145,7 +146,7 @@ body:not(.writing) #strip { display: none; }
 #waiting ol { margin: 0 12px 0 0; padding-left: 20px; }
 #waiting li { margin: 2px 0; }
 #waiting .buttons { margin-top: 10px; }
-.writing #waiting ol { display: none; }
+.keys #waiting ol { display: none; }
 .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: turn 1s linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
 #finder { background: var(--card); border-bottom: 1px solid var(--line); padding: 6px 8px; display: grid; gap: 6px; flex: none; }
@@ -154,7 +155,7 @@ body:not(.writing) #strip { display: none; }
 #finder .button { flex: none; padding: 8px 12px; font-size: 0.875rem; }
 .count { color: var(--soft); font-size: 0.8125rem; white-space: nowrap; }
 #news { position: fixed; left: 12px; right: 12px; max-width: 560px; margin: 0 auto; padding: 12px 16px; border-radius: 12px; background: #263043; color: #fff; font-size: 0.9375rem; box-shadow: 0 4px 16px #0005; z-index: 10; white-space: pre-line; overflow-wrap: anywhere; animation: up 0.18s ease-out; }
-#old { position: fixed; inset: 0; background: var(--back); padding: 48px 24px; z-index: 20; display: grid; gap: 16px; align-content: start; justify-items: start; }
+#old { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: var(--back); padding: 48px 24px; z-index: 20; display: grid; gap: 16px; align-content: start; justify-items: start; }
 
 /* ---------- mistakes ---------- */
 #side { background: var(--card); border-top: 1px solid var(--line); display: flex; flex-direction: column; height: 48%; flex: none; }
