@@ -50,6 +50,10 @@ def write(text):
 def menu(button, down):
     """Opens the list of a button and takes the entry that many keys below."""
     shown = lambda: next((h for h in tops() if win32gui.GetClassName(h) == '#32768'), 0)
+    there = lambda: window_() and any(t == button and v for t, h, r, v in controls(window_()))
+    for i in range(6):                                                              # it goes and comes again while another window comes to the front
+        yield from until(there); yield 0.4
+        if there(): break
     click(button, of=window_()); yield from until(shown); yield 0.3
     for i in range(down): win32api.keybd_event(0x28, 0, 0, 0); win32api.keybd_event(0x28, 0, 2, 0); yield 0.05
     yield 0.2; win32api.keybd_event(0x0D, 0, 0, 0); win32api.keybd_event(0x0D, 0, 2, 0); yield from until(lambda: not shown()); yield 0.4
