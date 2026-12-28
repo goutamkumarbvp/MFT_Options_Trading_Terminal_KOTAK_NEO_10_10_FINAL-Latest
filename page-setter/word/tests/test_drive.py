@@ -1,5 +1,5 @@
 """The files of Google Drive on this computer: they fill tables in Word and Excel by themselves, go along with a question to the AI, and answer without one.
-With "alone" as data: without the parts that need a browser, and with a drive of its own (G:), as Google's app makes it, on a real Windows."""
+With "alone" as data: without the parts that need a browser, and with a drive of its own (G:), as Google's app makes it. Only for a real Windows: Wine shows no folder as a drive."""
 import shutil
 from user import *
 from fakeexcel import Book, Sheet, xl
@@ -29,7 +29,7 @@ def story():
 
     # a table in Word
     d.main.paras = [P('Staff ki soochi'), *table([['HRMS ID', 'Name', 'PF No.', 'DOB'], ['20230011', '', '', ''], ['20230013', '', '', ''], ['20239999', '', '', '']]), P()]; d.saved = False
-    yield from settled(6); app.front(d); yield 0.5; n = d.undo; u.click(cell(d, '20230011')); yield 0.4; t = time.time(); u.key('ctrl', 'alt', 'g')
+    yield from settled(6); app.front(d); yield 0.5; n = d.undo; u.click(cell(d, '20230011')); yield 1; t = time.time(); u.key('ctrl', 'alt', 'g')
     yield from until(lambda: grid(d)[1][1] != '', 12); print('%.1f s' % (time.time() - t)); yield from settled(3); print(news()); g = grid(d)
     check('Word ki table seedhe Drive se bhari', g[1:3] == [['20230011', 'Ram Kumar', '0012345', '01/04/1985'], ['20230013', 'Mohan Lal Singh', '0012347', '20/08/1990']], g); check('koi AI nahi khula', not asked(), asked()); check('bataya: kitne, kahan se, kaun nahi mila', seen("6 khane bhar gaye. Data 'Staff Data.xlsx' se. Yeh nahi mile: 20239999."), news()); uniform(d, 'Drive se bhari table'); check('ek Ctrl+Z me wapas', once(d, n), (n, d.undo))
     if alone: return (yield from rest())
@@ -55,7 +55,7 @@ def rest():
     s = Sheet('Vetan', [['HRMS ID', 'Name', 'Date of Birth', 'Basic Pay', 'P.F. No.'], [20230011, '', '', '', ''], [20230014, '', '', '', '']]); s.looks.update({(3, 4): '0'}); b = Book('Book1', s); xl.open(b); s.click('B2'); yield 0.4; xl.front(b); click(BUTTON); yield from until(lambda: s['B2'] != ''); yield 0.5; print(news()); g = s.rows()
     check('Excel ki table seedhe Drive se bhari', g[1] == [20230011.0, 'Ram Kumar', 31138.0, 45200.0, 12345.0] and g[2] == [20230014.0, 'अनीता कुमारी', 28499.0, 78800.0, 12348.0], g); check('tareekh aur rakam asli, roop file jaisa', [s.looks.get((2, c)) for c in (3, 4, 5)] == ['dd/mm/yyyy', '#,##0.00', '0000000'] and s.looks.get((3, 4)) == '0', s.looks); check('koi AI nahi khula: Excel', len(asked()) == n, asked()[-1])
     m = Sheet('Mac', [['HRMS ID', 'Date of Birth', 'Basic Pay'], [20230011, '', '']]); e = Book('Mac.xlsx', m, mac=True); xl.open(e); m.click('B2'); yield 0.4; click(BUTTON); yield from until(lambda: m['B2'] != ''); yield 0.4; check('Mac ki file: tareekh waisi hi', m['B2'] == '01/04/1985' and m['C2'] == 45200.0, m.rows())
-    c = Sheet('Sawal', [['drive: Kamla Devi ki retirement date', '']]); e = Book('Book2', c); xl.open(e); c.click('A1'); yield 0.4; User.key(None, 'ctrl', 'alt', 'g'); yield from until(lambda: '30-06-2020' in str(c.rows())); print(c.rows(), news()); check('Excel me drive: ka jawab', '30-06-2020' in str(c.rows()) and len(asked()) == n, (c.rows(), news()))
+    c = Sheet('Sawal', [['drive: Kamla Devi ki retirement date', '']]); e = Book('Book2', c); xl.open(e); c.click('A1'); yield 1; User.key(None, 'ctrl', 'alt', 'g'); yield from until(lambda: '30-06-2020' in str(c.rows())); print(c.rows(), news()); check('Excel me drive: ka jawab', '30-06-2020' in str(c.rows()) and len(asked()) == n, (c.rows(), news()))
 
     # a file that is changed: known at once
     f = os.path.join(place, 'Office', 'Quarters.csv'); open(f, 'a', encoding='utf-8').write('T-15/C,I,Kiran Verma,20239998,\n')

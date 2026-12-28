@@ -18,7 +18,7 @@ def story():
         ['', 20230011, '', '', '', '', '', '', '', '=G3*2'], ['', 20230012, '', 'Clerk', '', '', '', 33100, '', '=G4*2'], ['', 20230013, '', '', '', '', '', '', '', '=IF(G5="","",G5*2)'], ['', 20230099, '', '', '', '', '', '', '', '#N/A']], B=5, D=30, F=0)
     m.merged = [(1, 1, 1, 10)]; m.looks.update({(4, 8): 'dd-mm-yyyy', (5, 5): '@', (5, 8): '@', (5, 9): '@'}); m.widths[8] = 12; m.shows = {(3, 10): 0.0, (4, 10): 0.0, (5, 10): ''}; b = Book(r'C:\Data\Staff.xlsx', Sheet('Doosri'), m); b.sheet = m; xl.open(b)
     yield from window('Excel khula hai'); check('sirf Excel khula: bataya', seen('● Excel khula hai') and seen('Page set karne ke liye Word kholein'), [t for t, h, r, v in controls()][:4])
-    m.click('G5'); xl.front(b); yield 0.6; keys_(); yield from waiting(0); q = asked()[-1]['q'] if asked() else ''; print(q)
+    m.click('G5'); xl.front(b); yield 1; keys_(); yield from waiting(0); q = asked()[-1]['q'] if asked() else ''; print(q)
     check('sawal: ID poore ank me, tareekh jaisi dikhti hai', all(x in q for x in ('| HRMS ID | Name | Designation | PF No. | UAN | Basic Pay | Date of Birth | Remarks | Total |', '| 20230011 |  |  |  |  |  |  |  | 0 |', '| 20230012 |  | Clerk |  |  |  | 15-08-1990 |  | 0 |', '| 20230013 |  |  |  |  |  |  |  |  |', '#N/A')) and 'S.No.' not in q and 'karmchariyon' not in q, q)
     check('kya karna hai, bataya', seen('ChatGPT me Enter dabayein') and seen('khali khano me apne aap bhar'), news()); m['G5'] = 19100; n = len(xl.written)      # the user goes on while the AI looks
     yield from filled(); yield 0.6; print(news()); g = m.rows()

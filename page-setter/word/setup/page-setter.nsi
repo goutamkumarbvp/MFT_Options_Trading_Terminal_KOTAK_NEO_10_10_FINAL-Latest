@@ -33,13 +33,13 @@ VIAddVersionKey LegalCopyright ""
 !define MUI_TEXT_ABORT_SUBTITLE " "
 
 !define MUI_WELCOMEPAGE_TITLE "Page Setter ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "Microsoft Word, Excel aur aapka AI ek saath.$\r$\n$\r$\n- Word me likhte ya paste karte hi page apne aap set$\r$\n- ChatGPT, Claude, Gemini ka jawab Word aur Excel me$\r$\n- Grammar aur spelling ki jaanch$\r$\n- Apne letter ka template, Google Drive se table$\r$\n$\r$\n$\r$\nShuru karne ke liye $\"Install karo$\" dabayein."
+!define MUI_WELCOMEPAGE_TEXT "Microsoft Word, Excel aur aapka AI ek saath.$\r$\n$\r$\n- Word me likhte ya paste karte hi page apne aap set$\r$\n- ChatGPT, Claude, Gemini ka jawab Word aur Excel me$\r$\n- Google Drive ki sari files judi: sawal aur table ka data$\r$\n- Grammar, spelling aur apne letter ka template$\r$\n$\r$\n$\r$\nShuru karne ke liye $\"Install karo$\" dabayein."
 !insertmacro MUI_PAGE_WELCOME
 
 !insertmacro MUI_PAGE_INSTFILES
 
 !define MUI_FINISHPAGE_TITLE "Page Setter lag gaya"
-!define MUI_FINISHPAGE_TEXT "Desktop aur Start menu me icon aa gaya hai.$\r$\n$\r$\nWord me likhein ya paste karein: page apne aap set hoga. AI se poochne ke liye likhein:  /ai aapka sawal"
+!define MUI_FINISHPAGE_TEXT "Desktop aur Start menu me icon aa gaya hai.$\r$\n$\r$\nWord me likhein ya paste karein: page apne aap set hoga. AI se poochne ke liye likhein:  /ai aapka sawal$\r$\n$\r$\nGoogle Drive ki files ke liye Page Setter me $\"Google Drive ki sari files$\" dekhein."
 !define MUI_FINISHPAGE_BUTTON "Theek hai"
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "Page Setter, mera AI aur Word abhi kholo"

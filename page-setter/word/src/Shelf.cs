@@ -124,6 +124,7 @@ namespace PageSetter
             shown = first.ToArray();
             list.VirtualListSize = shown.Length;
             list.Invalidate();
+            if (some.Length > 0 && shown.Length > 0) list.SelectedIndices.Add(0);       // what it has is seen at once
             Look();
         }
 

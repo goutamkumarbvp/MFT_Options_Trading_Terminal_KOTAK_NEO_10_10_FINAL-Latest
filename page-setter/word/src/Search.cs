@@ -471,6 +471,7 @@ namespace PageSetter
         /// <summary>This part of a file as text for the AI, up to this many letters. Null when there is more of it.</summary>
         static string Say(Hit h, Query q, int most)
         {
+            if (most < 200) return null;
             StringBuilder b = new StringBuilder("\n\nFile \"" + h.File.Name + "\"" + (h.Page.Name == "" ? "" : ", sheet \"" + h.Page.Name + "\"") + (h.Table == null || h.Table.Title == "" ? "" : " (" + h.Table.Title + ")") + ":");
             Whole(h);
             if (h.Table == null)

@@ -127,6 +127,9 @@ namespace PageSetter
             return string.Join(", ", from.ToArray()) + (whole == null ? "" : " (whole)") + (data == null && whole == null && from.Count > 0 ? " but nothing" : "");
         }
 
+        /// <summary>Waits until all files are read.</summary>
+        static void Looked() { for (int i = 0; i < 600 && !(Drive.Looked && Drive.Left == 0 && Drive.Places.Length > 0); i++) System.Threading.Thread.Sleep(50); }
+
         /// <summary>Text at a place of a PDF.</summary>
         static string At(int x, int y, string text) { return At(x, y, text, false); }
 
@@ -254,8 +257,7 @@ namespace PageSetter
             string[] files = Directory.GetFiles(there);
             Array.Sort(files, string.CompareOrdinal);
             for (int i = 0; i < files.Length; i++) File.SetLastWriteTime(files[i], new DateTime(2026, 12, 1 + i));       // of two that fit as well, the newer one comes first
-            Drive.Start(there);
-            for (int i = 0; i < 600 && !(Drive.Looked && Drive.Left == 0 && Drive.Places.Length > 0); i++) System.Threading.Thread.Sleep(50);
+            Drive.Start(there); Looked();
             List<string> known = new List<string>();
             foreach (Paper p in Drive.All)
             {
@@ -280,6 +282,12 @@ namespace PageSetter
                 List<string> from = new List<string>();
                 Is("/drive " + x.Split('>')[0], Show(Search.Answer(x.Split('>')[0], from)) + " " + string.Join(", ", from.ToArray()), x.Split('>')[1]);
             }
+
+            there = Path.Combine(there, "Niyam");                               // more than goes along with one question
+            Directory.CreateDirectory(there);
+            for (int i = 1; i < 6; i++) File.WriteAllText(Path.Combine(there, "Niyam " + i + ".txt"), new StringBuilder().Insert(0, "Casual leave ke niyam me yeh likha hai ki chutti pehle se maangni chahiye.\n", 100).ToString());
+            Drive.Choose(there); Looked();
+            Is("goes along: only so much", Sent("Google Drive ki files me casual leave ke niyam kya hain"), "Niyam 5.txt");
 
             // the question in Word, and which AI it goes to
             Standard s = new Standard();

@@ -4,7 +4,8 @@
 - **Word + AI:** Word me `/ai aapka sawal` likhkar Enter dabayein. Jawab usi jagah Word me aata hai aur apne aap set hota hai.
 - **AI aap chunte hain:** ChatGPT, Claude, Google Gemini ya aapka apna AI app.
 - **Apna template:** apne office ke letter ki Word file jodein. Har naya letter usi ke letterhead aur format me apne aap set hota hai. Koi template na chunein to default format chalta hai.
-- **Table me data bharna:** Word ya Excel ki table me HRMS ID ya PF No. likhein. Naam, pad, vetan jaisa baaki data AI aapke Google Drive ki file se laata hai.
+- **Google Drive ki sari files judi:** Page Setter aapki Drive ki Excel, Word, PDF aur doosri files khud padhta hai. Sawal ke saath sahi file ka data har AI ko milta hai, aur jawab usi Word ya Excel page me aata hai.
+- **Table me data bharna:** Word ya Excel ki table me HRMS ID ya PF No. likhein. Naam, pad, vetan jaisa baaki data seedha aapki Drive ki file se turant bhar jata hai.
 - **PDF, photo aur doosri files:** file jodein aur us par sawal poochein. Jawab Word ya Excel me aata hai.
 - **Excel me bhi sawal:** khane me `ai: aapka sawal` likhkar Enter dabayein.
 - **Grammar aur spelling:** likhte hi galtiyan apne aap jaanchi jati hain, English, Hindi aur Hinglish me, bina internet ke.
@@ -20,6 +21,12 @@ Windows computer (Windows 7 ya naya) ke har Word aur Excel ke liye: **2007, 2010
 5. **"AI kholo"** dabakar browser me apne account se login kar lein.
 
 Page Setter computer ke saath apne aap chalu hota hai. Na chahiye to uski window me **"Computer ke saath chalu ho"** se tick hatayein, phir desktop ya Start menu ke **Page Setter** icon se kholein. Admin password nahi lagta, aur kuch download nahi hota.
+
+**Google Drive bhi ek baar jodein:** window me **"Google Drive ki sari files"** ke neeche dekhein.
+
+- **"... files judi hain"** hara likha ho to kuch nahi karna hai.
+- **"Google Drive is computer par nahi mila"** likha ho to **"Drive lagao"** dabayein. Google ki apni app **Google Drive for desktop** ka page khulta hai. Use install karke apne Google account se sign in karein. Phir Page Setter files ko apne aap dhoondh leta hai.
+- Files computer ke kisi aur folder me hon to **"Folder chuno"** se woh folder chunein.
 
 **Naya version:** nayi Setup file bas chala dein. Purana Page Setter apne aap badal jata hai. Aapki settings aur template rehte hain.
 
@@ -59,6 +66,28 @@ Bas Word me kaam karein. Koi template na chuna ho to page is default format me s
 - **"Hatao"** template ko list se hatata hai. Usse bane letter waise hi rehte hain.
 - Letter ke hisse unke shabdon se pehchane jate hain, English, Hindi ya Hinglish me: `Date`, `दिनांक`, `To`, `सेवा में`, `Subject`, `विषय`, `Dear Sir`, `महोदय`, `Yours faithfully`, `भवदीय`...
 
+## Google Drive ki sari files
+
+Page Setter Drive ki files ko khud padh kar yaad rakhta hai. Nayi ya badli hui file apne aap dobara padhi jati hai.
+
+- **Sawal ke saath:** Word me `/ai Ram Kumar ka PF number kya hai` likhein. Page Setter sahi file me se us aadmi ka data nikaal kar sawal ke saath AI ko deta hai, chahe ChatGPT ho, Claude, Gemini ya aapka apna AI app. Unke account me Google Drive juda hona zaroori nahi. Jawab usi Word page me aata hai, aur window batati hai ki data kis file se gaya.
+- **Bina AI ke, turant:** Word me `/drive Ram Kumar ka PF number` likhkar Enter dabayein. Excel ke khane me `drive: Ram Kumar ka PF number`. Jawab seedha file se aata hai, kuch copy nahi karna padta.
+- **"Files dekho":** Drive ki sari files ki list. Upar naam, HRMS ID ya koi shabd likhein: jin files me woh hai wahi dikhti hain, aur neeche file ke andar ka data. **"AI ke liye jodo"** se poori file sawal ke saath jati hai.
+
+| File | Kya padha jata hai |
+|---|---|
+| Excel (`xlsx`, `xls`, `xlsm`), CSV | Har sheet, khana dar khana |
+| Word (`docx`, `doc`) | Text aur tables |
+| PDF | Text aur tables. Scan ki hui PDF (photo) nahi |
+| PowerPoint (`pptx`), text, web page (`html`) | Text aur tables |
+| RTF, purana PowerPoint (`ppt`), OpenDocument | Text, jab Windows me uska reader ho |
+| Google Docs, Google Sheets, photo, password wali file | Sirf naam. Google Sheet ka data chahiye to Drive me **File > Download > Microsoft Excel** se `xlsx` banakar Drive me rakhein |
+
+- **Files sirf padhi jati hain.** Drive ki koi file na badalti hai, na hatati hai.
+- Padha hua text isi computer par rehta hai (`%LOCALAPPDATA%\PageSetter\drive.dat`) aur Page Setter hatane par hat jata hai.
+- **AI ko kya jata hai:** poori Drive nahi, sirf sawal se milti-julti rows ya lines. Aam sawal ("Diwali par nibandh likho") ke saath kuch nahi jata. Bilkul na bhejna ho to **"Sawal ke saath inka data AI ko do"** se tick hatayein.
+- 30 MB se badi file sirf naam se jani jati hai. Drive files ko internet se laati ho to ek din me 500 MB tak padha jata hai, baaki agle din.
+
 ## Table me data bharna: Google Drive ya file se
 
 1. Word ya Excel me table banayein. **Upar wali row me heading** likhein, wahi jo aapki asli file me hain:
@@ -69,15 +98,14 @@ Bas Word me kaam karein. Koi template na chuna ho to page is default format me s
    | 12346 | | | | |
 
 2. Har row me **HRMS ID ya PF No.** likhein. Baaki khane khali chhodein.
-3. Table me click karein aur window me **"Table me data bharo"** dabayein (ya Ctrl+Alt+G).
-4. Aapka AI khulega. Chhoti window batati hai ki kya dabana hai. AI Google Drive ki files me har ID dhoondhta hai aur bhari hui table deta hai.
-5. Jawab ke neeche **Copy** dabayein. Khali khane apne aap bhar jate hain.
+3. Table me click karein aur window me **"Table me data bharo"** dabayein (ya Ctrl+Alt+G). Khali khane turant bhar jate hain, aur window batati hai ki data kis file se aaya.
 
-- AI ke account me Google Drive juda hona chahiye. Drive me bahut si files hon to **"Drive ki file ka naam"** me file ka naam likhein.
+- **AI ki zaroorat nahi:** data seedha Drive ki Excel, Word ya PDF file se aata hai, isliye number wahi hota hai jo file me hai.
+- **Heading ka roop alag ho sakta hai:** `PF No`, `P.F. Number`, `पीएफ नं.` ek hi maane jate hain. Data alag-alag files me ho to har khana sahi file se bharta hai.
+- Drive me ek jaisi kai files hon to **"Drive ki file ka naam"** me file ka naam likhein. Tab data sirf usi file se aata hai.
 - File Drive me nahi, computer par ho to use **"File jodo"** se jodein. Tab data usi file se aata hai.
 - Jo aapne likha hai woh nahi badalta, sirf khali khane bharte hain. Jo ID nahi mili, ya jiske do alag data mile, uska naam window me aata hai aur uske khane khali rehte hain.
-- Ek baar me 40 row jati hain. Baaki ke liye button phir dabayein.
-- **Milaan zaroor karein:** AI kabhi galat number bhi de sakta hai. Table ki heading aur in row me likhi cheezein AI ko jati hain, aur file ka data aapke AI account se hokar aata hai.
+- **Jo Drive me nahi mila,** uske liye button phir se dabayein: ab aapka AI khulta hai aur apne account se judi Google Drive me dhoondhta hai. Jawab ke neeche **Copy** dabayein, khane bhar jate hain. Ek baar me 40 row jati hain. AI kabhi galat number bhi de sakta hai, isliye uska diya data file se mila lein.
 - **Excel me:** date aur lambe number waise hi rehte hain jaise file me hain (`00123` ka zero nahi katta), rakam asli number ban jati hai. Bhare hue khane chune hue milte hain. Galat hon to **Delete** dabayein: Excel ka Ctrl+Z kisi program ka likha hua wapas nahi leta.
 
 Ek hi aadmi ka data chahiye to Word me ek line bhi kaafi hai: `/gpt Google Drive ki file "Staff Data" me HRMS ID 12345 dhoondho. Name, Designation, PF No aur Basic Pay ki table do.`
@@ -114,7 +142,7 @@ Word me pehle se likhi kisi bhi line ko poochne ke liye cursor us line par rakhk
 | Google Gemini | `/gemini aapka sawal` | Ctrl+V, phir Enter |
 | Apna AI app | `/` ke baad uska naam, jaise `/meriai aapka sawal` | Ctrl+V, phir Enter |
 
-**Google Drive:** sawal aapke apne account me jata hai. Isliye ChatGPT, Claude, Gemini ya apne AI app ke account me Google Drive juda ho to uski files ke baare me bhi pooch sakte hain, jaise `/gemini Google Drive ki file "Budget" ka saaransh likho`. Word ko Drive se alag se jodna nahi padta.
+**Google Drive:** sawal me jiska naam, HRMS ID ya vishay ho, uska data Drive ki files se apne aap saath jata hai. File ka naam likhenge, jaise `/gemini Google Drive ki file "Budget" ka saaransh likho`, to us file ka text jata hai. Bahut lambi, ya scan ki hui file ho to woh file khud saath judti hai: chhoti window batati hai ki kab Ctrl+V dabana hai.
 
 ### PDF, photo ya koi file dekar poochna
 
@@ -156,8 +184,8 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 - **Saath me likhne wale:** OneDrive ya SharePoint ka document kisi aur ke paas bhi khula ho to apne aap kuch nahi badalta. "Abhi set karo" tab bhi chalta hai.
 - Kruti Dev jaise purane Hindi font nahi badle jate, warna akshar bigad jate.
 - Track Changes chalu ho ya document protected ho, to apne aap kuch nahi badalta.
-- Program khud internet par nahi jata aur koi file upload nahi karta. AI ko sirf woh jata hai jo aap khud use dete hain: aapka sawal, aapki jodi hui files, table ki heading aur row, ya woh paragraph jinki jaanch aap AI se karate hain.
-- Claude, Gemini aur apne app ke liye sawal clipboard par rakha jata hai (taaki Ctrl+V se lag sake), aur file wale sawal me file bhi. Pehle se copy ki hui cheez usse hat jati hai.
+- Program khud internet par nahi jata aur koi file upload nahi karta. AI ko sirf woh jata hai jo aapke sawal ka hai: sawal, usse milta Drive ka data (tick hata kar band kar sakte hain), aapki jodi hui files, table ki heading aur row, ya woh paragraph jinki jaanch aap AI se karate hain.
+- Claude, Gemini aur apne app ke liye, aur Drive ke data wale har sawal ke liye, sawal clipboard par rakha jata hai (taaki Ctrl+V se lag sake), aur file wale sawal me file bhi. Pehle se copy ki hui cheez usse hat jati hai.
 
 ## Dikkat ho to
 
@@ -165,6 +193,8 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 - **Windows 11 program ko chalne hi nahi deta:** jis computer par Smart App Control chalu ho, wahan bina signature wale program ruk sakte hain, aur Page Setter par signature nahi hai.
 - **Jawab Word ya Excel me nahi aaya:** AI me jawab ke neeche wala Copy button dabayein. Sawal bhejne ke 20 minute baad intezaar band ho jata hai.
 - **Excel me kuch nahi hota:** khane me likhna Enter se poora karein, khula dialog band karein. Sheet protected ho to Review > Unprotect Sheet.
+- **Google Drive nahi mila:** Google Drive app chalu karke sign in karein (ghadi ke paas uska icon), phir ek minute rukein. Files kisi aur jagah hon to "Folder chuno".
+- **Drive ki file ka data nahi aata:** "Files dekho" me file ko dhoondhein. **"Andar"** me "sirf naam" likha ho to us file ka text padha nahi ja sakta (scan, password ya Google Sheet).
 - **Table nahi bhari:** upar wali row me heading aur har row me ID honi chahiye. AI ne table ki jagah kuch aur likha ho to usse kahein ki file dekhkar wahi table bhar kar de, phir us jawab ke neeche Copy dabayein.
 - **Page Setter achanak band ho jaye:** woh kuch pal me khud dobara chalu ho jata hai aur Word se jud jata hai.
 - **Kuch aur:** `%LOCALAPPDATA%\PageSetter\log.txt` bhej dein, aur window ke neeche likha version bata dein.

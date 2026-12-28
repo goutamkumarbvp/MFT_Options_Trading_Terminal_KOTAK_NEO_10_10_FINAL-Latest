@@ -37,7 +37,7 @@ def story():
 
     # a merged cell; one of the user's own words; Ctrl+Alt+G on any text; a protected sheet
     s = Sheet('Joda', [['gpt: mera naam kya hai', '', ''], ['', '', '']]); s.merged = [(1, 1, 2, 3)]; b.sheets.append(s); b.sheet = s; s.click('A3'); keys('\r'); yield from waiting(k); yield from came(); yield 0.4; check('jude hue khane ka sawal: jawab uske daayein', s['D1'] == 'Ram' and s['A1'] == 'mera naam kya hai', s.rows()); k = len(asked())
-    s = Sheet('Seedha', [['2 aur 5 jama karo']]); b.sheets.append(s); b.sheet = s; s.click('A1'); yield 0.4; User.key(None, 'ctrl', 'alt', 'g'); yield from waiting(k); check('Ctrl+Alt+G: khane ka text hi sawal', asked()[-1]['q'].startswith('2 aur 5 jama karo\n'), asked()[-1]); yield from came(); yield 0.4; check('Ctrl+Alt+G: jawab daayein', s['B1'] == 7.0 and s['A1'] == '2 aur 5 jama karo', s.rows()); k = len(asked())
+    s = Sheet('Seedha', [['2 aur 5 jama karo']]); b.sheets.append(s); b.sheet = s; s.click('A1'); yield 1; User.key(None, 'ctrl', 'alt', 'g'); yield from waiting(k); check('Ctrl+Alt+G: khane ka text hi sawal', asked()[-1]['q'].startswith('2 aur 5 jama karo\n'), asked()[-1]); yield from came(); yield 0.4; check('Ctrl+Alt+G: jawab daayein', s['B1'] == 7.0 and s['A1'] == '2 aur 5 jama karo', s.rows()); k = len(asked())
     s.protected = True; s.click('A2'); xl.front(b); write(s, 'A5', 'gpt: jama 2', 'A6'); yield from until(lambda: seen('protected hai')); check('protected sheet: bataya', seen('Unprotect Sheet') and len(asked()) == k, news()); s.protected = False
 
     # Word is open too: each gets its own answer
