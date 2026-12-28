@@ -15,7 +15,7 @@ class Busy(Strict):
 
 class Xl(Com):
     LIST = TYPES[1]; NAMES = XL; NUMBERS = {name: n for n, name in XL.items()}; REAL = float; POLICY = Busy
-    PIA = {'xlFont': 'Font', 'xlWindow': 'Window', 'xlApplication': '_Application', 'xlWorkbooks': 'Workbooks', 'xlWorkbook': '_Workbook', 'xlSheets': 'Sheets', 'xlWorksheet': '_Worksheet', 'xlRange': 'Range'}
+    PIA = {'xlFont': 'Font', 'xlWindow': 'Window', 'xlApplication': '_Application', 'xlWorkbooks': 'Workbooks', 'xlWorkbook': '_Workbook', 'xlSheets': 'Sheets', 'xlWorksheet': '_Worksheet', 'xlRange': 'Range', 'xlCharts': 'ChartObjects', 'xlBox': 'ChartObject', 'xlChart': '_Chart', 'xlTitle': 'ChartTitle', 'xlRules': 'FormatConditions', 'xlRule': 'FormatCondition', 'xlInterior': 'Interior', 'xlAuto': 'AutoFilter', 'xlSeriesAll': 'SeriesCollection', 'xlSeries': 'Series', 'xlList': 'ListObject'}
     def Application(s): return XlApplication()
 
 
@@ -35,7 +35,7 @@ def letters(n): return ('' if n < 27 else letters((n - 1) // 26)) + chr(65 + (n 
 class Sheet:
     """Rows of values, from A1 on: text, numbers, True and False. A text that begins with = is a formula, and Sheet.shows says what it gives."""
     def __init__(s, name, rows=(), **widths):
-        s.name = name; s.cells = {}; s.marks = set(); s.looks = {}; s.bold = set(); s.wrapped = set(); s.top = set(); s.fitted = set(); s.merged = []; s.widths = {spot(c + '1')[1]: w for c, w in widths.items()}; s.shows = {}; s.protected = False; s.active = (1, 1); s.chosen = [(1, 1, 1, 1)]
+        s.name = name; s.cells = {}; s.marks = set(); s.looks = {}; s.bold = set(); s.wrapped = set(); s.top = set(); s.fitted = set(); s.merged = []; s.widths = {spot(c + '1')[1]: w for c, w in widths.items()}; s.shows = {}; s.charts = []; s.rules = []; s.filter = None; s.list = None; s.protected = False; s.active = (1, 1); s.chosen = [(1, 1, 1, 1)]
         for i, row in enumerate(rows, 1):
             for j, v in enumerate(row, 1):
                 if v != '': s.cells[i, j] = float(v) if type(v) is int else v
@@ -86,6 +86,40 @@ class XlRange(Xl):
     def Formula(s):
         f = lambda c: s.sheet.cells.get(c, ''); g = lambda v: v if type(v) is str else str(v).upper() if type(v) is bool else f'{v:.15G}'
         return s.table(lambda c: g(f(c)))
+    def set_Formula(s, v):
+        """In a range each cell gets it with its own row and column, but for what has a $."""
+        if s.sheet.protected: refuse('The cell or chart you are trying to change is protected.')
+        r0, c0, *_ = s.areas[0]
+        if type(v) is tuple:                                                     # one for each cell
+            for r, c in s.all(): XlRange(s.sheet, [(r, c) * 2]).set_Formula(v[r - r0][c - c0])
+            return
+        if v.count('(') != v.count(')'): refuse()
+        if 'XLOOKUP(' in v: s.sheet.shows.update(dict.fromkeys(s.all(), '#NAME?'))        # that one came with Microsoft 365
+        for r, c in s.all():
+            one = lambda m: m[0] if m[0].startswith('$') else letters(spot(m[1] + '1')[1] + c - c0) + str(int(m[2]) + r - r0)
+            s.sheet.cells[r, c] = ''.join(x if i % 2 else re.sub(r'(?<![A-Z$a-z])([A-Z]{1,3})(\d+)(?![\d(])', one, x) for i, x in enumerate(re.split(r"('[^']*'!\S*?(?=[,)]|$))", v)))
+        l = s.sheet.list
+        if l and c0 == l[3] + 1 and l[0] <= r0 <= l[2]: l[3] += 1
+    def ClearContents(s):
+        for c in s.all(): s.sheet.cells.pop(c, None); s.sheet.shows.pop(c, None)
+    def Left(s): return 60.0 * (s.areas[0][1] - 1)
+    def Top(s): return 15.0 * (s.areas[0][0] - 1)
+    def Width(s): return 60.0 * (s.areas[0][3] - s.areas[0][1] + 1)
+    def ListObject(s): return XlList(s.sheet) if s.sheet.list and all(s.sheet.list[0] <= r <= s.sheet.list[2] and s.sheet.list[1] <= c <= s.sheet.list[3] for r, c in s.all()) else None
+    def Sort(s, key, order, *a):
+        """The rows go with their looks; numbers before text, empty cells last."""
+        assert a[5:] == (1, 1, False, 1), a; r1, c1, r2, c2 = s.areas[0]; k = key.areas[0][1]; x = s.sheet
+        if x.list and [r1, c1, r2, c2] != x.list: refuse('This operation is not allowed.')
+        rank = lambda r: x.value((r, k)); full = [r for r in range(r1 + 1, r2 + 1) if rank(r) != '']; rows = sorted(full, key=lambda r: (type(rank(r)) is str, str(rank(r)).lower() if type(rank(r)) is str else rank(r)), reverse=order == 2) + [r for r in range(r1 + 1, r2 + 1) if rank(r) == '']
+        for keep in (x.cells, x.looks, x.shows):
+            old = {q: keep.pop(q) for q in list(keep) if r1 < q[0] <= r2 and c1 <= q[1] <= c2}
+            for i, r in enumerate(rows): keep.update({(r1 + 1 + i, c): old[r, c] for c in range(c1, c2 + 1) if (r, c) in old})
+    def AutoFilter(s, field, what=None):
+        """Where there is a filter already, its own range counts."""
+        if s.sheet.filter and s.sheet.filter[0] != s.Address(): refuse('AutoFilter method of Range class failed')
+        s.sheet.filter = s.sheet.filter or [s.Address(), {}]; s.sheet.filter[1].pop(field, None)
+        if what: s.sheet.filter[1][field] = what
+    def FormatConditions(s): return XlRules(s)
     def Value2(s): return s.table(lambda c: None if s.sheet.value(c) == '' and c not in s.sheet.cells else VARIANT(pythoncom.VT_ERROR, -2146826246) if s.sheet.value(c) == '#N/A' else s.sheet.value(c))
     def Text(s): return s.same(s.sheet.text)
     def NumberFormat(s): return s.same(lambda c: s.sheet.looks.get(c, 'General'))
@@ -113,6 +147,10 @@ class XlRange(Xl):
         return XlRange(s.sheet, [(r, c) * 2])
     def set_Value2(s, v):
         if s.sheet.protected: refuse('The cell or chart you are trying to change is protected.')
+        if type(v) is tuple:                                                     # one for each cell
+            r1, c1, *_ = s.areas[0]
+            for r, c in s.all(): XlRange(s.sheet, [(r, c) * 2]).set_Value2(v[r - r1][c - c1])
+            return
         for c in s.all():
             xl.written.append((c, v)); s.sheet.marks.discard(c); s.sheet.shows.pop(c, None); d = type(v) is str and re.fullmatch(r'(\d{1,2})[-/](\d{1,2})(?:[-/](\d{4}))?', v)
             if s.sheet.looks.get(c) == '@': v = v if type(v) is str else f'{v:.15G}'          # a cell for text keeps all as it comes, also the mark
@@ -150,14 +188,103 @@ class XlWorksheet(Xl):
     def Name(s): return s.sheet.name
     def Parent(s): return XlWorkbook(s.book())
     def ProtectContents(s): return s.sheet.protected
-    def Range(s, a, b=None): a, _, b = a.partition(':'); return XlRange(s.sheet, [spot(a) + spot(b or a)])
+    def Range(s, a, b=None): return XlRange(s.sheet, [spot(x.partition(':')[0]) + spot(x.partition(':')[2] or x) for x in a.split(',')])
     def Activate(s): s.book().sheet = s.sheet
+    def ChartObjects(s, name=None): return XlCharts(s.sheet) if name is None else XlBox(s.sheet, next(c for c in s.sheet.charts if c['name'] == name))
+    def UsedRange(s): r = [r for r, c in s.sheet.cells] or [1]; c = [c for r, c in s.sheet.cells] or [1]; return XlRange(s.sheet, [(min(r), min(c), max(r), max(c))])
+    def AutoFilter(s): return XlAuto(s.sheet) if s.sheet.filter else None
+    def AutoFilterMode(s): return s.sheet.filter is not None
+    def set_AutoFilterMode(s, v): assert not v; s.sheet.filter = None
+    def Delete(s): assert not xl.alerts, 'Excel would ask'; b = s.book(); b.sheets.remove(s.sheet); b.sheet = b.sheets[0] if b.sheet is s.sheet else b.sheet
+
+
+class XlAuto(Xl):
+    T = 'xlAuto'
+    def __init__(s, sheet): s.sheet = sheet
+    def Range(s): return XlWorksheet(s.sheet).Range(s.sheet.filter[0].replace('$', ''))
+
+
+class XlList(Xl):
+    """What Excel itself calls a table: sheet.list is where it stands. It takes in what a program writes right beside it."""
+    T = 'xlList'
+    def __init__(s, sheet): s.sheet = sheet
+    def Parent(s): return XlWorksheet(s.sheet)
+    def Range(s): return XlRange(s.sheet, [tuple(s.sheet.list)])
+    def Resize(s, to): s.sheet.list = list(to.areas[0])
+
+
+class XlCharts(Xl):
+    T = 'xlCharts'
+    def __init__(s, sheet): s.sheet = sheet
+    def Add(s, *place): c = dict(name=f'Chart {len(s.sheet.charts) + 1}', place=place, series=[dict(name='begun by Excel')]); s.sheet.charts.append(c); return XlBox(s.sheet, c)
+
+
+class XlBox(Xl):
+    T = 'xlBox'
+    def __init__(s, sheet, c): s.sheet = sheet; s.c = c
+    def Name(s): return s.c['name']
+    def Chart(s): return XlChart(s.c)
+    def Delete(s): s.sheet.charts.remove(s.c)
+
+
+class XlChart(Xl):
+    T = 'xlChart'
+    def __init__(s, c): s.c = c
+    def SeriesCollection(s): return XlSeriesAll(s.c['series'])
+    def set_ChartType(s, v): assert s.c['series']; s.c['type'] = v
+    def set_HasTitle(s, v): assert v
+    def ChartTitle(s): return XlTitle(s.c)
+
+
+class XlSeriesAll(Xl):
+    T = 'xlSeriesAll'
+    def __init__(s, all): s.all = all
+    def Count(s): return len(s.all)
+    def Item(s, i): return XlSeries(s.all, s.all[i - 1])
+    def NewSeries(s): s.all.append({}); return XlSeries(s.all, s.all[-1])
+
+
+class XlSeries(Xl):
+    T = 'xlSeries'
+    def __init__(s, all, x): s.all = all; s.x = x
+    def set_Name(s, v): s.x['name'] = v
+    def set_Values(s, v): s.x['values'] = v.Address()
+    def set_XValues(s, v): s.x['labels'] = v.Address()
+    def Delete(s): s.all.remove(s.x)
+
+
+class XlTitle(Xl):
+    T = 'xlTitle'
+    def __init__(s, c): s.c = c
+    def set_Text(s, v): s.c['title'] = v
+
+
+class XlRules(Xl):
+    T = 'xlRules'
+    def __init__(s, r): s.r = r
+    def Add(s, kind, how, value): x = dict(place=s.r.Address(), how=how, value=value); s.r.sheet.rules.append(x); return XlRule(s.r.sheet, x)
+    def Count(s): return len(s.r.sheet.rules)
+    def Item(s, i): return XlRule(s.r.sheet, s.r.sheet.rules[i - 1])
+
+
+class XlRule(Xl):
+    T = 'xlRule'
+    def __init__(s, sheet, x): s.sheet = sheet; s.x = x
+    def Interior(s): return XlInterior(s.x)
+    def Delete(s): s.sheet.rules.remove(s.x)
+
+
+class XlInterior(Xl):
+    T = 'xlInterior'
+    def __init__(s, x): s.x = x
+    def set_Color(s, v): s.x['colour'] = v
 
 
 class XlSheets(Xl):
     T = 'xlSheets'
     def __init__(s, book): s.book = book
     def Count(s): return len(s.book.sheets)
+    def Add(s, before=None, after=None): x = Sheet(f'Sheet{len(s.book.sheets) + 1}'); s.book.sheets.insert(s.book.sheets.index(after.sheet) + 1, x); s.book.sheet = x; return XlWorksheet(x)
     def Item(s, i): return XlWorksheet(s.book.sheets[i - 1] if type(i) is int else next(x for x in s.book.sheets if x.name == i))
 
 
@@ -180,6 +307,8 @@ class XlApplication(Xl):
     T = 'xlApplication'
     def Workbooks(s): return XlWorkbooks()
     def Hwnd(s): return xl.book().hwnd
+    def DisplayAlerts(s): return xl.alerts
+    def set_DisplayAlerts(s, v): xl.alerts = v
     def Union(s, *a): assert len({x.sheet for x in a}) == 1; return XlRange(a[0].sheet, [y for x in a for y in x.areas])
 
 
@@ -195,7 +324,7 @@ class Book:
 
 
 class Excel:
-    def __init__(s): s.books = []; s.now = None; s.edit = False; s.frame = 0; s.keep = {}; s.written = []       # written: all that programs have put into cells
+    def __init__(s): s.books = []; s.now = None; s.edit = False; s.frame = 0; s.keep = {}; s.written = []; s.alerts = True       # written: all that programs have put into cells
     def windows(s):
         for name, f in (('XLMAIN', {}), ('EXCEL7', {0x3D: s.getobject})): wc = win32gui.WNDCLASS(); wc.lpszClassName = name; wc.hbrBackground = win32con.COLOR_WINDOW + 1; wc.lpfnWndProc = f; win32gui.RegisterClass(wc)
     def book(s): return s.now if s.now in s.books else s.books[0]

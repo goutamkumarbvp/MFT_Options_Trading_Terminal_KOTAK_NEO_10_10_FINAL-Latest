@@ -1,0 +1,379 @@
+// What the AI can do in an Excel sheet when the user asks for it: a column with a formula, a chart, sorting, a filter, colours, a summary on a sheet of its own.
+// The AI only says what is wanted, in lines of a fixed form. The user sees them first, as Excel's own Ctrl+Z does not take back what a program does; what can be taken back is taken back from here.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace PageSetter
+{
+    /// <summary>One thing to do in a table.</summary>
+    sealed class Act
+    {
+        static readonly Regex line = new Regex(@"^[\s>*`•|-]*(COLUMN|CHART|SORT|FILTER|COLOU?R|SUMMARY|TEXT)\W*?\\?\|(.*)$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+
+        /// <summary>A formula that would go out of the file, or start something, is never written.</summary>
+        static readonly Regex outside = new Regex(@"\b(WEBSERVICE|HYPERLINK|CALL|REGISTER(\.ID)?|RTD|EXEC|IMAGE|FILTERXML|IMPORT\w*|DDE\w*|COPILOT|STOCKHISTORY|SQL\.REQUEST)\s*\(|[\[\]\\|]|://", RegexOptions.IgnoreCase);
+
+        public string Kind;
+        public string[] Parts;
+        public string Sheet, Place, Back;                                       // where it was done, and what is there to be taken away again; Back is null when that cannot be
+        public int Print, Field;                                                // how it was right after that, to see whether the user has changed something there since; for a filter: its column
+        public bool Had;                                                        // for a filter: there was one before
+        public object[,] Were;                                                  // where each row was before the sorting
+
+        string Part(int i) { return i < Parts.Length ? Parts[i].Trim().Trim('`').Trim() : ""; }
+        public string First { get { return Part(0); } }
+        public string Second { get { return Part(1); } }
+        public string Third { get { return Part(2); } }
+        public string Fourth { get { return Part(3); } }
+
+        /// <summary>What the AI is told about them.</summary>
+        public const string Order = "Reply only with commands, one in each line, from this list. Leave out all others, and write no explanations:\n" +
+            "COLUMN | the new heading | its formula for the first row of data, like =B2*C2 | why, in a few words\n" +
+            "CHART | column, bar, line or pie | heading of the labels | headings of the figures, with commas | title\n" +
+            "SORT | heading | up or down\nFILTER | heading | a condition like >100 or =Patna\nCOLOUR | heading | a condition like <33\n" +
+            "SUMMARY | heading to group by | sum, average or count | heading of the figures\nTEXT | the answer, when none of these can do it\n" +
+            "Use the headings exactly as they stand in the table. In formulas use English names and commas.";
+
+        public static bool Is(string answer) { return line.IsMatch(answer); }
+
+        public static List<Act> Read(string answer)
+        {
+            List<Act> all = new List<Act>();
+            foreach (Match m in line.Matches(answer.Replace("\r", "")))
+            {
+                Act a = new Act();
+                a.Kind = m.Groups[1].Value.ToUpperInvariant();
+                if (a.Kind == "COLOR") a.Kind = "COLOUR";
+                a.Parts = a.Kind == "TEXT" ? new string[] { m.Groups[2].Value } : m.Groups[2].Value.Replace("\\", "").TrimEnd('|', ' ', '\t').Split('|');
+                if (a.Kind == "COLUMN" && !a.Second.StartsWith("=")) a.Parts[Math.Min(1, a.Parts.Length - 1)] = "=" + a.Second;
+                all.Add(a);
+            }
+            return all;
+        }
+
+        /// <summary>Why it cannot be done, or null.</summary>
+        public string Wrong(List<string> heads)
+        {
+            if (Kind == "COLUMN") return First == "" || Second.Length < 2 ? "formula adhoora hai" : outside.IsMatch(Second) ? "formula is file se bahar jata hai, isliye nahi likha jayega" : null;
+            foreach (string h in Kind == "CHART" ? (Second + "," + Third).Split(',') : Kind == "SUMMARY" && !Counts ? new string[] { First, Third } : Kind == "TEXT" ? new string[0] : new string[] { First })
+                if (At(heads, h) == 0) return "'" + h.Trim() + "' naam ka column nahi mila";
+            if ((Kind == "FILTER" || Kind == "COLOUR") && Second == "") return "shart nahi likhi hai";
+            return null;
+        }
+
+        public bool Counts { get { return Second.StartsWith("count", StringComparison.OrdinalIgnoreCase); } }
+        public bool Down { get { return Regex.IsMatch(Second, "^(down|desc|z)", RegexOptions.IgnoreCase); } }
+
+        /// <summary>The column with this heading, from 1 on; 0 when there is none.</summary>
+        public static int At(List<string> heads, string name) { return 1 + heads.FindIndex(delegate(string h) { return Question.Flat(h).Equals(Question.Flat(name), StringComparison.OrdinalIgnoreCase); }); }
+
+        /// <summary>For the user, before and after it is done.</summary>
+        public string Says
+        {
+            get
+            {
+                switch (Kind)
+                {
+                    case "COLUMN": return "Naya column '" + First + "': " + Second + (Third == "" ? "" : " (" + Third + ")");
+                    case "CHART": return "Chart (" + First.ToLowerInvariant() + "): " + Third + ", " + Second + " ke hisaab se";
+                    case "SORT": return "Kram: '" + First + "' " + (Down ? "bade se chhota" : "chhote se bada");
+                    case "FILTER": return "Filter: '" + First + "' " + Second;
+                    case "COLOUR": return "Rang: '" + First + "' " + Second;
+                    case "SUMMARY": return "Nayi sheet me hisaab: har '" + First + "' ka " + (Counts ? "ginti" : (Average ? "ausat " : "jod ") + Third);
+                }
+                return Parts[0].Trim();
+            }
+        }
+
+        public bool Average { get { return Regex.IsMatch(Second, "^(av|mean)", RegexOptions.IgnoreCase); } }
+
+        /// <summary>The parts of a condition: Excel's number for its sign, and its value.</summary>
+        public static int Sign(string condition, out string value)
+        {
+            Match m = Regex.Match(condition, @"^\s*(>=|<=|<>|!=|=|>|<)?\s*(.*?)\s*$");
+            value = m.Groups[2].Value.Trim('"');
+            switch (m.Groups[1].Value) { case ">": return 5; case "<": return 6; case ">=": return 7; case "<=": return 8; case "<>": case "!=": return 4; }
+            return 3;
+        }
+    }
+
+    sealed partial class Excel
+    {
+        int Top { get { return area.Int("Row"); } }
+        int Left { get { return area.Int("Column"); } }
+
+        static string Letters(int n) { string s = ""; for (; n > 0; n = (n - 1) / 26) s = (char)('A' + (n - 1) % 26) + s; return s; }
+
+        /// <summary>The cells of one column of the table, as an address.</summary>
+        string Cells(int column, int from) { string c = "$" + Letters(Left + column - 1) + "$"; return c + (Top + from - 1) + ":" + c + (Top + high - 1); }
+
+        static readonly Regex sum = new Regex(@"^\W*(?:(?:grand|sub)[ -]?)?(?:total|sum|kul|jod|yog|maha ?yog|कुल|योग|महायोग|जोड़)(?![\p{L}\p{M}])", RegexOptions.IgnoreCase);
+
+        /// <summary>The table around the cell as something to work on: from its headings on, without the title above them and the totals below.</summary>
+        public Excel Rowed()
+        {
+            Excel x = Table();
+            int rows = Math.Min(7, x.high), most = 0, skip = 0;
+            object[] has = x.area.Obj("Resize", rows, x.wide).All("Formula");
+            int[] full = new int[rows];
+            for (int i = 0; i < has.Length; i++) if (Plain(has[i]).Trim() != "") most = Math.Max(most, ++full[i % rows]);
+            while (skip < rows - 1 && 2 * full[skip] < most) skip++;
+            if (skip == rows - 1) skip = 0;                                     // no row looks like headings
+            x.high -= skip;
+            for (; x.high > 2; x.high--)
+            {
+                object[] end = x.area.Obj("Item", skip + x.high, 1).Obj("Resize", 1, x.wide).All("Formula");
+                if (!sum.IsMatch(Plain(Array.Find<object>(end, delegate(object o) { return Plain(o).Trim() != ""; })))) break;
+                x.totals++;
+            }
+            if (skip + x.totals > 0) x.area = x.area.Obj("Item", skip + 1, 1).Obj("Resize", x.high, x.wide);
+            return x;
+        }
+
+        int totals;                                                             // the rows with totals that were left out
+
+        /// <summary>The rows with data, after Rowed.</summary>
+        public int Rows { get { return high - 1; } }
+
+        /// <summary>The headings, after Rowed.</summary>
+        public List<string> Heads()
+        {
+            List<string> all = new List<string>();
+            foreach (object o in area.Obj("Rows").Obj("Item", 1).All("Value2")) all.Add(Plain(o).Trim());
+            return all;
+        }
+
+        /// <summary>Why nothing can be done with this table, or null.</summary>
+        public string Bare { get { return high < 2 || Heads().FindAll(delegate(string h) { return h != ""; }).Count == 0 ? "Pehle us table ke kisi khane me click karein jis par kaam karna hai. Uski pehli row me heading honi chahiye." : null; } }
+
+        /// <summary>The formats in which a number is seen as it is, but for commas. A date, a percentage or an ID with zeros in front is another thing.</summary>
+        static readonly Regex usual = new Regex(@"^(General|@|[#,]*0(\.0+)?)$");
+
+        /// <summary>The table for the AI: where it stands, and its first rows.</summary>
+        /// <param name="most">Rows, and then letters.</param>
+        /// <param name="some">How many rows go along.</param>
+        public string Sample(int most, int letters, out int some)
+        {
+            int top = Top, left = Left, rows = Math.Min(high, most + 1);
+            StringBuilder b = new StringBuilder("The table stands in " + area.Str("Address").Replace("$", "") + ". Row " + top + " has the headings, the data is in rows " + (top + 1) + " to " + (top + high - 1) + (totals > 0 ? ", with totals below them that stay as they are" : "") + ".\nrow");
+            W part = area.Obj("Resize", rows, wide);
+            object[] has = part.All("Formula"), values = part.All("Value2");
+            bool[] ask = new bool[wide];                                        // the columns in which Excel has to tell how a number looks: that takes some time for each of them
+            for (int c = 0; c < wide; c++)
+            {
+                b.Append(" | ").Append(Letters(left + c));
+                for (int r = 1; r < rows; r++) if (values[c * rows + r] is double) { ask[c] = !usual.IsMatch(area.Obj("Item", 2, c + 1).Obj("Resize", rows - 1, 1).Str("NumberFormat")); break; }
+            }
+            some = 0;
+            for (int r = 0; r < rows && b.Length < letters; r++)
+            {
+                b.Append('\n').Append(top + r); some = r;
+                for (int c = 0; c < wide; c++)
+                {
+                    int i = c * rows + r;
+                    string s = Held(has[i], values, i);
+                    if (s == "=" || values[i] is double && (r == 0 || ask[c])) s = Shown(area.Obj("Item", r + 1, c + 1), s);
+                    b.Append(" | ").Append(Talk.Cut(s, 80));
+                }
+            }
+            return b.Append(some < high - 1 ? "\n(and so on: these are only the first " + some + " of " + (high - 1) + " rows)" : "").ToString();
+        }
+
+        /// <summary>Whether there is nothing in these cells.</summary>
+        static bool Free(W cells) { return cells.Str("MergeCells") == "False" && Array.TrueForAll<object>(cells.All("Formula"), delegate(object x) { return Plain(x) == ""; }); }
+
+        /// <summary>By this it is seen whether anything in these cells was changed.</summary>
+        static int Print(W cells) { int h = 17; foreach (object x in cells.All("Formula")) h = h * 31 + Plain(x).GetHashCode(); return h; }
+
+        /// <summary>Does it. Returns why it did not work, or null.</summary>
+        public string Do(Act a)
+        {
+            List<string> heads = Heads();
+            string why = a.Wrong(heads);
+            if (why != null) return why;
+            int column = Act.At(heads, a.First);
+            W data = column == 0 ? null : sheet.Obj("Range", Cells(column, 2));
+            string value;
+            a.Sheet = Sheet; a.Back = null;
+            switch (a.Kind)
+            {
+                case "COLUMN":
+                    if (column > 0) return "'" + a.First + "' naam ka column pehle se hai";
+                    if (Regex.IsMatch(a.Second, @"(?<![A-Za-z$])\$?" + Letters(Left + wide) + @"\$?\d", RegexOptions.IgnoreCase)) return "formula apne hi column ko dekhta hai";
+                    W all = sheet.Obj("Range", Cells(wide + 1, 1)), cells = sheet.Obj("Range", Cells(wide + 1, 2)), list = List();
+                    if (!Free(all)) return "table ke daayein wala column khali nahi hai";
+                    if (list != null) a.Place = list.Obj("Range").Str("Address");
+                    try { cells.Set("Formula", a.Second); } catch (WordError) { return "Excel ne formula nahi mana: " + a.Second; }
+                    if (cells.Obj("Item", 1, 1).Str("Text") == "#NAME?")        // with a function that this Excel does not have
+                    {
+                        Clear(list, a.Place, cells);
+                        return "is Excel me yeh formula nahi chalta: " + a.Second;
+                    }
+                    W head = all.Obj("Item", 1, 1);
+                    Put(head, a.First); head.Obj("Font").Set("Bold", true);
+                    Fit(all.Obj("Columns").Obj("Item", 1), 40);
+                    a.Back = all.Str("Address"); a.Print = Print(all); wide++; area = area.Obj("Resize", high, wide);
+                    Show(all);
+                    break;
+                case "CHART":
+                    string type = a.First.ToLowerInvariant();
+                    W box = sheet.Obj("ChartObjects").Obj("Add", area.Num("Left") + area.Num("Width") + 20, area.Num("Top"), 420.0, 260.0), chart = box.Obj("Chart"), its = chart.Obj("SeriesCollection");
+                    a.Back = box.Str("Name");
+                    for (int i = its.Int("Count"); i > 0; i--) its.Obj("Item", i).Do("Delete");        // Excel may have begun with the cells that are chosen
+                    foreach (string h in a.Third.Split(','))
+                    {
+                        int of = Act.At(heads, h);
+                        W line = chart.Obj("SeriesCollection").Obj("NewSeries");
+                        line.Set("Name", "=" + Own + "$" + Letters(Left + of - 1) + "$" + Top);
+                        line.Set("Values", sheet.Obj("Range", Cells(of, 2))); line.Set("XValues", sheet.Obj("Range", Cells(Act.At(heads, a.Second), 2)));
+                    }
+                    chart.Set("ChartType", type.StartsWith("pie") ? 5 : type.StartsWith("line") ? 4 : type.StartsWith("bar") ? 57 : 51);
+                    chart.Set("HasTitle", true); chart.Obj("ChartTitle").Set("Text", a.Fourth != "" ? a.Fourth : a.Third);
+                    Show(null);
+                    break;
+                case "SORT":
+                    if (area.Str("MergeCells") != "False") return "table me jude hue (merged) khane hain, isliye kram nahi badla";
+                    W beside = sheet.Obj("Range", Cells(wide + 1, 2));
+                    if (List() == null && Free(beside))                         // the numbers of the rows go along in the column beside the table for a moment: they tell the way back
+                    {
+                        a.Were = new object[high - 1, 1];
+                        for (int i = 0; i < high - 1; i++) a.Were[i, 0] = i + 1.0;
+                    }
+                    Sort(beside, a.Were, column, a.Down ? 2 : 1);
+                    if (a.Were != null) { a.Place = area.Str("Address"); a.Print = Print(area); a.Back = beside.Str("Address"); }
+                    Show(null);
+                    break;
+                case "FILTER":
+                    int sign = Act.Sign(a.Second, out value);
+                    W mine = List();
+                    a.Had = mine == null && sheet.Yes("AutoFilterMode");
+                    W on = mine != null ? mine.Obj("Range") : a.Had ? sheet.Obj("AutoFilter").Obj("Range") : area;       // where there is one already
+                    a.Field = Left + column - on.Int("Column");
+                    if (on.Int("Row") != Top || a.Field < 1 || a.Field > on.Obj("Columns").Int("Count")) return "is sheet me doosri jagah filter laga hua hai";
+                    on.Do("AutoFilter", a.Field, new string[] { "=", "<>", ">", "<", ">=", "<=" }[sign - 3] + value);
+                    a.Back = on.Str("Address");
+                    Show(null);
+                    break;
+                case "COLOUR":
+                    int how = Act.Sign(a.Second, out value);
+                    double n;
+                    object than = double.TryParse(value.Replace(",", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out n) ? (object)n : "=\"" + value.Replace("\"", "\"\"") + "\"";
+                    data.Obj("FormatConditions").Obj("Add", 1, how, than).Obj("Interior").Set("Color", 0x9CE6FF);
+                    a.Back = data.Str("Address");
+                    Show(null);
+                    break;
+                case "SUMMARY": return Sum(a, column, Act.At(heads, a.Third));
+            }
+            return null;
+        }
+
+        /// <summary>Takes a column beside the table away again.</summary>
+        /// <param name="list">What Excel itself calls a table, or null: it takes a new column in, and has to become what it was.</param>
+        static void Clear(W list, string was, W cells)
+        {
+            if (list != null && was != null) list.Do("Resize", list.Obj("Parent").Obj("Range", was));
+            cells.Do("ClearContents");
+        }
+
+        /// <summary>The name of the sheet, as it stands in a formula.</summary>
+        string Own { get { return "'" + sheet.Str("Name").Replace("'", "''") + "'!"; } }
+
+        /// <summary>What Excel itself calls a table, when the data is in one, else null.</summary>
+        W List() { return area.Obj("Item", high, wide).Obj("ListObject"); }
+
+        /// <summary>Sorts the rows, with a column of numbers beside them, which then tells where each of them was.</summary>
+        /// <param name="numbers">Null when there is no room for them.</param>
+        /// <param name="by">The column of the table to sort by; the one with the numbers comes right after the last.</param>
+        void Sort(W beside, object[,] numbers, int by, int way)
+        {
+            W all = numbers == null ? area : area.Obj("Resize", high, wide + 1);
+            if (numbers != null) beside.Set("Value2", numbers);
+            try
+            {
+                all.Do("Sort", all.Obj("Item", 2, by), way, null, null, null, null, null, 1, 1, false, 1);       // Excel remembers how it was done last, so all is said
+                if (numbers != null) { object[] now = beside.All("Value2"); for (int i = 0; i < now.Length; i++) numbers[i, 0] = now[i]; }
+            }
+            finally { if (numbers != null) beside.Do("ClearContents"); }
+        }
+
+        /// <summary>A new sheet with one row for each different value of a column. All in it are formulas, so it goes on being right when the table changes.</summary>
+        string Sum(Act a, int by, int of)
+        {
+            object[] keys = sheet.Obj("Range", Cells(by, 2)).All("Value2");
+            Dictionary<string, bool> seen = new Dictionary<string, bool>();
+            List<int> rows = new List<int>();
+            for (int i = 0; i < keys.Length; i++)
+            {
+                string k = Plain(keys[i]).Trim().ToLowerInvariant();
+                if (k == "" || seen.ContainsKey(k)) continue;
+                seen[k] = true; rows.Add(i);
+            }
+            if (rows.Count == 0 || rows.Count > 2000) return "'" + a.First + "' me " + rows.Count + " alag naam hain, inka hisaab nahi ban sakta";
+            string here = Own, keyed = here + Cells(by, 2), figures = of == 0 ? "" : here + Cells(of, 2);
+            W book = sheet.Obj("Parent"), to = book.Obj("Worksheets").Obj("Add", null, sheet);
+            a.Back = to.Str("Name");
+            Put(to.Obj("Range", "A1"), a.First); Put(to.Obj("Range", "B1"), a.Counts ? "Ginti" : (a.Average ? "Ausat " : "Jod ") + a.Third);
+            to.Obj("Range", "A1:B1").Obj("Font").Set("Bold", true);
+            object[,] names = new object[rows.Count, 1];
+            for (int i = 0; i < rows.Count; i++) names[i, 0] = "=" + here + "$" + Letters(Left + by - 1) + "$" + (Top + 1 + rows[i]);
+            int last = rows.Count + 1;
+            to.Obj("Range", "A2:A" + last).Set("Formula", names);
+            to.Obj("Range", "B2:B" + last).Set("Formula", a.Counts ? "=COUNTIF(" + keyed + ",A2)" : (a.Average ? "=AVERAGEIF(" : "=SUMIF(") + keyed + ",A2," + figures + ")");
+            if (!a.Average)
+            {
+                Put(to.Obj("Range", "A" + (last + 1)), "Kul"); to.Obj("Range", "B" + (last + 1)).Set("Formula", "=SUM(B2:B" + last + ")");
+                to.Obj("Range", "A" + (last + 1) + ":B" + (last + 1)).Obj("Font").Set("Bold", true);
+            }
+            for (int c = 1; c <= 2; c++) Fit(to.Obj("Range", c == 1 ? "A1:A" + last : "B1:B" + last).Obj("Columns").Obj("Item", 1), 50);
+            a.Print = Print(to.Obj("UsedRange"));
+            return null;
+        }
+
+        /// <summary>Takes away what was done. False when it is not there any more, or the user has changed something in it since then.</summary>
+        public static bool Undo(Act a)
+        {
+            try
+            {
+                Excel x = At(a.Sheet + "\n$A$1");
+                if (x == null) return false;
+                W sheet = x.sheet, it = a.Kind == "CHART" || a.Kind == "SUMMARY" ? null : sheet.Obj("Range", a.Back);
+                switch (a.Kind)
+                {
+                    case "COLUMN":
+                        if (Print(it) != a.Print) return false;
+                        Clear(it.Obj("Item", 1, 1).Obj("ListObject"), a.Place, it);
+                        break;
+                    case "CHART": sheet.Obj("ChartObjects", a.Back).Do("Delete"); break;
+                    case "SORT":
+                        x.area = sheet.Obj("Range", a.Place);
+                        x.high = x.area.Obj("Rows").Int("Count"); x.wide = x.area.Obj("Columns").Int("Count");
+                        if (Print(x.area) != a.Print || !Free(it)) return false;
+                        x.Sort(it, a.Were, x.wide + 1, 1);
+                        break;
+                    case "FILTER":
+                        bool still = sheet.Yes("AutoFilterMode");
+                        if (it.Obj("Item", 1, 1).Obj("ListObject") != null || a.Had && still) it.Do("AutoFilter", a.Field);       // the user's own filters stay
+                        else if (still) sheet.Set("AutoFilterMode", false);
+                        break;
+                    case "COLOUR":
+                        W all = it.Obj("FormatConditions");
+                        int n = all.Int("Count");
+                        if (n == 0) return false;
+                        all.Obj("Item", n).Do("Delete");
+                        break;
+                    case "SUMMARY":
+                        W app = sheet.Obj("Application"), its = sheet.Obj("Parent").Obj("Worksheets").Obj("Item", a.Back);
+                        if (Print(its.Obj("UsedRange")) != a.Print) return false;
+                        app.Set("DisplayAlerts", false);
+                        try { its.Do("Delete"); } finally { app.Set("DisplayAlerts", true); }
+                        break;
+                }
+                return true;
+            }
+            catch (WordError e) { Disk.Log(e); return false; }
+        }
+    }
+}

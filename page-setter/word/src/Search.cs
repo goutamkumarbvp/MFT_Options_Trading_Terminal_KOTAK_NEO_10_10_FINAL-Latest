@@ -519,12 +519,12 @@ namespace PageSetter
             {
                 if (from.Count > 4) break;
                 if (h != one && h.Score < hits[0].Score * 0.5) continue;
-                if (h.File.Place == whole) continue;
+                if (h.File.Data == whole) continue;
                 string part = Say(h, q, Most - b.Length);
-                if (part == null && whole == null && b.Length == 0) whole = h.File.Place;
-                if (part == null && h.File.Place != whole) continue;
+                if (part == null && whole == null && b.Length == 0) whole = h.File.Data;
+                if (part == null && h.File.Data != whole) continue;
                 b.Append(part);
-                if (!from.Contains(h.File.Name)) from.Add(h.File.Name);
+                if (!from.Contains(h.File.Told)) from.Add(h.File.Told);
             }
             return b.Length == 0 ? null : b.ToString();
         }
@@ -559,7 +559,7 @@ namespace PageSetter
                 Whole(h);
                 if (h.Lines.Count > 1000) h.Lines.RemoveRange(1000, h.Lines.Count - 1000);
                 if (hits.Count > 1) all.Add(Text(h.File.Name + (h.Page.Name == "" ? "" : ", " + h.Page.Name) + ":"));
-                if (!from.Contains(h.File.Name)) from.Add(h.File.Name);
+                if (!from.Contains(h.File.Told)) from.Add(h.File.Told);
                 if (h.Table == null)
                 {
                     string[] lines = h.Page.Text.Split('\n');
@@ -656,11 +656,11 @@ namespace PageSetter
             for (int i = 0; i < hits.Count && from.Count < 3; i++)
             {
                 Paper file = hits[i].File;
-                string part = file.Place == whole ? "" : Say(hits[i], none, Most - b.Length);
-                if (part == null && whole == null && b.Length == 0) { whole = file.Place; part = ""; }
+                string part = file.Data == whole ? "" : Say(hits[i], none, Most - b.Length);
+                if (part == null && whole == null && b.Length == 0) { whole = file.Data; part = ""; }
                 if (part == null) continue;
                 b.Append(part);
-                if (!from.Contains(file.Name)) from.Add(file.Name);
+                if (!from.Contains(file.Told)) from.Add(file.Told);
             }
             return b.Length == 0 ? null : b.ToString();
         }
@@ -713,7 +713,7 @@ namespace PageSetter
             foreach (Source s in all)
             {
                 bool some = s.Got.Exists(delegate(KeyValuePair<Cell, string> x) { return !taken.ContainsKey(x.Key); });
-                if (some && exact) { List<Page> pages = Office.Read(s.File.Place, true); if (s.Page < pages.Count) s.Got = Get(g, pages[s.Page]); }
+                if (some && exact) { List<Page> pages = Office.Read(s.File.Data, true); if (s.Page < pages.Count) s.Got = Get(g, pages[s.Page]); }
                 foreach (KeyValuePair<Cell, string> x in s.Got)
                 {
                     string old;
@@ -724,7 +724,7 @@ namespace PageSetter
                     }
                     taken[x.Key] = Figure.Shown(x.Value);
                     Values.Add(x);
-                    if (!From.Contains(s.File.Name)) From.Add(s.File.Name);
+                    if (!From.Contains(s.File.Told)) From.Add(s.File.Told);
                 }
             }
             Dictionary<string, bool> found = new Dictionary<string, bool>();

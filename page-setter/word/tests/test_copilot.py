@@ -1,0 +1,40 @@
+"""The window beside the page as a copilot: talk that stays there, an answer that is written again, changed or taken back, and the AI that changes the page itself.
+With "local" as data the AI is one on this computer, and there is no browser."""
+from user import *
+app.windows()
+DOC = ['Bikri ki report', 'Is saal bikri badhi hai.', 'Yeh line galat likha hai.', 'Yeh faltu line hai.', 'Ant me dhanyavaad.']
+answers({'What we have said before': [copy('Dilli me, **1911** se.', 1)],                                    # the question after the first one
+         'You change a Word document': [copy('[3] Yeh line sahi likhi hai.\n[4x]\n[5+] ## Agla kadam\n[5+] Nayi team banayi jayegi.\n[99] kuch nahi', 1)],
+         'Write another version': [copy('Doosra roop: phool sundar hain.', 1)], 'about half as long': [copy('Phool.', 1)],
+         'saaransh': [copy('- Bikri **badhi**\n- Team banegi', 1)], 'phoolon par': [copy('Phool bahut sundar hote hain.', 1)]})
+def story():
+    d = Doc('Report.docx', r'C:\Data'); d.main.paras = [P(x) for x in DOC]; d.steps = []; yield from until(lambda: find('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from ai(); app.front(d); yield from until(window_, 25); yield 1; texts = lambda: [p['text'] for p in d.dump()]
+    t = [x[0] for x in controls(window_()) if x[3]]; check('teen tareeke, aur sujhaav', all(x in t for x in ('Page me likho (chuna hua)', 'Page me likho', 'Baat karo', 'Page badlo')) or all(x in t for x in ('Page me likho', 'Baat karo', 'Page badlo', 'Saaransh', 'Page sudhaaro')), t)
+    # talk: nothing goes into the page, and the next question knows of the one before
+    was = d.dump(); yield from press_('Saaransh'); yield from until(asked, 12); q = asked()[-1]; check('saaransh: page saath gaya, par link me nahi', 'The document that is open:\nBikri ki report' in q['q'] and 'report' not in q['url'], q)
+    yield from until(lambda: said('Bikri badhi')); check('jawab box me, saaf', said('• Bikri badhi\n• Team banegi'), say()); check('page waisa hi', d.dump() == was and not d.main.marks, texts())
+    yield from press_('Baat karo'); yield 0.6; yield from write('kab se'); yield from until(lambda: len(asked()) > 1, 12); q = asked()[-1]['q']; check('pichhli baat yaad', 'I: Is page ka saaransh' in q and 'You: - Bikri' in q, q); yield from until(lambda: said('1911')); check('dono baatein dikhti hain', said('kab se'.upper()) or said('kab se'), say())
+    # into the page, when the user wants it
+    app.front(d); u.click(d.main.start(1) + 3); yield 0.8; yield from press_('Page me daalo'); yield from until(lambda: 'Dilli me, 1911 se.' in texts()); yield from settled(); check('cursor wali line ke neeche aaya', texts()[1:3] == [DOC[1], 'Dilli me, 1911 se.'], texts()); uniform(d, 'page me daala')
+    yield from press_('Hatao'); yield from until(lambda: texts() == DOC); yield from settled(); check('Hatao: page pehle jaisa', texts() == DOC, texts())
+    # the AI changes the page
+    yield from press_('Page badlo'); yield 0.6; n = len(asked()); yield from write('sudhaaro'); yield from until(lambda: len(asked()) > n, 12); q = asked()[-1]['q']; check('paragraph number ke saath gaye', '[1] Bikri ki report\n[2] Is saal' in q and 'What I want: ' in q, q)
+    NEW = ['Bikri ki report', 'Is saal bikri badhi hai.', 'Yeh line sahi likhi hai.', 'Ant me dhanyavaad.', 'Agla kadam', 'Nayi team banayi jayegi.']; yield from until(lambda: texts()[:6] == NEW); yield from settled(); check('AI ne page khud badla', texts() == NEW, texts())
+    p = {x['text']: x['style'] for x in d.dump()}; check('nayi heading, naya paragraph', p.get('Agla kadam', '').startswith('Heading') and p.get('Nayi team banayi jayegi.') == 'Normal', p); uniform(d, 'badla hua page')
+    yield from until(window_); check('kya badla, dikhta hai', said('Badla: Yeh line sahi') and said('Hataya: Yeh faltu') and said('Joda: Agla kadam'), say())
+    yield from press_('Hatao'); yield from until(lambda: texts() == DOC); yield from settled(); check('sab ek saath wapas', texts() == DOC, texts())
+    # a draft: again, another way, back and forth, away
+    yield from press_('Page me likho'); yield 0.6; app.front(d); u.click(d.main.end - 1); yield from u.enter(); yield 1; base = texts(); yield from until(window_); yield from write('phoolon par'); yield from until(lambda: any('bahut sundar' in x for x in texts()), 15); yield from settled(); full = lambda: [x for x in texts() if x and x not in DOC]
+    check('draft aaya', full() == ['Phool bahut sundar hote hain.'], texts()); n = len(asked()); yield from press_('Dobara likho'); yield from until(lambda: len(asked()) > n, 12); check('purana likha saath gaya', asked()[-1]['q'].endswith('Phool bahut sundar hote hain.'), asked()[-1])
+    yield from until(lambda: full() == ['Doosra roop: phool sundar hain.'], 15); yield from settled(); check('usi ki jagah doosra', full() == ['Doosra roop: phool sundar hain.'], texts()); yield from until(lambda: said('2 / 2')); check('version 2 / 2', said('2 / 2'), say())
+    yield from press_('<'); yield from until(lambda: full() == ['Phool bahut sundar hote hain.']); yield from settled(); check('< : pehla wapas', full() == ['Phool bahut sundar hote hain.'] and said('1 / 2'), texts()); uniform(d, 'version')
+    # written on since then: nothing of the user's is touched
+    app.front(d); u.click(d.main.end - 1); yield from u.type('Meri baat'); yield 1.2; yield from until(window_); yield from press_('Hatao'); yield from until(lambda: said('likh chuke hain')); check('beech me likha: kuch nahi hataya', full() == ['Phool bahut sundar hote hain.', 'Meri baat'] or 'Meri baat' in ' '.join(full()) and 'bahut sundar' in ' '.join(full()), texts())
+    # others have it open: first the list, then the change
+    e = Doc('Saanjha.docx', 'https://firma.sharepoint.com/x'); e.main.paras = [P(x) for x in DOC]; e.others = 1; e.steps = []; app.show(e); yield from until(window_); yield 1; et = lambda: [p['text'] for p in e.dump()]; yield from press_('Page badlo'); yield 0.6; yield from write('sudhaaro'); yield from until(lambda: window_() and said('Badlaav karo'), 15)
+    check('saanjhi file: pehle poocha', et() == DOC and said('Badla: Yeh line sahi'), et()); yield from press_('Badlaav karo'); yield from until(lambda: et() == NEW); check('haan ke baad badla', et() == NEW, et())
+    # closed: the round button brings it again
+    win32gui.PostMessage(window_(), win32con.WM_CLOSE, 0, 0); dot = lambda: next((h for h in tops() if win32gui.GetWindowText(h) == 'Page Setter AI'), 0); yield from until(dot); yield 0.5; check('band: gol button aaya, likhna nahi roka', dot() and not window_() and front() == 'OpusApp', front())
+    if dot(): r = win32gui.GetWindowRect(dot()); at((r[0] + r[2]) // 2, (r[1] + r[3]) // 2, dot())
+    yield from until(window_); check('gol button: box wapas', window_() and not dot())
+check('poora hua', run(story(), 170)); finish()

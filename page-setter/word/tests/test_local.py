@@ -3,50 +3,15 @@ With "alone" as data: without the parts that need a browser. With "more": it tal
 With "model": Ollama is not there, then closed, then without a model. With "table": data for a table in Word and in Excel, another model, and work on cells."""
 from user import *
 from fakeexcel import Book, Sheet, xl
-import http.server, shutil, threading
+from fakeai import *
+import shutil
 app.windows(); xl.windows(); BAD = 'I has two book.\nHe go to school.'
 answers({BAD: [copy('Here is the corrected text:\n\nI have two books.\nHe goes to school.')], 'chaand': [copy('Chaand dharti ka upgrah hai.', source='https://grok.com/c/1', html='<p>Chaand dharti ka <b>upgrah</b> hai.</p>')]})
-got = []; SAYS = {                                                              # by what is in the question: the parts of the answer, a number is a wait
+SAYS.update({
     'rajdhani': ['<think>\nBharat... "content": "x"\n</think>\n\n', 'Bharat ki rajdhani ', '**नई दिल्ली** hai.\n\n', '| Sheher | Bhasha |\n|---|---|\n| Dilli | \\"Hindi\\" |\n'.replace('\\"', '"')], 'Ram have went': ['"Ram has gone', ' home."'],
     'Pehla para': ['Pehla chhota.\n\n', 'Doosra chhota.'], 'Teesra para': ['Sab ek me.'], 'lamba nibandh': ['Shuru ', *[0.25, 'shabd '] * 16, 'ant.'], 'kabhi nahi': [*['aur ', 0.2] * 60], 'bhaari': None, 'Sita go': ['Sita goes.'],
-    'rang kitne': ['| Rang | Ank |\n|---|---|\n| Laal | 1 |\n'], '| 501 |': ['| PF No. | Name |\n|---|---|\n| 501 | Asha Devi |\n'], 'kaun hai': ['Gita Kumari.']}
-class Ollama(http.server.BaseHTTPRequestHandler):
-    def log_message(s, *a): pass
-    def do_GET(s): s.send_response(200); s.end_headers(); s.wfile.write(json.dumps({'object': 'list', 'data': [{'id': x, 'object': 'model'} for x in ('nomic-embed-text:latest', 'gemma3:4b', 'qwen3:4b')]}).encode())
-    def do_POST(s):
-        q = json.loads(s.rfile.read(int(s.headers['Content-Length'])).decode('utf-8')); q['path'] = s.path; q['q'] = q['messages'][0]['content']; q['whole'] = False; got.append(q); parts = next((v for k, v in SAYS.items() if k in q['q']), ['?'])
-        if parts is None: s.send_response(500); s.end_headers(); s.wfile.write(b'{"error":"model requires more system memory (5.6 GiB) than is available (3.1 GiB)"}'); return
-        s.send_response(200); s.end_headers()
-        try:
-            for x in parts:
-                if isinstance(x, float): time.sleep(x); continue
-                s.wfile.write((json.dumps({'model': q['model'], 'message': {'role': 'assistant', 'content': x}, 'done': False}) + '\n').encode()); s.wfile.flush(); time.sleep(0.05)
-            s.wfile.write(b'{"model":"x","message":{"role":"assistant","content":""},"done_reason":"stop","done":true}\n'); q['whole'] = True
-        except OSError: pass
-class Studio(Ollama):
-    def do_POST(s):
-        q = json.loads(s.rfile.read(int(s.headers['Content-Length'])).decode('utf-8')); q['path'] = s.path; q['q'] = q['messages'][0]['content']; got.append(q); s.send_response(200); s.send_header('Content-Type', 'text/event-stream'); s.end_headers()
-        for x in ['', *next((v for k, v in SAYS.items() if k in q['q']), ['?'])]: s.wfile.write(('data: ' + json.dumps({'id': 'c1', 'object': 'chat.completion.chunk', 'choices': [{'index': 0, 'delta': {'role': 'assistant', 'content': x}, 'finish_reason': None}]}, ensure_ascii=False) + '\n\n').encode())
-        s.wfile.write(b'data: {"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
-class Empty(Ollama):                                                            # as its setup leaves it: without a model
-    have = []; pulls = []
-    def do_GET(s): s.send_response(200); s.end_headers(); s.wfile.write(json.dumps({'object': 'list', 'data': [{'id': x, 'object': 'model'} for x in Empty.have] or None}).encode())
-    def do_POST(s):
-        if s.path != '/api/pull': return Ollama.do_POST(s)
-        Empty.pulls.append(json.loads(s.rfile.read(int(s.headers['Content-Length'])))); s.send_response(200); s.end_headers(); n = 3338792448; big = [{'status': 'pulling aeda25e63ebd', 'digest': 'sha256:aeda25e63ebd', 'total': n, 'completed': n * i // 20} for i in range(21)]
-        try:
-            for x in [{'status': 'pulling manifest'}, *big[:9], *([] if len(Empty.pulls) > 1 else [{'error': 'max retries exceeded: no such host'}])]: s.wfile.write((json.dumps(x) + '\n').encode()); s.wfile.flush(); time.sleep(0.25)
-            if len(Empty.pulls) == 1: return
-            for x in [*big[9:], {'status': 'pulling e0a42594d802', 'digest': 'sha256:e0a42594d802', 'total': 358, 'completed': 358}, {'status': 'verifying sha256 digest'}, {'status': 'writing manifest'}]: s.wfile.write((json.dumps(x) + '\n').encode()); s.wfile.flush(); time.sleep(0.25)
-            Empty.have = ['gemma3:4b']; s.wfile.write(b'{"status":"success"}\n')
-        except OSError: pass
-def serve(kind, port): server = http.server.ThreadingHTTPServer(('127.0.0.1', port), kind); threading.Thread(target=server.serve_forever, daemon=True).start()
-def window_(): h = find(None, 'AI se poochho'); return h if h and win32gui.IsWindowVisible(h) else 0
+    'rang kitne': ['| Rang | Ank |\n|---|---|\n| Laal | 1 |\n'], '| 501 |': ['| PF No. | Name |\n|---|---|\n| 501 | Asha Devi |\n'], 'kaun hai': ['Gita Kumari.']})
 def dialog(): h = find('#32770', 'Page Setter'); return h if h and win32gui.IsWindowVisible(h) else 0       # not one of Windows itself
-def write(text):
-    f = next(h for t, h, r, v in controls(window_()) if 'EDIT' in win32gui.GetClassName(h).upper()); r = win32gui.GetWindowRect(f); at(r[0] + 20, r[1] + 12, f); yield 0.4
-    for c in text: keys(c.upper())
-    yield 0.2; keys('\r')
 def menu(button, down):
     """Opens the list of a button and takes the entry that many keys below."""
     shown = lambda: next((h for h in tops() if win32gui.GetClassName(h) == '#32768'), 0)
@@ -55,7 +20,7 @@ def menu(button, down):
         yield from until(there); yield 0.4
         if there(): break
     click(button, of=window_()); yield from until(shown); yield 0.3
-    for i in range(down): win32api.keybd_event(0x28, 0, 0, 0); win32api.keybd_event(0x28, 0, 2, 0); yield 0.05
+    for k in [0x24] + [0x28] * (down - 1): win32api.keybd_event(k, 0, 1, 0); win32api.keybd_event(k, 0, 3, 0); yield 0.05        # Home first: the mouse may stand on another entry
     yield 0.2; win32api.keybd_event(0x0D, 0, 0, 0); win32api.keybd_event(0x0D, 0, 2, 0); yield from until(lambda: not shown()); yield 0.4
     if shown(): print('open again'); win32api.keybd_event(0x1B, 0, 0, 0); win32api.keybd_event(0x1B, 0, 2, 0); yield 0.2        # Wine gives the Enter to the button too
 FIX, SHORT, HINDI, ENGLISH, PAGE = 1, 4, 6, 7, 10                                          # their places in the list of the box
@@ -69,7 +34,7 @@ def story():
     yield from write('bharat ki rajdhani'); yield from until(lambda: said('Ollama ya LM Studio kholein'), 12); check('AI band hai: bataya', said('chalta hua AI nahi mila') and not asked(), [t for t, h, r, v in controls(window_())])
     # it is started, and the question asked again
     serve(Ollama, 11434); yield 1
-    f = next(h for t, h, r, v in controls(window_()) if 'EDIT' in win32gui.GetClassName(h).upper()); SAYS['BHARAT'] = SAYS['rajdhani']; t = time.time(); keys('\r'); yield from has('Bharat ki rajdhani नई दिल्ली hai.'); print('seconds', time.time() - t); yield from settled()
+    SAYS['BHARAT'] = SAYS['rajdhani']; t = time.time(); keys('\r'); yield from has('Bharat ki rajdhani नई दिल्ली hai.'); print('seconds', time.time() - t); yield from settled()
     check('jawab bina copy ke aaya', 'Bharat ki rajdhani नई दिल्ली hai.' in texts() and not asked() and not d.main.marks, (texts(), got, news())); check('soch-vichaar nahi aaya', not any('think' in x for x in texts()), texts()); check('table bani', tables(d) == 1 and '"Hindi"' in texts(), texts()); uniform(d, 'computer ka jawab')
     q = got[0]; check('sahi model, poora sawal, kaafi jagah', q['path'] == '/api/chat' and q['model'] == 'gemma3:4b' and q['stream'] and q['options']['num_ctx'] == 4096 and 'Write only the answer itself' in q['q'], q); check('Word saamne raha', front() in ('OpusApp', win32gui.GetClassName(window_() or panel())), front())
     # one paragraph is put right in its place; Ctrl+Z brings the old one back

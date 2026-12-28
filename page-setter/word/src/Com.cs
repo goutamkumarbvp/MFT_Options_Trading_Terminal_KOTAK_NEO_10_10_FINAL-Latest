@@ -191,8 +191,20 @@ namespace PageSetter
             else if (a is int) { Marshal.WriteInt16(v, 3); Marshal.WriteInt32(v, 8, (int)a); }
             else if (a is bool) { Marshal.WriteInt16(v, 11); Marshal.WriteInt16(v, 8, (short)((bool)a ? -1 : 0)); }
             else if (a is double) { Marshal.WriteInt16(v, 5); Marshal.WriteInt64(v, 8, BitConverter.DoubleToInt64Bits((double)a)); }
+            else if (a is object[,]) { Marshal.WriteInt16(v, 0x200C); Marshal.WriteIntPtr(v, 8, Cells((object[,])a)); }
             else if (a == null) { Marshal.WriteInt16(v, 10); Marshal.WriteInt32(v, 8, unchecked((int)0x80020004)); }        // left out
             else throw new ArgumentException("argument");
+        }
+
+        /// <summary>Values for the cells of a range, by rows and columns.</summary>
+        static IntPtr Cells(object[,] a)
+        {
+            int high = a.GetLength(0), wide = a.GetLength(1), i = 0;
+            IntPtr array = SafeArrayCreate(12, 2, new int[] { high, 1, wide, 1 }), data;
+            Marshal.ThrowExceptionForHR(SafeArrayAccessData(array, out data));
+            for (int c = 0; c < wide; c++) for (int r = 0; r < high; r++, i++) Variant(At(data, i * (8 + 2 * IntPtr.Size)), a[r, c]);       // one column after the other
+            SafeArrayUnaccessData(array);
+            return array;
         }
 
         static object Value(IntPtr v)
@@ -227,6 +239,7 @@ namespace PageSetter
         }
 
         [DllImport("oleaut32.dll")] static extern int VariantClear(IntPtr v);
+        [DllImport("oleaut32.dll")] static extern IntPtr SafeArrayCreate(short type, int dimensions, int[] bounds);
         [DllImport("oleaut32.dll")] static extern int SafeArrayGetDim(IntPtr a);
         [DllImport("oleaut32.dll")] static extern int SafeArrayGetLBound(IntPtr a, int dimension, out int low);
         [DllImport("oleaut32.dll")] static extern int SafeArrayGetUBound(IntPtr a, int dimension, out int high);
@@ -285,6 +298,7 @@ namespace PageSetter
         const string word = "OpusApp", excel = "XLMAIN";
 
         static bool WordInFront { get { return Class(FrontWindow) == word; } }
+        public static bool IsExcel(IntPtr h) { return Class(h) == excel; }
         public static bool ExcelInFront { get { return Class(FrontWindow) == excel; } }
         public static IntPtr FrontWindow { get { return GetForegroundWindow(); } }
 

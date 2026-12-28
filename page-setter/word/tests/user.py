@@ -3,7 +3,7 @@ import glob, os, random, site, sys, time
 site.addsitedir(r'C:\ps\env\Lib\site-packages')
 sys.stdout = sys.stderr = open(os.path.join(os.environ['PS_OUT'], 'out-' + os.environ['PS_TEST'] + '.txt'), 'w', encoding='utf-8', buffering=1)
 from fakeword import *
-import win32clipboard
+import fakeai, win32clipboard
 
 class User:
     def __init__(s, doc): s.d = doc; s.m = doc.main
@@ -91,8 +91,8 @@ def finish():
     print(f'{len(good)} ok, {len(bad)} FAIL', bad, flush=True)
 
 def asked():
-    """The questions that reached the browser."""
-    return [json.load(open(f)) for f in sorted(glob.glob(os.path.join(OUT, 'browser-%s-[0-9]*.json' % os.environ['PS_TEST'])))]
+    """The questions that reached the browser, or the AI on this computer."""
+    return [dict(q=x['q'], url='', files=[]) for x in fakeai.got] if LOCAL else [json.load(open(f)) for f in sorted(glob.glob(os.path.join(OUT, 'browser-%s-[0-9]*.json' % os.environ['PS_TEST'])))]
 
 def ready(n=12):
     """Waits until Page Setter has looked at the document a few times."""
@@ -137,7 +137,38 @@ def controls(of=None, up=False):
         except win32gui.error: pass                                             # it has just gone
         return True
     win32gui.EnumChildWindows(of or panel(), one, None); return out
+def talk(of):
+    """What stands in a field with several lines: a window of another program tells that only when it is asked."""
+    out = ''
+    for t, h, r, v in controls(of):
+        try:
+            if v and 'RICHEDIT' in win32gui.GetClassName(h).upper(): n = send(h, 14, 0, 0) + 1; b = win32gui.PyMakeBuffer(2 * n + 2); k = send(h, 13, n, b); out += bytes(b[:2 * k]).decode('utf-16-le').replace('\r\n', '\n').replace('\r', '\n')
+        except win32gui.error: pass                                              # it went away just now
+    return out
 def seen(text, of=None): return any(v and text in t for t, h, r, v in controls(of))
+
+# the window beside the page
+def window_(): h = find(None, 'AI se poochho'); return h if h and win32gui.IsWindowVisible(h) else 0
+def said(text): return bool(window_()) and (seen(text, window_()) or text in talk(window_()))
+def there(text): return bool(window_()) and any(v and t == text for t, h, r, v in controls(window_()))
+def press_(text):
+    for i in range(6):                                                          # it takes no click right after something has moved, and goes and comes again while another window comes to the front
+        yield from until(lambda: there(text), 12); yield 0.6
+        if there(text): break
+    click(text, of=window_())
+def say(): return [t for t, h, r, v in controls(window_()) if v] + [talk(window_())]
+def field_(): return next((h for t, h, r, v in controls(window_()) if v and win32gui.GetClassName(h).upper().startswith('WINDOWSFORMS10.EDIT')), 0)
+def write(text):
+    """Clicks into its field when that has come to rest, writes there and presses Enter."""
+    r = None
+    while True:
+        yield from until(window_); f = field_(); now = f and win32gui.GetWindowRect(f)
+        if now and now == r: break
+        r = now; yield 0.4
+    at(r[0] + 20, r[1] + 12, f); yield 0.4
+    for k, up in ((0x11, 0), (0x41, 0), (0x41, 2), (0x11, 2)): win32api.keybd_event(k, 0, up, 0)       # a question that was not taken still stands there
+    for c in text: keys(c.upper())
+    yield 0.2; keys('\r')
 def still(x, y):
     """Brings the mouse there. While a window is being opened, Wine can put it back to where it was before."""
     n = 0; t = time.time()
@@ -229,5 +260,12 @@ def pick(*files):
 def md(rows): return '\n'.join('| ' + ' | '.join(r) + ' |' for r in [rows[0], ['---'] * len(rows[0]), *rows[1:]])
 def html(rows): return '<table><thead><tr>' + ''.join(f'<th>{c}</th>' for c in rows[0]) + '</tr></thead><tbody>' + ''.join('<tr>' + ''.join(f'<td>{c}</td>' for c in r) + '</tr>' for r in rows[1:]) + '</tbody></table>'
 def copy(text, wait=1.0, **more): return dict(do='copy', text=text, wait=wait, **more)
-def answers(says): json.dump(says, open(os.path.join(OUT, 'answers-%s.json' % os.environ['PS_TEST']), 'w', encoding='utf-8'))              # for browser.py: {what is in the question: what the person does}
+LOCAL = os.environ.get('PS_DATA') == 'local'                                    # the answers come from an AI on this computer: for a Windows without the browser that browser.py plays
+def answers(says):
+    """{what is in the question: what the person does}, for browser.py."""
+    if not LOCAL: json.dump(says, open(os.path.join(OUT, 'answers-%s.json' % os.environ['PS_TEST']), 'w', encoding='utf-8')); return
+    fakeai.SAYS.update({k: [x['text'] for x in v] for k, v in says.items()}); fakeai.serve(fakeai.Ollama, 11434)
+def ai(joined='Word se juda hai'):
+    """Chooses that one."""
+    if LOCAL: yield from window(joined); yield from choose('Computer ka AI'); yield 1; win32gui.PostMessage(panel(), win32con.WM_CLOSE, 0, 0); yield 0.6
 def waiting(n): return until(lambda: len(asked()) > n, 12)

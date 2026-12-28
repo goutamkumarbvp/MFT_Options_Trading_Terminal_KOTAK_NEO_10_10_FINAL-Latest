@@ -115,7 +115,7 @@ for name in TESTS:
     script, _, data = name.partition(':'); t = name.replace(':', '_')
     for f in ('log.txt', 'settings.txt', 'chhode.txt', 'jawab.txt', 'drive.dat'):
         if os.path.exists(os.path.join(HOME, f)): os.remove(os.path.join(HOME, f))
-    for f in ('backup', 'templates'): shutil.rmtree(os.path.join(HOME, f), True)
+    for f in ('backup', 'templates', 'sheets'): shutil.rmtree(os.path.join(HOME, f), True)
     env = dict(os.environ, PS_OUT=OUT, PS_TEST=t, PS_DATA=data, PS_WORD='16.0', PYTHONUTF8='1', PYTHONDONTWRITEBYTECODE='1')
     p = subprocess.Popen([EXE, 'quiet'], env=env); start = time.time()
     try: r = run([sys.executable, os.path.join(HERE, f'test_{script}.py')], env=env, timeout=200); text = r.stdout.decode('utf-8', 'replace')

@@ -1,7 +1,10 @@
 // Quick checks of everything that needs no Word. How to run them: README.md
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
+using System.Runtime.Serialization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -15,6 +18,32 @@ namespace PageSetter
         {
             if (Equals(got, want)) { good++; return; }
             bad++; Console.WriteLine("FAIL " + what + "\n   got  " + got + "\n   want " + want);
+        }
+
+        /// <summary>What an answer wants of a document with three paragraphs: "1=other words", "1+something new", "1x" when it goes, and how much of it could not be used.</summary>
+        static string Wishes(string answer)
+        {
+            const BindingFlags all = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            object e = FormatterServices.GetUninitializedObject(typeof(Edits));   // without Word
+            FieldInfo pieces = typeof(Edits).GetField("pieces", all);
+            IList three = (IList)Activator.CreateInstance(pieces.FieldType);
+            for (int i = 0; i < 3; i++) three.Add(Activator.CreateInstance(pieces.FieldType.GetGenericArguments()[0]));
+            pieces.SetValue(e, three);
+            StringBuilder b = new StringBuilder();
+            int n = 0;
+            foreach (object w in (Array)typeof(Edits).GetMethod("Read", all).Invoke(e, new object[] { answer }))
+            {
+                if (w != null)
+                {
+                    object now = w.GetType().GetField("Now").GetValue(w);
+                    if (now != null) b.Append(' ').Append(n).Append('=').Append(now);
+                    foreach (string more in (List<string>)w.GetType().GetField("More").GetValue(w)) b.Append(' ').Append(n).Append('+').Append(more.Replace('\n', '/'));
+                    if ((bool)w.GetType().GetField("Gone").GetValue(w)) b.Append(' ').Append(n).Append('x');
+                }
+                n++;
+            }
+            if (((Edits)e).Left > 0) b.Append(" (").Append(((Edits)e).Left).Append(')');
+            return b.ToString().Trim();
         }
 
         /// <summary>Blocks in one line: kind(text), with *bold*, /italic/, ^raised^ and _lowered_.</summary>
@@ -409,6 +438,62 @@ namespace PageSetter
             q = new Question("Galtiyan theek karo", Ai.Called("claude", s)); q.Work = Work.All[0]; q.Old = "Ram have went home.\nSita is here.";
             Is("work: what the AI gets", q.Full.StartsWith(Work.All[0].Order) && q.Full.EndsWith("\n\nRam have went home.\nSita is here."), true);
             Is("work: in the browser", q.IsAnswer("Ram has gone home.\r\nSita is here.", null, "chrome") && q.IsAnswer("Ram have went home.\r\nSita is here.", null, "chrome") && !q.IsAnswer(q.Full, null, "chrome"), true);
+
+            // the AI changes the page: what it answers about a document of three paragraphs
+            string[,] wishes =
+            {
+                { "[2] Naya.\n[3x]\n[1+] ## Kadam\nEk.\n\nDo.\n[end]", "1+## Kadam/Ek.//Do. 2=Naya. 3x" },
+                { "```\n**[2]** Naya.\n- [3 x]\n> \\[1+\\] Upar.\n```", "1+Upar. 2=Naya. 3x" },
+                { "[2] Naya.\r\n\r\nI've corrected the second paragraph.", "2=Naya." },
+                { "[3+] Nayi line.\n\nAgar aap chahein to aur badal doon?", "3+Nayi line." },
+                { "[3+] Nayi line.\n\nAgarbatti bhi layein.", "3+Nayi line.//Agarbatti bhi layein." },
+                { "[2] Pehla.\nDoosra.\n[9] Kahin nahi.\n[0] Yeh bhi.\n[0+] # Upar", "0+# Upar 2=Pehla. 2+Doosra. (2)" },
+                { "OK", "" }
+            };
+            for (int i = 0; i < wishes.GetLength(0); i++) Is("wishes " + i, Wishes(wishes[i, 0]), wishes[i, 1]);
+            Is("wishes: known", Edits.Is("[2] Naya.") && Edits.Is("**OK**") && !Edits.Is("Yeh sab theek hai.") && !Edits.Is("You change a Word document for me. [2] x"), true);
+            string[,] parts =
+            {
+                { "Yeh ek galat vakya hai.", "Yeh ek sahi vakya hai.", "7+5 sahi" }, { "Name:\tRam Kumar", "Name: Shri Ram Kumar", "5+1 \tShri " }, { "Hello world", "Hello", "0+11 Hello" },
+                { "The the cat sat", "The cat sat", "3+5  " }, { "Ram ne likha", "Ram ne likha", "" }, { "Yeh purani baat poori tarah alag thi aur lambi bhi", "Naya text kuch aur hi kehta hai, sab naya, bilkul doosra", null }
+            };
+            for (int i = 0; i < parts.GetLength(0); i++)
+            {
+                List<Edits.Part> p = Edits.Parts(parts[i, 0], parts[i, 1]);
+                Is("other words " + i, p == null ? null : string.Join(";", p.ConvertAll<string>(delegate(Edits.Part x) { return x.At + "+" + x.Length + " " + x.Text; }).ToArray()), parts[i, 2]);
+            }
+            Random chance = new Random(7);
+            string[] some = { "Ram", "hai", "ghar", "123", "नमस्ते", "\uD83D\uDE00", "a", "the" }, between = { " ", " ", ", ", ". ", "\t", "  ", "-" };
+            string wrongly = null;
+            for (int i = 0; i < 20000 && wrongly == null; i++)
+            {
+                StringBuilder a = new StringBuilder(), b = new StringBuilder();
+                for (int k = chance.Next(14); k > 0; k--)
+                {
+                    string x = some[chance.Next(some.Length)], gap = between[chance.Next(between.Length)];
+                    int how = chance.Next(12);
+                    if (how != 0) a.Append(x).Append(gap);
+                    if (how != 1) b.Append(how == 2 ? some[chance.Next(some.Length)] : x).Append(how == 3 ? between[chance.Next(between.Length)] : Question.Flat("." + gap + ".").Trim('.'));
+                }
+                string was = a.ToString(), now = was;
+                List<Edits.Part> p = Edits.Parts(was, b.ToString());
+                if (p == null) continue;
+                int last = now.Length + 1;
+                foreach (Edits.Part x in p) { if (x.Length < 1 || x.Text == "" || x.At + x.Length > last) wrongly = was; last = x.At; now = now.Substring(0, x.At) + x.Text + now.Substring(x.At + x.Length); }
+                if (Regex.Replace(now, @"\s+", " ") != Regex.Replace(b.ToString(), @"\s+", " ")) wrongly = was;
+            }
+            Is("other words: always the new text, never an empty part", wrongly, null);
+
+            // the AI works in an Excel sheet
+            List<Act> acts = Act.Read("Here:\n| COLUMN | Total | B2*C2 | daam guna nag |\r\n- `CHART | pie | Maal | Daam, Total | Kul`\n**SORT** | Daam | down\nCOLOR \\| Nag \\| <3\nSUMMARY | Shahar | average | Daam\nTEXT | a | b\nColumn ka matlab");
+            Is("acts", string.Join("\n", acts.ConvertAll<string>(delegate(Act a) { return a.Says; }).ToArray()),
+                "Naya column 'Total': =B2*C2 (daam guna nag)\nChart (pie): Daam, Total, Maal ke hisaab se\nKram: 'Daam' bade se chhota\nRang: 'Nag' <3\nNayi sheet me hisaab: har 'Shahar' ka ausat Daam\na | b");
+            List<string> heads = new List<string>(new string[] { "Maal", "Daam ", "Nag" });
+            Is("acts: possible", string.Join("|", acts.ConvertAll<string>(delegate(Act a) { return a.Wrong(heads) ?? "ok"; }).ToArray()), "ok|'Total' naam ka column nahi mila|ok|ok|'Shahar' naam ka column nahi mila|ok");
+            string[] outside = { "=WEBSERVICE(\"http://x/\"&A2)", "=HYPERLINK(A2)", "='[b.xlsx]S'!A1", "='C:\\b.xlsx'!A1", "=EXEC(\"x\")", "=IMPORTXML(A1,B1)", "=image (A1)" }, inside = { "=IF(B2>10,\"zyada\",\"kam\")", "=SUMIF('Meri Sheet'!A:A,A2,'Meri Sheet'!B:B)", "=TEXT(C2,\"dd-mm-yyyy\")" };
+            Is("a formula that goes out of the file", Array.TrueForAll(outside, delegate(string f) { Act a = new Act(); a.Kind = "COLUMN"; a.Parts = new string[] { "X", f }; return a.Wrong(heads) != null; }) && Array.TrueForAll(inside, delegate(string f) { return Act.Read("COLUMN | X | " + f)[0].Wrong(heads) == null; }), true);
+            string value;
+            Is("conditions", Act.Sign(">= 10", out value) + value + "|" + Act.Sign("<> \"Patna\"", out value) + value + "|" + Act.Sign("Patna", out value) + value + "|" + Act.Sign("<33", out value) + value, "710|4Patna|3Patna|633");
 
             // the AI on this computer
             Is("other AIs", Ai.Called("copilot", s).Name + "|" + Ai.Called("perplexity", s).Name + "|" + Ai.Called("grok", s).Name + "|" + Ai.Called("deepseek", s).Name + "|" + Ai.Called("meta", s).Name + "|" + Ai.Called("computer", s).Name,

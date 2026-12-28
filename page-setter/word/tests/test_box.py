@@ -3,13 +3,6 @@ from user import *
 from fakeexcel import Book, Sheet, xl
 app.windows(); xl.windows()
 answers({'stay': 60, 'rajdhani': [copy('Bharat ki rajdhani **Nayi Dilli** hai.', 6), dict(do='front', wait=0.6), copy('Yeh page ka tukda hai.', 1.5, html='<p>Yeh page ka tukda hai.</p>', source='https://chatgpt.com/c/1'), copy('Doosra jawab yeh hai.')], 'chhota karo': [copy('Chhota kiya hua paragraph.')], 'kul': [copy('Kul 60 hai.')], 'mahine': [copy(md([['Mahina', 'Din'], ['January', '31'], ['February', '28']]))]})
-def window_(): h = find(None, 'AI se poochho'); return h if h and win32gui.IsWindowVisible(h) else 0
-def write(text):
-    """Clicks into its field, writes there and presses Enter."""
-    f = next(h for t, h, r, v in controls(window_()) if 'EDIT' in win32gui.GetClassName(h).upper()); r = win32gui.GetWindowRect(f); at(r[0] + 20, r[1] + 12, f); yield 0.4
-    for c in text: keys(c.upper())
-    yield 0.2; keys('\r')
-def said(text): return seen(text, window_())
 def place(h): return win32gui.GetWindowRect(h)
 def page_of_ai(): return next((h for h in tops() if win32gui.GetClassName(h) == 'Chrome_WidgetWin_1'), 0)
 def story():
@@ -22,7 +15,7 @@ def story():
     screen = win32api.GetSystemMetrics(0); yield from until(lambda: page_of_ai() and place(page_of_ai())[2] == screen); h = page_of_ai(); r = place(h)
     check('AI chhoti window me, daayein', q['app'] and r[2] == screen and r[2] - r[0] <= max(480, screen * 0.45), (q['app'], r, screen)); check('box hata, madad AI ke bagal me', not window_() and place(panel())[2] <= r[0], (window_(), place(panel()), r))
     yield from until(lambda: 'Bharat ki rajdhani Nayi Dilli hai.' in [p['text'] for p in d.dump()]); yield from settled(); t = [p['text'] for p in d.dump()]
-    check('jawab wahin, jahan cursor tha', t[:2] == ['Mera lekh', 'Bharat ki rajdhani Nayi Dilli hai.'], t); uniform(d, 'jawab'); yield from until(window_); check('box wapas, khali', window_() and said('ka jawab Word me aa gaya') and not said('rajdhani kya'), controls(window_()))
+    check('jawab wahin, jahan cursor tha', t[:2] == ['Mera lekh', 'Bharat ki rajdhani Nayi Dilli hai.'], t); uniform(d, 'jawab'); yield from until(window_); check('box wapas, khali', window_() and said('ka jawab Word me aa gaya') and send(field_(), 14, 0, 0) == 0, controls(window_()))
     # in the same chat the user asks on, and presses Copy: that comes too. A part of the page that he copies does not
     yield from until(lambda: len(d.dump()) > 2 and 'Doosra jawab yeh hai.' in [p['text'] for p in d.dump()], 15); yield from settled(); t = [p['text'] for p in d.dump()]
     check('usi chat ka agla jawab bhi aaya', t[1:3] == ['Bharat ki rajdhani Nayi Dilli hai.', 'Doosra jawab yeh hai.'], t); check('page ka tukda nahi aaya', not any('tukda' in x for x in t), t); uniform(d, 'agla jawab'); check('Enter do baar: sawal ek hi baar gaya', len(asked()) == 1, asked())
