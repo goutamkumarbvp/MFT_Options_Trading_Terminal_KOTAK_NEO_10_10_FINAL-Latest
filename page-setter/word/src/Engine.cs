@@ -1140,8 +1140,10 @@ namespace PageSetter
         {
             if (to.Direct)
             {
+                if (to.Name == Ai.Computer && Local.Models.Length == 0) { Tell("Computer ka AI khol raha hoon..."); Local.Runs(); }
                 if (Local.Model(to, S.Model, 5000) != "") return true;
-                Tell(to.Name != Ai.Computer ? to.Name + " abhi chalu nahi hai, ya uska address galat hai." : "Is computer par chalta hua AI nahi mila. Ollama ya LM Studio kholein. Abhi lagaya nahi hai to Page Setter me 'AI kholo' dabayein: Ollama (muft) ka page khulega. Tab tak ChatGPT, Claude ya Gemini chunein.");
+                Tell(to.Name != Ai.Computer ? to.Name + " abhi chalu nahi hai, ya uska address galat hai." : Local.Getting ? "Model abhi download ho raha hai. Poora hone par dobara poochein." :
+                    Local.Bare ? "Ollama chalu hai, par usme abhi koi model nahi hai. Page Setter me 'AI kholo' dabayein: ek model download ho jayega." : "Is computer par chalta hua AI nahi mila. Ollama ya LM Studio kholein. Abhi lagaya nahi hai to Page Setter me 'AI kholo' dabayein: Ollama (muft) ka page khulega. Tab tak ChatGPT, Claude ya Gemini chunein.");
                 return false;
             }
             if (to.Home != "") return true;

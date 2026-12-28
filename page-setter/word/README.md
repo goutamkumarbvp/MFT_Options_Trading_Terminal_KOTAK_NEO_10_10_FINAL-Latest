@@ -169,12 +169,17 @@ Word me text chunein, ya us paragraph me click karein. Phir box me **"Text par k
 
 ChatGPT, Claude aur Gemini me ek baar Copy dabana padta hai. AI aapke computer par hi chale to woh bhi nahi. Na account chahiye, na API key, aur aapka text computer se bahar nahi jata.
 
-1. **[Ollama](https://ollama.com/download/windows)** install karein (muft, Windows 10 ya 11). Page Setter me "Computer ka AI" chunkar **"AI kholo"** dabane se bhi yahi page khulta hai. **LM Studio** ho to usme "Local Server" chalu karein.
-2. Ollama kholkar ek model chunein aur usme ek baar kuch bhi poochein: model download ho jata hai (kuch GB). 8 GB RAM wale computer par chhota model lein, jaise `gemma3:4b`. 16 GB ya zyada ho to bada.
-3. Box me **"Computer ka AI"** chunein. Ab sawal likhkar Enter dabayein: jawab apne aap page me aata hai, aur aap tab tak apna kaam karte rehte hain. **"Roko"** se jawab ruk jata hai.
+Ek baar ki setting:
 
+1. Box me **"Aur AI ▼"** se **"Computer ka AI"** chunein. Computer par AI na ho to Page Setter poochta hai: **Yes** dabane par **[Ollama](https://ollama.com/download/windows)** ka page khulta hai (muft, Windows 10 ya 11). Wahan se download karke install karein.
+2. Page Setter me **"AI kholo"** dabayein. Woh ek model download karne ko poochta hai (`gemma3:4b`, lagbhag 3.3 GB, 8 GB RAM wale computer ke liye). **Yes** dabayein. Kitna aaya, yeh Page Setter dikhata rehta hai.
+
+Uske baad box me sawal likhkar Enter dabayein: jawab apne aap page me aata hai, aur aap tab tak apna kaam karte rehte hain. **"Roko"** se jawab ruk jata hai. Ollama band ho to Page Setter use khud khol leta hai.
+
+- Computer me 16 GB RAM ya zyada ho to Ollama me bada model bhi le sakte hain: woh behtar likhta hai.
+- **LM Studio** laga ho to usme "Local Server" chalu karein, Page Setter use bhi dhoondh leta hai.
 - Ek se zyada model hon to **"Aur AI ▼"** me se chunein.
-- **Sach yeh hai:** chhota model ChatGPT jitna achha nahi hota, Hindi me aur bhi kam. Purane computer par jawab me kai minute lag sakte hain. Naam, number aur date khud dekh lein.
+- **Sach yeh hai:** yeh AI ChatGPT jitna achha nahi hota, Hindi me aur bhi kam. Purane computer par jawab me kai minute lag sakte hain. Naam, number aur date khud dekh lein.
 - Jodi hui Excel, Word ya PDF file ka text use mil jata hai. Photo aur scan ke liye ChatGPT, Claude ya Gemini chunein.
 
 ### Seedha page me likhkar
@@ -208,7 +213,7 @@ Word me pehle se likhi kisi bhi line ko poochne ke liye cursor us line par rakhk
 
 - **Ctrl+V se file na jude** to chhoti window me file ke naam ko mouse se pakad kar AI ki chat me chhodein, ya AI ke apne **+** button se file chunein. Phir "Sawal copy karo" dabakar Ctrl+V.
 - Usi file par agla sawal usi chat me jata hai, isliye tab file dobara nahi deni padti.
-- Kaam ho jaye to **"Hatao"** dabayein, warna file har sawal ke saath jayegi.
+- Kaam ho jaye to **"Hatao"** (box me **"File hatao"**) dabayein, warna file har sawal ke saath jayegi.
 - Kitni aur kitni badi file chalegi, yeh har AI aur uske plan par hai. Scan ki hui PDF na padhi jaye to us page ki photo (JPG ya PNG) dein.
 
 ### Excel me poochna

@@ -18,14 +18,14 @@ def story():
     a, b = place(w), place(d.hwnd); check('page ke kone me, Word ke andar', b[0] < a[0] and a[2] <= b[2] and b[1] < a[1] and a[3] <= b[3], (a, b)); check('likhna nahi roka: Word hi saamne', front() == 'OpusApp', front())
     check('sab AI, aur Drive', all(any(t.startswith(x) for t, h, r, v in controls(w) if v) for x in ('ChatGPT', 'Claude', 'Gemini', 'Drive', 'Aur AI')), controls(w))
     yield from u.type('Mera lekh'); yield from u.enter(); yield 1
-    yield from write('bharat ki rajdhani kya hai'); yield from until(asked, 12); q = asked()[-1]; check('sawal AI me gaya', 'rajdhani kya hai' in q['q'] and q['url'].startswith('https://chatgpt.com/?q='), q)
+    yield from write('bharat ki rajdhani kya hai'); keys('\r'); yield from until(asked, 12); q = asked()[-1]; check('sawal AI me gaya', 'rajdhani kya hai' in q['q'] and q['url'].startswith('https://chatgpt.com/?q='), q)
     screen = win32api.GetSystemMetrics(0); yield from until(lambda: page_of_ai() and place(page_of_ai())[2] == screen); h = page_of_ai(); r = place(h)
     check('AI chhoti window me, daayein', q['app'] and r[2] == screen and r[2] - r[0] <= max(480, screen * 0.45), (q['app'], r, screen)); check('box hata, madad AI ke bagal me', not window_() and place(panel())[2] <= r[0], (window_(), place(panel()), r))
     yield from until(lambda: 'Bharat ki rajdhani Nayi Dilli hai.' in [p['text'] for p in d.dump()]); yield from settled(); t = [p['text'] for p in d.dump()]
     check('jawab wahin, jahan cursor tha', t[:2] == ['Mera lekh', 'Bharat ki rajdhani Nayi Dilli hai.'], t); uniform(d, 'jawab'); yield from until(window_); check('box wapas, khali', window_() and said('ka jawab Word me aa gaya') and not said('rajdhani kya'), controls(window_()))
     # in the same chat the user asks on, and presses Copy: that comes too. A part of the page that he copies does not
     yield from until(lambda: len(d.dump()) > 2 and 'Doosra jawab yeh hai.' in [p['text'] for p in d.dump()], 15); yield from settled(); t = [p['text'] for p in d.dump()]
-    check('usi chat ka agla jawab bhi aaya', t[1:3] == ['Bharat ki rajdhani Nayi Dilli hai.', 'Doosra jawab yeh hai.'], t); check('page ka tukda nahi aaya', not any('tukda' in x for x in t), t); uniform(d, 'agla jawab')
+    check('usi chat ka agla jawab bhi aaya', t[1:3] == ['Bharat ki rajdhani Nayi Dilli hai.', 'Doosra jawab yeh hai.'], t); check('page ka tukda nahi aaya', not any('tukda' in x for x in t), t); uniform(d, 'agla jawab'); check('Enter do baar: sawal ek hi baar gaya', len(asked()) == 1, asked())
     yield from until(window_); click('Wahi chat kholo', of=window_()); yield 0.8; check('wahi chat saamne', win32gui.GetForegroundWindow() == h, front())
     # our own window comes: the box goes beside it, so that its buttons can be used
     bring(d.hwnd); yield from until(window_); bring(panel(), False); win32gui.SetWindowPos(panel(), 0, *place(window_())[:2], 0, 0, 0x15); yield from until(lambda: not window_() or place(window_())[2] <= place(panel())[0], 4)

@@ -273,6 +273,12 @@ namespace PageSetter
 
         [StructLayout(LayoutKind.Sequential)] struct LastInput { public int Size, Time; }
 
+        [StructLayout(LayoutKind.Sequential)] struct Room { public int Size, Load; public ulong Total, Free, AllPages, FreePages, AllHere, FreeHere, More; }
+        [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Room r);
+
+        /// <summary>The memory of this computer in GB, a little less than what it is sold with.</summary>
+        public static double Memory { get { Room r = new Room(); r.Size = Marshal.SizeOf(typeof(Room)); return GlobalMemoryStatusEx(ref r) ? r.Total / (double)(1 << 30) : 0; } }
+
         static string Class(IntPtr h) { StringBuilder s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
         static string Title(IntPtr h) { StringBuilder s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
 

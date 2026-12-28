@@ -1,8 +1,9 @@
 """An AI on this computer, played here as Ollama talks: the answer comes without a copy. Then work on text that stands in the page already, with it and with an AI in the browser.
-With "alone" as data: without the parts that need a browser. With "more": it talks as LM Studio does; tables, mistakes and files, and one at an address of the user's own."""
+With "alone" as data: without the parts that need a browser. With "more": it talks as LM Studio does; tables, mistakes and files, and one at an address of the user's own.
+With "model": Ollama is not there, then closed, then without a model."""
 from user import *
 from fakeexcel import Book, Sheet, xl
-import http.server, threading
+import http.server, shutil, threading
 app.windows(); xl.windows(); BAD = 'I has two book.\nHe go to school.'
 answers({BAD: [copy('Here is the corrected text:\n\nI have two books.\nHe goes to school.')], 'chaand': [copy('Chaand dharti ka upgrah hai.', source='https://grok.com/c/1', html='<p>Chaand dharti ka <b>upgrah</b> hai.</p>')]})
 got = []; SAYS = {                                                              # by what is in the question: the parts of the answer, a number is a wait
@@ -27,6 +28,18 @@ class Studio(Ollama):
         q = json.loads(s.rfile.read(int(s.headers['Content-Length'])).decode('utf-8')); q['path'] = s.path; q['q'] = q['messages'][0]['content']; got.append(q); s.send_response(200); s.send_header('Content-Type', 'text/event-stream'); s.end_headers()
         for x in ['', *next((v for k, v in SAYS.items() if k in q['q']), ['?'])]: s.wfile.write(('data: ' + json.dumps({'id': 'c1', 'object': 'chat.completion.chunk', 'choices': [{'index': 0, 'delta': {'role': 'assistant', 'content': x}, 'finish_reason': None}]}, ensure_ascii=False) + '\n\n').encode())
         s.wfile.write(b'data: {"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+class Empty(Ollama):                                                            # as its setup leaves it: without a model
+    have = []; pulls = []
+    def do_GET(s): s.send_response(200); s.end_headers(); s.wfile.write(json.dumps({'object': 'list', 'data': [{'id': x, 'object': 'model'} for x in Empty.have] or None}).encode())
+    def do_POST(s):
+        if s.path != '/api/pull': return Ollama.do_POST(s)
+        Empty.pulls.append(json.loads(s.rfile.read(int(s.headers['Content-Length'])))); s.send_response(200); s.end_headers(); n = 3338792448; big = [{'status': 'pulling aeda25e63ebd', 'digest': 'sha256:aeda25e63ebd', 'total': n, 'completed': n * i // 20} for i in range(21)]
+        try:
+            for x in [{'status': 'pulling manifest'}, *big[:9], *([] if len(Empty.pulls) > 1 else [{'error': 'max retries exceeded: no such host'}])]: s.wfile.write((json.dumps(x) + '\n').encode()); s.wfile.flush(); time.sleep(0.25)
+            if len(Empty.pulls) == 1: return
+            for x in [*big[9:], {'status': 'pulling e0a42594d802', 'digest': 'sha256:e0a42594d802', 'total': 358, 'completed': 358}, {'status': 'verifying sha256 digest'}, {'status': 'writing manifest'}]: s.wfile.write((json.dumps(x) + '\n').encode()); s.wfile.flush(); time.sleep(0.25)
+            Empty.have = ['gemma3:4b']; s.wfile.write(b'{"status":"success"}\n')
+        except OSError: pass
 def serve(kind, port): server = http.server.ThreadingHTTPServer(('127.0.0.1', port), kind); threading.Thread(target=server.serve_forever, daemon=True).start()
 def window_(): h = win32gui.FindWindow(None, 'AI se poochho'); return h if h and win32gui.IsWindowVisible(h) else 0
 def write(text):
@@ -47,10 +60,10 @@ def story():
     texts = lambda: [p['text'] for p in d.dump()]; has = lambda *x: until(lambda: all(i in texts() for i in x), 12)
     def pick(a, b=None): app.front(d); i = texts().index(a); j = texts().index(b or a); u.click(d.main.start(i) + (0 if b else 2), d.main.start(j) + 3 if b else None); return until(window_)
     # none is running: it says so, and the question stays
-    n = 6; yield from menu('Aur AI ▼', n); yield from until(lambda: any(v and t == 'Computer ka AI' for t, h, r, v in controls(window_()))); check('list se chuna', any(v and t == 'Computer ka AI' for t, h, r, v in controls(window_())), controls(window_()))
-    yield from write('bharat ki rajdhani'); yield from until(lambda: said('chalta hua AI nahi mila'), 12); check('AI band hai: bataya', said('Ollama ya LM Studio kholein') and not asked(), [t for t, h, r, v in controls(window_())])
+    n = 6; yield from menu('Aur AI ▼', n); dialog = lambda: next((h for h in tops() if win32gui.GetClassName(h) == '#32770' and win32gui.IsWindowVisible(h)), 0); yield from until(dialog, 12); check('list se bhi: Ollama lagane ko poocha', dialog()); click('&No', of=dialog()); yield 0.6; app.front(d); yield from until(window_); yield from until(lambda: any(v and t == 'Computer ka AI' for t, h, r, v in controls(window_()))); check('list se chuna', any(v and t == 'Computer ka AI' for t, h, r, v in controls(window_())), controls(window_()))
+    yield from write('bharat ki rajdhani'); yield from until(lambda: said('Ollama ya LM Studio kholein'), 12); check('AI band hai: bataya', said('chalta hua AI nahi mila') and not asked(), [t for t, h, r, v in controls(window_())])
     # it is started, and the question asked again
-    serve(Ollama, 11434)
+    serve(Ollama, 11434); yield 1
     f = next(h for t, h, r, v in controls(window_()) if 'EDIT' in win32gui.GetClassName(h).upper()); SAYS['BHARAT'] = SAYS['rajdhani']; t = time.time(); keys('\r'); yield from has('Bharat ki rajdhani नई दिल्ली hai.'); print('seconds', time.time() - t); yield from settled()
     check('jawab bina copy ke aaya', 'Bharat ki rajdhani नई दिल्ली hai.' in texts() and not asked() and not d.main.marks, (texts(), got, news())); check('soch-vichaar nahi aaya', not any('think' in x for x in texts()), texts()); check('table bani', tables(d) == 1 and '"Hindi"' in texts(), texts()); uniform(d, 'computer ka jawab')
     q = got[0]; check('sahi model, poora sawal, kaafi jagah', q['path'] == '/api/chat' and q['model'] == 'gemma3:4b' and q['stream'] and q['options']['num_ctx'] == 4096 and 'Write only the answer itself' in q['q'], q); check('Word saamne raha', front() in ('OpusApp', win32gui.GetClassName(window_() or panel())), front())
@@ -63,7 +76,7 @@ def story():
     yield from menu('Text par kaam ▼', SHORT); yield from has('Pehla chhota.', 'Doosra chhota.'); yield from settled(); t = texts(); i = t.index('Pehla chhota.') if 'Pehla chhota.' in t else 0; check('do paragraph, apni apni jagah', t[i:i + 3] == ['Pehla chhota.', 'Doosra chhota.', 'Teesra para yahan.'], t)
     yield from pick('Teesra para yahan.', 'Chautha para yahan.'); yield from menu('Text par kaam ▼', SHORT); yield from has('Sab ek me.'); yield from settled(); t = texts(); i = t.index('Teesra para yahan.'); check('ginti alag: neeche, purana bacha', t[i:i + 3] == ['Teesra para yahan.', 'Chautha para yahan.', 'Sab ek me.'] and said('neeche aa gaya'), (t, news())); uniform(d, 'kaam ke baad')
     # the user goes on writing while it comes; and stops one that he does not want
-    u.click(d.main.end - 1); yield from write('lamba nibandh likho'); yield from until(lambda: said('likh raha hai')); check('kitna likha, dikhta hai', said('shabd. Poora hote hi'), news()); check('AI ki window nahi khuli', not asked()); app.front(d); u.click(d.main.end - 1); yield from u.enter()
+    wide = lambda: win32gui.GetWindowRect(window_())[2] - win32gui.GetWindowRect(window_())[0]; before = wide(); u.click(d.main.end - 1); yield from write('lamba nibandh likho'); yield from until(lambda: said('likh raha hai')); check('Roko dikha, box utna hi chauda', said('Roko') and wide() == before, (before, wide())); check('kitna likha, dikhta hai', said('shabd. Poora hote hi'), news()); check('AI ki window nahi khuli', not asked()); app.front(d); u.click(d.main.end - 1); yield from u.enter()
     MINE = 'Main tab tak apna kaam karta raha aur kuch bhi nahi ruka, ek bhi akshar nahi khoya.'; yield from u.type(MINE, 14); yield from until(lambda: any(x.startswith('Shuru shabd') for x in texts()), 15); yield from settled(3); t = texts()
     check('likhna nahi bigda', MINE in t and d.sel.s == d.sel.e == d.main.start(t.index(MINE)) + len(MINE), (t, d.sel.s)); check('jawab poora', any(x == 'Shuru ' + 'shabd ' * 16 + 'ant.' for x in t), t)
     marks = dict(d.main.marks); yield from write('kabhi nahi'); yield from until(lambda: said('likh raha hai')); click('Roko', of=window_()); yield from until(lambda: said('Rok diya')); n = len(texts()); yield 1.5; check('roka: kuch nahi aaya, AI bhi ruka', len(texts()) == n and d.main.marks == marks and not got[-1]['whole'] and not said('Roko '), (texts(), got[-1]['whole'], d.main.marks, marks))
@@ -75,7 +88,7 @@ def story():
     t = Table_(1); d.main.paras[-1:-1] = [P('Sita go.', cell=(t, 0, 0), mark='\a'), P(cell=(t, 0, -1), mark='\a')]; yield from settled(); yield from pick('Sita go.'); yield from menu('Text par kaam ▼', FIX); yield from has('Sita goes.'); yield from settled(); x = next((p for p in d.dump() if p['text'] == 'Sita goes.'), {}); check('table ke khane me bhi', x.get('cell') and tables(d) == 2, d.dump())
     # Excel: the answer comes beside the cell, and the user is left where he is
     s = Sheet('Hisaab', [['PF No.', 'Name'], ['501', '']]); k = Book(r'C:\Data\Hisaab.xlsx', s); xl.open(k); s.click('D2'); yield from until(window_); s['D2'] = 'computer se: x'; s['D2'] = '/computer rang kitne'; s.click('D3'); tap(); win32api.keybd_event(13, 0, 0, 0); win32api.keybd_event(13, 0, 2, 0)
-    yield from until(lambda: 'Laal' in str(s.rows()), 12); check('Excel me aaya, bina copy', s['D3'] == 'Rang' and s['E4'] == 1 and s['D2'] == 'rang kitne', (s.rows(), news())); check('user apni jagah raha', s.active == (3, 4), s.active)
+    yield from until(lambda: s['D2'] == 'rang kitne' and s['E4'] != '', 12); check('Excel me aaya, bina copy', s['D3'] == 'Rang' and s['E4'] == 1 and s['D2'] == 'rang kitne', (s.rows(), news())); check('user apni jagah raha', s.active == (3, 4), s.active)
     if WHICH == 'alone': return
     # the browser: the same work, with one copy; and one of the new AIs
     app.front(d); u.click(d.main.end - 1); yield from u.enter(); yield from u.line('I has two book.'); yield from u.line('He go to school.'); yield from settled(); yield from pick('I has two book.', 'He go to school.'); click('ChatGPT', of=window_()); yield 0.6; app.front(d); yield from until(window_); yield from menu('Text par kaam ▼', ENGLISH)
@@ -96,5 +109,21 @@ def more():
     # one of the user's own, in the office's network
     serve(Studio, 8123); yield from choose('Apna AI app'); yield from fill('Naam', 'Daftar AI'); yield from fill('Website link ya .exe ka path', 'http://127.0.0.1:8123/v1'); n = len(got); app.front(e); v.click(e.main.end - 1); yield 0.5; yield from v.line('/daftarai woh kaun hai'); yield from until(lambda: any('Gita' in p['text'] for p in e.dump()), 14)
     yield from settled(); check('apna AI, apne address par', len(got) > n and any(p['text'] == 'Gita Kumari.' for p in e.dump()) and seen('Daftar AI ka jawab Word me aa gaya'), ([p['text'] for p in e.dump()], news())); uniform(e, 'apna AI')
-WHICH = os.environ.get('PS_DATA')
-check('poora hua', run(more() if WHICH == 'more' else story(), 200)); finish()
+def model():
+    d = Doc('Document1'); app.show(d); u = User(d); yield from ready(4); yield from window(); texts = lambda: [p['text'] for p in d.dump()]; dialog = lambda: next((h for h in tops() if win32gui.GetClassName(h) == '#32770' and win32gui.IsWindowVisible(h)), 0); asks = lambda: ' '.join(t for t, h, r, v in controls(dialog())) if dialog() else ''
+    def press_(b): click(b, of=dialog()); yield from until(lambda: not dialog()); yield 0.5
+    # there is none: it offers the page of Ollama
+    yield from choose('Computer ka AI'); click('AI kholo'); click('AI kholo'); yield from until(dialog, 12); check('AI nahi: Ollama lagane ko poocha', 'Ollama lagana hai' in asks(), asks()); yield from press_('&No'); yield 0.6; check('No: na page khula, na dobara poocha', not asked() and not dialog() and seen('chalta hua AI nahi mila'), (asked(), asks(), news()))
+    if hasattr(ctypes.windll.ntdll, 'wine_get_version'): click('AI kholo'); yield from until(dialog, 12); yield from press_('&Yes'); yield from until(asked, 12); check('Yes: Ollama ka page', asked() and asked()[-1]['url'] == 'https://ollama.com/download/windows', asked()); yield 1
+    # it is on the computer, but closed: it is opened. It has no model: one is offered
+    os.makedirs(HOME, exist_ok=True); shutil.copy(r'C:\Meri AI\meri-ai.exe', HOME + r'\ollama app.exe'); app.front(d); yield 0.4; yield from u.line('/computer yeh kaun hai'); yield from until(lambda: win32gui.FindWindow(None, 'Meri AI'), 15); check('band Ollama khud khula', win32gui.FindWindow(None, 'Meri AI'), news()); serve(Empty, 11434)
+    yield from until(lambda: seen('koi model nahi hai'), 15); check('sawal: model nahi, bataya', seen("Page Setter me 'AI kholo' dabayein") and not d.main.marks and any('/computer' in t for t in texts()), (news(), texts()))
+    click('AI kholo'); yield from until(dialog, 12); check('model ke liye poocha', 'gemma3:4b download karein' in asks() and '3.3 GB' in asks() and not Empty.pulls, asks()); yield from press_('&Yes'); yield from until(lambda: seen('% (')); check('kitna aaya, dikhta hai', seen('gemma3:4b download ho raha hai') and seen('/ 3.3 GB)') and Empty.pulls[0]['model'] == 'gemma3:4b', (news(), Empty.pulls))
+    # the internet fails; again, and it comes to its end
+    yield from until(lambda: seen('download nahi hua')); check('internet gaya: bataya', seen('no such host') and seen('wahin se aage chalega'), news())
+    click('AI kholo'); yield from until(dialog, 12); yield from press_('&Yes'); yield from until(lambda: seen('download ho raha hai')); click('AI kholo'); yield from until(dialog, 5); check('beech me dabaya: rokne ko poocha', 'Rokna hai' in asks(), asks()); yield from press_('&No')
+    yield from until(lambda: seen('taiyar hai'), 20); check('model taiyar', seen('Computer ka AI taiyar hai') and len(Empty.pulls) == 2, (news(), Empty.pulls))
+    app.front(d); u.click(d.main.end - 1); yield from u.line('/computer yeh kaun hai'); yield from until(lambda: 'Gita Kumari.' in texts(), 12); yield from settled(); check('ab jawab bhi aaya', 'Gita Kumari.' in texts() and got and got[-1]['model'] == 'gemma3:4b', (texts(), news()))
+HOME = os.path.expandvars(r'%LOCALAPPDATA%\Programs\Ollama'); WHICH = os.environ.get('PS_DATA')
+try: check('poora hua', run(more() if WHICH == 'more' else model() if WHICH == 'model' else story(), 200)); finish()
+finally: WHICH == 'model' and shutil.rmtree(HOME, True)

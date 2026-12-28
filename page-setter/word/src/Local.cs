@@ -2,6 +2,8 @@
 // no internet, and it may be asked by a program: so its answer comes into the page without the user pressing anything.
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -14,7 +16,7 @@ namespace PageSetter
 {
     static class Local
     {
-        public const string App = "https://ollama.com/download/windows";
+        public const string App = "https://ollama.com/download/windows", First = "gemma3:4b", Size = "3.3 GB";      // First: the model to begin with. It knows Hindi, and a computer with 8 GB can hold it
         public const int Most = 60000;                                          // letters of one question: more than that such an AI does not keep in mind
 
         const string ollama = "http://127.0.0.1:11434", studio = "http://127.0.0.1:1234";
@@ -26,14 +28,22 @@ namespace PageSetter
         static volatile string[] models = new string[0];
         static Dictionary<string, string> places = new Dictionary<string, string>();       // where each model is to be asked
         static readonly AutoResetEvent wake = new AutoResetEvent(false);
-        static readonly ManualResetEvent looked = new ManualResetEvent(false);
+        static volatile int begun, ended;                                       // how often it has looked
+        static volatile bool bare;                                              // Ollama is running, without a model
         static volatile string own = "";                                        // the address of the user's own AI, without /v1
-        static volatile HttpWebRequest going;
+        static volatile HttpWebRequest going, getting;                          // a question; the download of a model
+        static int opened;                                                      // when Ollama was opened
 
         public delegate void Progress(string text, bool ended);
 
         /// <summary>The names of the models that are there, none when no such AI is running.</summary>
         public static string[] Models { get { return models; } }
+
+        /// <summary>Whether Ollama is running, but has no model yet.</summary>
+        public static bool Bare { get { return bare && models.Length == 0; } }
+
+        /// <summary>Whether a model is being downloaded.</summary>
+        public static bool Getting { get { return getting != null; } }
 
         public static event ThreadStart Changed;
 
@@ -43,7 +53,7 @@ namespace PageSetter
         /// <summary>Begins to look for such an AI, now and then again: the user may start it at any time.</summary>
         public static void Start()
         {
-            Thread t = new Thread(delegate() { for (; ; ) { Look(); looked.Set(); wake.WaitOne(20000, false); } });
+            Thread t = new Thread(delegate() { for (; ; ) { begun++; Look(); ended = begun; wake.WaitOne(20000, false); } });
             t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal;
             t.Start();
         }
@@ -68,10 +78,30 @@ namespace PageSetter
         /// <summary>The same, when it may have been started just now.</summary>
         public static string Model(Ai a, string chosen, int wait)
         {
-            string m = Model(a, chosen);
-            if (m != "") return m;
-            looked.Reset(); wake.Set(); looked.WaitOne(wait, false);
+            if (Model(a, chosen) == "") Again(wait);
             return Model(a, chosen);
+        }
+
+        /// <summary>Looks now.</summary>
+        static void Again(int wait)
+        {
+            int next = begun + 1, from = Environment.TickCount;                 // one that has begun already may have missed it
+            wake.Set();
+            while (ended < next && Environment.TickCount - from < wait) Thread.Sleep(20);
+        }
+
+        /// <summary>Sees to it that one is running: Ollama is opened when it is on this computer and only closed. False when there is none.</summary>
+        public static bool Runs()
+        {
+            if (models.Length == 0) Again(5000);
+            if (models.Length > 0 || bare) return true;
+            string app = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Ollama\ollama app.exe");      // where its setup puts it
+            if (!File.Exists(app)) return false;
+            if (opened == 0 || Environment.TickCount - opened > 60000)
+                try { using (Process.Start(app)) opened = Environment.TickCount; }
+                catch (Win32Exception e) { Disk.Log(e); return false; }
+            for (int from = Environment.TickCount; models.Length == 0 && !bare && Environment.TickCount - from < 25000; Thread.Sleep(250)) Again(5000);
+            return models.Length > 0 || bare;
         }
 
         /// <summary>Whether a program waits for calls there. For another computer that is not known. Asking costs nothing, but a call that nobody takes costs seconds.</summary>
@@ -86,6 +116,7 @@ namespace PageSetter
         {
             List<string> all = new List<string>();
             Dictionary<string, string> at = new Dictionary<string, string>();
+            bool empty = false;
             foreach (string place in new string[] { own, ollama, studio })
             {
                 if (place == "" || at.ContainsValue(place)) continue;
@@ -102,6 +133,7 @@ namespace PageSetter
                             if (other.IsMatch(name) || at.ContainsKey(name)) continue;
                             at[name] = place; all.Add(name);
                         }
+                    empty |= place == ollama && !at.ContainsValue(place);
                 }
                 catch (WebException) { }                                        // it is just starting, or is something else
                 catch (IOException) { }
@@ -109,7 +141,7 @@ namespace PageSetter
             }
             string[] now = all.ToArray();
             bool same = string.Join("\n", now) == string.Join("\n", models);
-            places = at; models = now;
+            places = at; models = now; bare = empty;
             ThreadStart changed = Changed;
             if (!same && changed != null) changed();
         }
@@ -130,18 +162,13 @@ namespace PageSetter
             Stop();
             HttpWebRequest r = Request(place + (place == ollama ? "/api/chat" : "/v1/chat/completions"));
             going = r;
-            Thread t = new Thread(delegate()
+            Run(delegate
             {
                 try
                 {
-                    byte[] body = Encoding.UTF8.GetBytes(Body(model, question, place == ollama));
-                    r.Method = "POST"; r.ContentType = "application/json"; r.ContentLength = body.Length;
-                    r.Timeout = r.ReadWriteTimeout = 15 * 60000;                // the first word can take minutes: the model is read from the disk
-                    using (Stream s = r.GetRequestStream()) s.Write(body, 0, body.Length);
                     StringBuilder all = new StringBuilder();
                     string line, wrong = null;
-                    using (WebResponse a = r.GetResponse())
-                    using (StreamReader s = new StreamReader(a.GetResponseStream(), Encoding.UTF8))
+                    using (StreamReader s = Post(r, Body(model, question, place == ollama)))
                         while ((line = s.ReadLine()) != null)
                         {
                             Match m = content.Match(line);
@@ -157,14 +184,22 @@ namespace PageSetter
                 {
                     if (going != r) return;                                     // stopped by the user
                     going = null;
-                    WebException w = e as WebException;
-                    if (w == null || w.Response == null) Disk.Log(e);
-                    failed(w != null && w.Response != null ? Said(w.Response) : e.Message);
+                    failed(Reason(e));
                     wake.Set();
                 }
             });
-            t.IsBackground = true;
-            t.Start();
+        }
+
+        static void Run(ThreadStart what) { Thread t = new Thread(what); t.IsBackground = true; t.Start(); }
+
+        /// <summary>Sends that, and gives what comes back, to be read while it comes.</summary>
+        static StreamReader Post(HttpWebRequest r, string json)
+        {
+            byte[] body = Encoding.UTF8.GetBytes(json);
+            r.Method = "POST"; r.ContentType = "application/json"; r.ContentLength = body.Length;
+            r.Timeout = r.ReadWriteTimeout = 15 * 60000;                        // the first word can take minutes: the model is read from the disk
+            using (Stream s = r.GetRequestStream()) s.Write(body, 0, body.Length);
+            return new StreamReader(r.GetResponse().GetResponseStream(), Encoding.UTF8);
         }
 
         /// <summary>Nobody waits for the answer any more: the model ends, so that the computer has its strength back.</summary>
@@ -175,12 +210,58 @@ namespace PageSetter
             if (r != null) r.Abort();
         }
 
+        // ---------- a model for Ollama ----------
+        /// <summary>Has Ollama download the first model. The news for the user comes again and again, on another thread.</summary>
+        public static void Get(Action<string> so)
+        {
+            HttpWebRequest r = Request(ollama + "/api/pull");
+            getting = r;
+            Run(delegate
+            {
+                string line, wrong = "Ollama ne beech me chhod diya.";
+                int told = -1;
+                try
+                {
+                    using (StreamReader s = Post(r, "{\"model\":" + Quoted(First) + ",\"stream\":true}"))
+                        while ((line = s.ReadLine()) != null)
+                        {
+                            if (line.Contains("\"error\"")) wrong = Why(line);
+                            else if (line.Contains("\"success\"")) wrong = null;
+                            double all = Number(line, "total"), have = Number(line, "completed");
+                            if (all < 100e6 || told == (int)(100 * have / all)) continue;                                 // the small parts beside the model
+                            told = (int)(100 * have / all);
+                            so(First + " download ho raha hai: " + told + "% (" + Gb(have) + " / " + Gb(all) + " GB). Page Setter aur Ollama khule rakhein, apna kaam karte rahein.");
+                        }
+                }
+                catch (Exception e) { if (getting == r) wrong = Reason(e); }
+                if (getting != r) return;                                       // stopped by the user
+                getting = null;
+                if (wrong == null) Again(5000);
+                so(wrong == null ? Ai.Computer + " taiyar hai. Word ya Excel me sawal likhein, jawab bina Copy dabaye aayega." : "Model download nahi hua: " + wrong + " 'AI kholo' phir se dabayein: jahan ruka tha wahin se aage chalega.");
+            });
+        }
+
+        /// <summary>Stops that. Ollama keeps what it has.</summary>
+        public static void Drop()
+        {
+            HttpWebRequest r = getting;
+            getting = null;
+            if (r != null) r.Abort();
+        }
+
+        static double Number(string line, string name) { Match m = Regex.Match(line, "\"" + name + "\"\\s*:\\s*(\\d+)"); return m.Success ? double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0; }
+        static string Gb(double n) { return (n / 1e9).ToString("0.0", CultureInfo.InvariantCulture); }
+
+        // ---------- what comes back ----------
         static string Clean(StringBuilder all) { return thought.Replace(all.ToString(), ""); }
 
-        static string Said(WebResponse a)
+        /// <summary>What went wrong: in the words of that program, when it has said something.</summary>
+        static string Reason(Exception e)
         {
-            try { using (StreamReader s = new StreamReader(a.GetResponseStream(), Encoding.UTF8)) return Why(s.ReadToEnd()); }
-            catch (IOException e) { return e.Message; }
+            WebException w = e as WebException;
+            if (w == null || w.Response == null) { Disk.Log(e); return e.Message; }
+            try { using (StreamReader s = new StreamReader(w.Response.GetResponseStream(), Encoding.UTF8)) return Why(s.ReadToEnd()); }
+            catch (IOException x) { return x.Message; }
         }
 
         static string Why(string answer)

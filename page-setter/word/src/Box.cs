@@ -20,8 +20,9 @@ namespace PageSetter
         readonly List<IntPtr> shut = new List<IntPtr>();                        // the windows for which the user has closed it
         IntPtr host, wanted;                                                    // the window of Word or Excel it stands beside; the one for which the user has asked for it
         Point off;                                                              // how far the user has moved it away from its corner
-        bool drive, filling, moving;                                            // drive: the answer is to come from the files in Google Drive, without an AI
+        bool drive, filling, moving, held;                                      // drive: the answer is to come from the files in Google Drive, without an AI; held: Enter is still down
         string shown, last = "";                                                // the choice of AIs as it stands there; the last question
+        int asked;                                                              // when that was
 
         /// <param name="choose">Takes the name of the AI the user has chosen here.</param>
         /// <param name="pick">Takes the model of the AI on this computer that he has chosen.</param>
@@ -47,18 +48,21 @@ namespace PageSetter
                 if (e.KeyCode == Keys.A && e.Control) { e.SuppressKeyPress = true; words.SelectAll(); }
                 if (e.KeyCode != Keys.Enter || e.Shift) return;
                 e.SuppressKeyPress = true;
-                Ask(null);
+                if (!held) { held = true; Ask(null); }
             };
+            words.KeyUp += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) held = false; };
+            words.LostFocus += delegate { held = false; };
             rows.Controls.Add(words);
-            FlowLayoutPanel line = Line(Push("Poochho", delegate { Ask(null); }), work = Push("Text par kaam ▼", delegate { Works(); }), Push("File jodo", delegate { attach(); }), none = Push("Hatao", delegate { engine.Files = new string[0]; engine.Tell("File hata di. Ab sawal bina file ke jayega."); }), stop = Push("Roko", delegate { engine.Do(engine.Forget); engine.Tell("Rok diya."); }));
+            FlowLayoutPanel line = Line(Push("Poochho", delegate { Ask(null); }), work = Push("Text par kaam ▼", delegate { Works(); }), Push("File jodo", delegate { attach(); }));
             line.Margin = Pad(0, 6, 0, 4);
             Put(rows, line);
             says.UseMnemonic = false; says.BackColor = Color.FromArgb(238, 243, 250); says.Padding = Pad(6, 4, 6, 4); says.Margin = Pad(0, 0, 0, 4);
             says.MinimumSize = new Size(Px(Wide), 0); says.MaximumSize = new Size(Px(Wide), 0);
             Put(rows, says);
-            chat = Push("Wahi chat kholo", delegate { Native.Front(Browser.Window); });
-            chat.Margin = Pad(0, 0, 0, 4);
-            Put(rows, chat);
+            FlowLayoutPanel now = Line(stop = Push("Roko", delegate { engine.Do(engine.Forget); engine.Tell("Rok diya."); }), chat = Push("Wahi chat kholo", delegate { Native.Front(Browser.Window); }),
+                none = Push("File hatao", delegate { engine.Files = new string[0]; engine.Tell("File hata di. Ab sawal bina file ke jayega."); }));       // only what there is something to do for
+            now.Margin = new Padding(0); stop.Margin = chat.Margin = none.Margin = Pad(0, 0, 8, 4);
+            Put(rows, now);
             each.Text = "Har file ke saath khulo"; each.Margin = new Padding(0);
             each.CheckedChanged += delegate { if (!filling) popup(each.Checked); };
             Put(rows, each);
@@ -76,8 +80,9 @@ namespace PageSetter
             string text = words.Text.Trim();
             bool order = work != null && work.Order != null;
             if (order) text = work.Label;
-            else if (text == "") { engine.Tell("Pehle yahan sawal likhein."); words.Focus(); return; }
-            else last = text;
+            else if (text == "") { if (engine.Open == null) engine.Tell("Pehle yahan sawal likhein."); words.Focus(); return; }
+            else if (text == last && Environment.TickCount - asked < 800) return;       // a double click
+            else { last = text; asked = Environment.TickCount; }
             if (work != null && drive) { engine.Tell("Yeh kaam AI karta hai. Pehle upar ChatGPT, Claude, Gemini ya koi aur AI chunein."); return; }
             engine.Ask(text, drive ? Ai.Files : null, work, order ? (System.Threading.ThreadStart)delegate { } : delegate { try { BeginInvoke(new MethodInvoker(delegate { if (words.Text.Trim() == text) words.Text = ""; })); } catch (InvalidOperationException) { } });
         }

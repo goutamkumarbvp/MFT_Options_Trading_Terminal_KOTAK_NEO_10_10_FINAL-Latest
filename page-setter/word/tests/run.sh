@@ -4,7 +4,7 @@
 # Word that the stand-in plays, unless a test names another: 12.0 (Word 2007, and RUN-ALL.bat on a computer with only .NET 3.5), 14.0
 # (Word 2010), 15.0 (Word 2013), or 16.0 (Word 2016 and every later one).
 W=$(realpath "${PS_WORK:?set PS_WORK to the work folder}"); HERE=$(dirname "$(realpath "$0")"); WORD=$(realpath "$HERE/.."); export LC_ALL=C.UTF-8
-VERSION=${VERSION:-16.0}; [ $# -gt 0 ] || set -- new_page $([ $VERSION = 16.0 ] && echo new_page:365) paste letter old_file ask ask:joins again closed typing documents answers new_word two_words ai own_ai grammar review window window:ask box local local:more wide_table template template:typed template:more table excel cells files drive speed trouble trouble:temp long
+VERSION=${VERSION:-16.0}; [ $# -gt 0 ] || set -- new_page $([ $VERSION = 16.0 ] && echo new_page:365) paste letter old_file ask ask:joins again closed typing documents answers new_word two_words ai own_ai grammar review window window:ask box local local:more local:model wide_table template template:typed template:more table excel cells files drive speed trouble trouble:temp long
 dos() { echo "Z:$1" | tr / '\\'; }
 win() { local n=$1 e=(); shift; while [[ $1 == *=* ]]; do e+=("$1"); shift; done
   env -i HOME="$HOME" PATH=/usr/bin:/bin LC_ALL=C.UTF-8 WINEPREFIX="$W/wp$n" WINEDEBUG=-all DISPLAY=:$((90 + n)) PS_WORD=$VERSION PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 "${e[@]}" /usr/lib/wine/wine64 "$@"; }

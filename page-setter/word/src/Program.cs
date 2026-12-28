@@ -206,7 +206,7 @@ namespace PageSetter
         readonly NotifyIcon tray = new NotifyIcon();
         readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
         readonly EventWaitHandle show, quit;
-        bool ready, leaving, told, quiet, key, guiding, wasHidden;
+        bool ready, leaving, told, quiet, key, guiding, wasHidden, seeking;
         int later, known;                                                       // known: the mistakes the user has been told about
         string form;                                                            // the template of the document in front, as last heard from the engine
         DateTime warned;
@@ -219,7 +219,7 @@ namespace PageSetter
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
             findings = new Findings(engine);
             shelf = new Shelf(engine, Attach);
-            box = new Box(engine, delegate(string to) { ai.SelectedIndex = Array.IndexOf(Ai.Names, to); if (to == Ai.Own && engine.S.AiLink == "") Open(); return true; }, Pick, delegate(bool on) { return popup.Checked = on; }, Attach);
+            box = new Box(engine, delegate(string to) { ai.SelectedIndex = Array.IndexOf(Ai.Names, to); if (to == Ai.Own && engine.S.AiLink == "") Open(); if (to == Ai.Computer && engine.Model == "") OpenAi(); return true; }, Pick, delegate(bool on) { return popup.Checked = on; }, Attach);
 
             // always in sight: is Word joined, what happened last, what to do next
             TableLayoutPanel both = Rows(), all = Rows();
@@ -385,13 +385,46 @@ namespace PageSetter
             return s.Save();
         }
 
+        /// <summary>Opens the page of the chosen AI. The one on this computer has none: there this leads to one that runs.</summary>
         void OpenAi()
         {
             Ai a = Ai.Chosen(engine.S);
-            string model = a.Direct ? Local.Model(a, engine.S.Model, 2000) : "";
-            if (model != "") engine.Tell(a.Name + " chalu hai (" + model + "). Word ya Excel me sawal likhein, jawab bina Copy dabaye aayega.");
-            else if (!Program.OpenAi()) engine.Tell("AI nahi khula. Browser ya uska address dekh lein.");
+            if (!a.Direct) { if (!Program.OpenAi()) engine.Tell("AI nahi khula. Browser ya uska address dekh lein."); return; }
+            if (Local.Getting) { if (Sure("Model download ho raha hai. Rokna hai?") && Local.Getting) { Local.Drop(); engine.Tell("Download ruk gaya. 'AI kholo' se wahin se aage chalega."); } return; }
+            if (seeking) return;
+            seeking = true;
+            engine.Tell(a.Name + " dhoondh raha hoon...");
+            Thread t = new Thread(delegate()                                    // Ollama takes some seconds to open
+            {
+                bool runs = a.Name == Ai.Computer && Local.Runs();
+                string model = Local.Model(a, engine.S.Model, 5000);
+                try { BeginInvoke(new MethodInvoker(delegate { try { Sought(a, model, runs); } finally { seeking = false; } })); } catch (InvalidOperationException) { }
+            });
+            t.IsBackground = true; t.Start();
         }
+
+        /// <param name="runs">Whether Ollama is running. Without a model, when there is none.</param>
+        void Sought(Ai a, string model, bool runs)
+        {
+            double gb = Native.Memory;
+            if (model != "") engine.Tell(a.Name + " chalu hai (" + model + "). Word ya Excel me sawal likhein, jawab bina Copy dabaye aayega.");
+            else if (a.Name != Ai.Computer) engine.Tell(a.Name + " jawab nahi de raha. Use chalu karein, ya uska address dekh lein.");
+            else if (runs)
+            {
+                engine.Tell("Ollama chalu hai, par usme abhi koi model nahi hai.");
+                if (Sure("Ollama chalu hai. Ab use ek model chahiye.\n\n" + Local.First + " download karein? Lagbhag " + Local.Size + " data lagega. Download Ollama karta hai, ek hi baar." +
+                    (gb >= 6 ? "" : "\n\nIs computer me RAM kam hai (" + Math.Ceiling(gb) + " GB): yeh AI yahan bahut dheema chalega. ChatGPT, Claude ya Gemini behtar rahenge."))) Local.Get(engine.Tell);
+            }
+            else
+            {
+                engine.Tell("Is computer par chalta hua AI nahi mila.");
+                if (Sure("Is computer par abhi koi AI nahi hai.\n\nOllama lagana hai? Yeh muft hai. Yes dabane par uska page khulega: wahan se download karke install karein. Phir Page Setter me 'AI kholo' dobara dabayein.\n\nLM Studio laga hai to usme Local Server chalu karein.") &&
+                    !Program.OpenAi()) engine.Tell("Page nahi khula. Browser me kholein: " + Local.App);
+            }
+        }
+
+        /// <summary>Asks the user, in front of everything: our own window may be closed. Enter, meant for the page, says no.</summary>
+        bool Sure(string what) { return MessageBox.Show(what, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2, (MessageBoxOptions)0x50000) == DialogResult.Yes; }
 
         void Changed(object sender, EventArgs e)
         {
