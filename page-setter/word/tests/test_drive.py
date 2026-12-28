@@ -62,7 +62,7 @@ def rest():
     e = Doc('Document2'); app.show(e); v = User(e); yield from until(lambda: page(e)); yield 0.6; yield from v.paste([*table([['HRMS ID', 'Quarter No'], ['20239998', '']]), P()]); yield from settled(4); app.front(e); yield 0.4; v.click(cell(e, '20239998')); yield 0.3; click(BUTTON); yield from until(lambda: grid(e)[1][1] != ''); check('abhi badli hui file bhi', grid(e)[1] == ['20239998', 'T-15/C'] and len(asked()) == n, (grid(e), news()))
 
     # the list of files
-    click('Files dekho'); w = 'Google Drive ki files - Page Setter'; yield from until(lambda: win32gui.FindWindow(None, w)); yield 1.0; h = win32gui.FindWindow(None, w); print([t for t, x, r, v in controls(h) if v]); check('files ki list khuli', seen('8 files judi hain', h), [t for t, x, r, v in controls(h)])
+    click('Files dekho'); w = 'Google Drive ki files - Page Setter'; yield from until(lambda: find(None, w)); yield 1.0; h = find(None, w); print([t for t, x, r, v in controls(h) if v]); check('files ki list khuli', seen('8 files judi hain', h), [t for t, x, r, v in controls(h)])
     win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0); yield 0.5
     if alone: app.front(e); v.click(e.main.end - 1); yield from v.line('/drive Imran Ali ka PF number'); yield from until(lambda: any('0034517' in p['text'] for p in e.dump())); show(e); check('PDF me se jawab', any('0034517' in p['text'] for p in e.dump()), news())
 

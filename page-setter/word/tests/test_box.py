@@ -3,7 +3,7 @@ from user import *
 from fakeexcel import Book, Sheet, xl
 app.windows(); xl.windows()
 answers({'stay': 60, 'rajdhani': [copy('Bharat ki rajdhani **Nayi Dilli** hai.', 6), dict(do='front', wait=0.6), copy('Yeh page ka tukda hai.', 1.5, html='<p>Yeh page ka tukda hai.</p>', source='https://chatgpt.com/c/1'), copy('Doosra jawab yeh hai.')], 'chhota karo': [copy('Chhota kiya hua paragraph.')], 'kul': [copy('Kul 60 hai.')], 'mahine': [copy(md([['Mahina', 'Din'], ['January', '31'], ['February', '28']]))]})
-def window_(): h = win32gui.FindWindow(None, 'AI se poochho'); return h if h and win32gui.IsWindowVisible(h) else 0
+def window_(): h = find(None, 'AI se poochho'); return h if h and win32gui.IsWindowVisible(h) else 0
 def write(text):
     """Clicks into its field, writes there and presses Enter."""
     f = next(h for t, h, r, v in controls(window_()) if 'EDIT' in win32gui.GetClassName(h).upper()); r = win32gui.GetWindowRect(f); at(r[0] + 20, r[1] + 12, f); yield 0.4
@@ -14,7 +14,7 @@ def place(h): return win32gui.GetWindowRect(h)
 def page_of_ai(): return next((h for h in tops() if win32gui.GetClassName(h) == 'Chrome_WidgetWin_1'), 0)
 def story():
     # the taskbar of a test Windows that has just started takes the front
-    d = Doc('Document1'); yield from until(lambda: win32gui.FindWindow('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from until(window_, 25); w = window_(); check('Word file khulte hi aaya', w, (front(), panel(), calls.get('Window.Selection get 0', 0), [win32gui.GetWindowText(h) for h in tops()]))
+    d = Doc('Document1'); yield from until(lambda: find('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from until(window_, 25); w = window_(); check('Word file khulte hi aaya', w, (front(), panel(), calls.get('Window.Selection get 0', 0), [win32gui.GetWindowText(h) for h in tops()]))
     a, b = place(w), place(d.hwnd); check('page ke kone me, Word ke andar', b[0] < a[0] and a[2] <= b[2] and b[1] < a[1] and a[3] <= b[3], (a, b)); check('likhna nahi roka: Word hi saamne', front() == 'OpusApp', front())
     check('sab AI, aur Drive', all(any(t.startswith(x) for t, h, r, v in controls(w) if v) for x in ('ChatGPT', 'Claude', 'Gemini', 'Drive', 'Aur AI')), controls(w))
     yield from u.type('Mera lekh'); yield from u.enter(); yield 1

@@ -32,6 +32,6 @@ def story():
     check('jawab aaya, doosre page ki copy nahi', x.get('Taare garam gas ke gole hain.') and x.get('Dhruv', {}).get('list') and 'kisi aur page ka text' not in t and not any('/meriai' in i for i in t), t); check('khabar me apna naam', seen('Meri AI ka jawab Word me aa gaya'), news()); uniform(d, 'apni website')
     yield from program()
     # an address that does not open: the line stays, nothing waits
-    yield from until(lambda: not win32gui.FindWindow(None, 'Meri AI')); yield 0.3
+    yield from until(lambda: not find(None, 'Meri AI')); yield 0.3
     yield from fill(LINK, 'C:\\nahi hai\\ai.exe'); yield from again(); yield from u.line('/ai suraj phir se'); yield from until(lambda: seen('nahi khula') and not d.main.marks); check('galat address: bataya', seen('Meri AI nahi khula') and not d.main.marks and '/ai suraj phir se' in texts(), news())
 run(alone() if os.environ.get('PS_DATA') == 'program' else story(), 85); finish()

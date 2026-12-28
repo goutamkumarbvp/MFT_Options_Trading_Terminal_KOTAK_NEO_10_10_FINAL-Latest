@@ -20,9 +20,9 @@ def paper(name, typed=False, picture=False):
 TITLE = 'Template ke liye Word file chunein'
 def pick(name):
     """A file, in Windows' own dialog."""
-    click('Word file se jodo'); yield from until(lambda: win32gui.FindWindow('#32770', TITLE) and any(c[0] == '&Open' and c[3] for c in controls(win32gui.FindWindow('#32770', TITLE)))); yield 0.8
-    h = win32gui.FindWindow('#32770', TITLE); send(next(c[1] for c in controls(h) if win32gui.GetClassName(c[1]) == 'Edit'), win32con.WM_SETTEXT, 0, docs + '\\' + name); click('&Open', of=h)
-    yield from until(lambda: not win32gui.FindWindow('#32770', TITLE)); yield 0.3
+    click('Word file se jodo'); yield from until(lambda: find('#32770', TITLE) and any(c[0] == '&Open' and c[3] for c in controls(find('#32770', TITLE)))); yield 0.8
+    h = find('#32770', TITLE); send(next(c[1] for c in controls(h) if win32gui.GetClassName(c[1]) == 'Edit'), win32con.WM_SETTEXT, 0, docs + '\\' + name); click('&Open', of=h)
+    yield from until(lambda: not find('#32770', TITLE)); yield 0.3
 def text(st): return [x.text for x in st.paras]
 def look(d, line):
     q = next(q for q in d.dump() if q['text'] == line); return [q[k] for k in ('font', 'size', 'align', 'left', 'first', 'bold', 'under')]
@@ -105,7 +105,7 @@ def typed():
     for i in range(20): names.append(chosen(0)); yield 0.08
     check('chunte hi: list me wahi naam raha', set(names) == {'Office'}, names); yield from settled(6); yield from choose('NOTICE', 0); yield from until(lambda: abs(h.page['LeftMargin'] - 113.4) < 0.1); yield from settled(6)
     # taken away
-    before = h.dump(); n = h.undo; click('Hatao'); yield from until(lambda: win32gui.FindWindow('#32770', 'Page Setter')); yield 0.4; q = win32gui.FindWindow('#32770', 'Page Setter'); click('&Yes', of=q); yield from until(lambda: seen('hata diya')); yield 1.2
+    before = h.dump(); n = h.undo; click('Hatao'); yield from until(lambda: find('#32770', 'Page Setter')); yield 0.4; q = find('#32770', 'Page Setter'); click('&Yes', of=q); yield from until(lambda: seen('hata diya')); yield 1.2
     check('template hataya', chosen(0) == 'Default (standard page)' and lines(0) == ['Default (standard page)', 'Office'], lines(0)); check('usse bana letter waisa hi', h.dump() == before and h.undo == n, h.undo)
     app.front(h); yield 0.5; w.click(h.main.end - 1); yield from w.line('Aage ki line, jo hatane ke baad likhi.', 40); yield 1.5; yield from settled(); check('hatane ke baad likha: letter nahi badla', h.dump()[:3] == before[:3], h.dump()); check('bataya', seen('ab nahi hai'), news())
 
@@ -123,7 +123,7 @@ def more():
     check('wapas Default: page seedha, margin standard', page(d) and d.page['Orientation'] == 0, d.page); check('wapas Default: rang aur letterhead hata', all(q['color'] == AUTO for q in d.dump() if q['text']) and text(d.head) == [''], d.dump()); uniform(d, 'wapas Default'); check('ek Ctrl+Z me wapas', once(d, n), (n, d.undo))
     # a page that is still empty does not keep a template that is not there any more
     e = Doc('Document2'); app.show(e); yield from until(lambda: page(e)); yield 0.6; yield from choose('Certificate', 0); yield from until(lambda: text(e.head)[0] != ''); check('khule khali page par laga', wide(e), e.page); yield 0.6
-    click('Hatao'); yield from until(lambda: win32gui.FindWindow('#32770', 'Page Setter')); yield 0.4; click('&Yes', of=win32gui.FindWindow('#32770', 'Page Setter')); yield from until(lambda: page(e) and text(e.head) == ['']); yield 0.6
+    click('Hatao'); yield from until(lambda: find('#32770', 'Page Setter')); yield 0.4; click('&Yes', of=find('#32770', 'Page Setter')); yield from until(lambda: page(e) and text(e.head) == ['']); yield 0.6
     check('template hataya: khali page wapas standard', page(e) and e.page['Orientation'] == 0 and text(e.head) == [''] and 'Page 1 of 1' in text(e.foot)[0] and lines(0) == ['Default (standard page)'], (e.page, text(e.head), text(e.foot), lines(0))); check('khali page: undo saaf, save ka sawal nahi', e.saved and e.undo == 0, (e.saved, e.undo))
     # the same file, then again after the user has changed it
     yield from pick('Certificate.docx'); yield from until(lambda: seen('jud gaya'), 15); yield 0.8; f.page.update(LeftMargin=141.75); f.save(docs + '\\Certificate.docx'); yield from pick('Certificate.docx'); yield from until(lambda: seen('pehle se tha'), 15); yield 0.8; print(news())

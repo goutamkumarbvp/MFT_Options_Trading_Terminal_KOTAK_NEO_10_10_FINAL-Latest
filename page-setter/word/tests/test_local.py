@@ -41,7 +41,7 @@ class Empty(Ollama):                                                            
             Empty.have = ['gemma3:4b']; s.wfile.write(b'{"status":"success"}\n')
         except OSError: pass
 def serve(kind, port): server = http.server.ThreadingHTTPServer(('127.0.0.1', port), kind); threading.Thread(target=server.serve_forever, daemon=True).start()
-def window_(): h = win32gui.FindWindow(None, 'AI se poochho'); return h if h and win32gui.IsWindowVisible(h) else 0
+def window_(): h = find(None, 'AI se poochho'); return h if h and win32gui.IsWindowVisible(h) else 0
 def write(text):
     f = next(h for t, h, r, v in controls(window_()) if 'EDIT' in win32gui.GetClassName(h).upper()); r = win32gui.GetWindowRect(f); at(r[0] + 20, r[1] + 12, f); yield 0.4
     for c in text: keys(c.upper())
@@ -56,7 +56,7 @@ def menu(button, down):
 FIX, SHORT, ENGLISH, PAGE = 1, 4, 7, 10                                          # their places in the list of the box
 def said(text): return any(v and text in t for t, h, r, v in controls(window_() or panel()))
 def story():
-    d = Doc('Document1'); yield from until(lambda: win32gui.FindWindow('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from until(window_, 25); yield from until(lambda: said('Naya page set hai')); yield 0.5        # until then it still grows
+    d = Doc('Document1'); yield from until(lambda: find('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from until(window_, 25); yield from until(lambda: said('Naya page set hai')); yield 0.5        # until then it still grows
     texts = lambda: [p['text'] for p in d.dump()]; has = lambda *x: until(lambda: all(i in texts() for i in x), 12)
     def pick(a, b=None): app.front(d); i = texts().index(a); j = texts().index(b or a); u.click(d.main.start(i) + (0 if b else 2), d.main.start(j) + 3 if b else None); return until(window_)
     # none is running: it says so, and the question stays
@@ -102,7 +102,7 @@ def more():
     # a table from a file: the text of the file goes along
     f = os.path.expandvars(r'%USERPROFILE%\Documents\Karmchari.csv'); open(f, 'w', encoding='utf-8').write('PF No.,Name\n501,Asha Devi\n'); yield from pick(f); app.front(d); yield 0.4; yield from u.line('/computer is file me kaun hai'); yield from until(lambda: len(got) > 1, 12); yield 1
     check('file ka text saath gaya', 'Karmchari.csv' in got[-1]['q'] and 'Asha Devi' in got[-1]['q'], got[-1]['q']); check('kis file se, bataya', seen('Karmchari.csv'), news())
-    g = os.path.expandvars(r'%USERPROFILE%\Documents\Photo.jpg'); open(g, 'wb').write(b'x'); click('Hatao'); yield 0.4; yield from pick(g); app.front(d); yield 0.4; n = len(got); yield from u.line('/computer photo me kya hai'); yield from until(lambda: seen('text nahi mila')); check('photo: bataya', seen("'Photo.jpg' me aisa text nahi mila") and len(got) == n and not d.main.marks, (len(got), n, d.main.marks, texts())); click('Hatao')
+    g = os.path.expandvars(r'%USERPROFILE%\Documents\Photo.jpg'); open(g, 'wb').write(b'x'); click('Hatao'); yield 0.4; yield from pick(g); app.front(d); yield 0.4; n = len(got); yield from u.line('/computer photo me kya hai'); yield from until(lambda: seen('text nahi mila') and not d.main.marks); check('photo: bataya', seen("'Photo.jpg' me aisa text nahi mila") and len(got) == n and not d.main.marks, (len(got), n, d.main.marks, texts())); click('Hatao')
     # mistakes
     SAYS['Correct the spelling and grammar in the numbered'] = ['[2] Mohan goes to school every day.']; e = Doc('Document2'); app.show(e); v = User(e); yield 0.6; yield from v.paste([P('Ram is a good boy.'), P('Mohan go to school every day.'), P()]); yield from settled(3); click('Galtiyan dekho'); yield from until(found); yield 0.5
     press('AI se bhi'); yield from until(lambda: any('AI ka sujhaav' in r[3] for r in rows()), 12); check('galtiyon ki jaanch, bina copy', any(r[1:3] == ['go', 'goes'] for r in rows()), (rows(), news())); win32gui.PostMessage(found(), win32con.WM_CLOSE, 0, 0)
@@ -116,8 +116,8 @@ def model():
     yield from choose('Computer ka AI'); click('AI kholo'); click('AI kholo'); yield from until(dialog, 12); check('AI nahi: Ollama lagane ko poocha', 'Ollama lagana hai' in asks(), asks()); yield from press_('&No'); yield 0.6; check('No: na page khula, na dobara poocha', not asked() and not dialog() and seen('chalta hua AI nahi mila'), (asked(), asks(), news()))
     if hasattr(ctypes.windll.ntdll, 'wine_get_version'): click('AI kholo'); yield from until(dialog, 12); yield from press_('&Yes'); yield from until(asked, 12); check('Yes: Ollama ka page', asked() and asked()[-1]['url'] == 'https://ollama.com/download/windows', asked()); yield 1
     # it is on the computer, but closed: it is opened. It has no model: one is offered
-    os.makedirs(HOME, exist_ok=True); shutil.copy(r'C:\Meri AI\meri-ai.exe', HOME + r'\ollama app.exe'); app.front(d); yield 0.4; yield from u.line('/computer yeh kaun hai'); yield from until(lambda: win32gui.FindWindow(None, 'Meri AI'), 15); check('band Ollama khud khula', win32gui.FindWindow(None, 'Meri AI'), news()); serve(Empty, 11434)
-    yield from until(lambda: seen('koi model nahi hai'), 15); check('sawal: model nahi, bataya', seen("Page Setter me 'AI kholo' dabayein") and not d.main.marks and any('/computer' in t for t in texts()), (news(), texts()))
+    os.makedirs(HOME, exist_ok=True); shutil.copy(r'C:\Meri AI\meri-ai.exe', HOME + r'\ollama app.exe'); app.front(d); yield 0.4; yield from u.line('/computer yeh kaun hai'); yield from until(lambda: find(None, 'Meri AI'), 15); check('band Ollama khud khula', find(None, 'Meri AI'), news()); serve(Empty, 11434)
+    yield from until(lambda: seen('koi model nahi hai') and not d.main.marks, 15); check('sawal: model nahi, bataya', seen("Page Setter me 'AI kholo' dabayein") and not d.main.marks and any('/computer' in t for t in texts()), (news(), texts()))
     click('AI kholo'); yield from until(dialog, 12); check('model ke liye poocha', 'gemma3:4b download karein' in asks() and '3.3 GB' in asks() and not Empty.pulls, asks()); yield from press_('&Yes'); yield from until(lambda: seen('% (')); check('kitna aaya, dikhta hai', seen('gemma3:4b download ho raha hai') and seen('/ 3.3 GB)') and Empty.pulls[0]['model'] == 'gemma3:4b', (news(), Empty.pulls))
     # the internet fails; again, and it comes to its end
     yield from until(lambda: seen('download nahi hua')); check('internet gaya: bataya', seen('no such host') and seen('wahin se aage chalega'), news())

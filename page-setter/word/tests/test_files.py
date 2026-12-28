@@ -32,15 +32,15 @@ def story():
     check('usi window me, file dobara nahi', a['url'] == '' and a['files'] == [] and a['q'].startswith('yeh kiska bill hai?\n'), a); yield from until(lambda: s['B3'] != ''); check('us sawal ka jawab bhi', s['B3'] == 'Ram Kumar ka.', s.rows())
 
     # that chat was closed meanwhile; a table that gets its data from a file, in Word
-    answers(says); yield from until(lambda: not win32gui.FindWindow(None, 'claude.ai - Google Chrome'), 30); app.front(d); yield from until(lambda: seen('Word se juda hai')); n = len(asked())
+    answers(says); yield from until(lambda: not find(None, 'claude.ai - Google Chrome'), 30); app.front(d); yield from until(lambda: seen('Word se juda hai')); n = len(asked())
     if seen('Hatao'): click('Hatao')
     yield 0.4; check('Hatao: file gayi', seen('File hata di') and seen('Yahan mouse se kheench kar'), news()); drop(staff, home + r'\Folder'); yield from until(lambda: seen('Staff Data.xlsx')); check('window par chhodi file judi, folder nahi', seen('Staff Data.xlsx\nHar sawal') and seen('File jud gayi'), [t for t, h, r, v in controls() if v])
     e = Doc('Document2'); app.show(e); v = User(e); yield from until(lambda: page(e)); yield 0.6; t = Table_(3); e.main.paras = [P(x, cell=(t, r, i), mark='\a') if i < 3 else P(cell=(t, r, -1), mark='\a') for r, row in enumerate((['HRMS ID', 'Name', 'PF No.', ''], ['20230011', '', '', ''])) for i, x in enumerate(row)] + [P()]; yield from settled(5)
     v.click(1); click(BUTTON); yield from waiting(n); a = asked()[-1]; check('table: data judi hui file se', a['files'] == [staff] and 'data from the attached file: "Staff Data.xlsx".' in a['q'] and 'Google Drive' not in a['q'], a['q']); yield from until(lambda: '0012345' in texts(e)); yield from settled(3); check('table bhar gayi', 'Ram Kumar' in texts(e) and '0012345' in texts(e), texts(e)); n = len(asked())
 
     # the AI does not take Ctrl+V: dragged from the small window; then the button
-    answers({**says, 'by hand': True, 'stay': 25}); app.front(e); yield 0.5; v.click(e.main.end - 1); yield from v.line('/gemini haath se file di'); yield from until(lambda: win32gui.FindWindow(None, 'gemini.google.com - Google Chrome') and seen('mouse se pakad kar')); yield 0.8
-    g = win32gui.GetWindowRect(win32gui.FindWindow(None, 'gemini.google.com - Google Chrome')); tx, ty = (g[0] + g[2]) // 2, (g[1] + g[3]) // 2
+    answers({**says, 'by hand': True, 'stay': 25}); app.front(e); yield 0.5; v.click(e.main.end - 1); yield from v.line('/gemini haath se file di'); yield from until(lambda: find(None, 'gemini.google.com - Google Chrome') and seen('mouse se pakad kar')); yield 0.8
+    g = win32gui.GetWindowRect(find(None, 'gemini.google.com - Google Chrome')); tx, ty = (g[0] + g[2]) // 2, (g[1] + g[3]) // 2
     for go in range(3):                                                         # a person tries again when the file did not come along
         r = next(c for c in controls() if 'mouse se pakad kar' in c[0])[2]; x, y = r[0] + 40, r[1] + 14; still(x, y); win32api.mouse_event(2, 0, 0, 0, 0)
         for i in range(1, 21): yield 0.05; win32api.SetCursorPos((x + (tx - x) * i // 20, y + (ty - y) * i // 20))
