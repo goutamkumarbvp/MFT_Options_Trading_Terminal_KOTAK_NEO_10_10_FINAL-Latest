@@ -127,10 +127,28 @@ namespace PageSetter
             return string.Join(", ", from.ToArray()) + (whole == null ? "" : " (whole)") + (data == null && whole == null && from.Count > 0 ? " but nothing" : "");
         }
 
+        /// <summary>Text at a place of a PDF.</summary>
+        static string At(int x, int y, string text) { return At(x, y, text, false); }
+
+        static string At(int x, int y, string text, bool apart)
+        {
+            if (!apart) return "BT /F 10 Tf " + x + " " + y + " Td (" + text + ") Tj ET ";
+            string all = "";
+            for (int i = 0; i < text.Length; i++) if (text[i] != ' ') all += At(x + 6 * i, y, text.Substring(i, 1));
+            return all;
+        }
+
+        /// <summary>What is read out of a PDF that has one page with this on it; null: only its beginning.</summary>
+        static string Sheet(string on)
+        {
+            string s = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 800 800]/Resources<</Font<</F 5 0 R>>>>/Contents 4 0 R>>endobj "
+                + "5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Courier>>endobj 4 0 obj<</Length " + (on ?? "").Length + ">>stream\n" + on;
+            if (on != null) s += "\nendstream endobj trailer<</Root 1 0 R>>";
+            return string.Join(" ", Layout.Read(Encoding.ASCII.GetBytes(s), "x.pdf").ConvertAll<string>(delegate(Page p) { return p.Table ? "[" + p.Text.Replace('\n', ';').Replace('\t', '|') + "]" : p.Text; }).ToArray());
+        }
+
         static int Main(string[] args)
         {
-            bool windows = Environment.OSVersion.Platform == PlatformID.Win32NT;        // only Windows has a reader for PDF
-            if (args.Length > 2 && args[0] == "read") return windows ? Filter.Read(args[1], args[2]) : Filter.Unknown;       // as Page Setter itself does
             const string text = "Yeh ek lamba paragraph hai jo kisi heading ke neeche aata hai, isliye uske upar wali line heading hai.";
 
             // which fonts may be replaced
@@ -221,8 +239,21 @@ namespace PageSetter
             foreach (string x in new string[] { "45,200.00|45200", "Rs. 45,200/-|45200", "5-Mar-85|05/03/1985", "0012345|0012345", "Ram  Kumar|RAM KUMAR", "T-12/A|T 12 A" }) Is("the same: " + x, Token.Same(x.Split('|')[0], x.Split('|')[1]), true);
             foreach (string x in new string[] { "45,200.00|45201", "5-Mar-85|05/04/1985", "Ram Kumar|Ram", "12/A|12/B" }) Is("not the same: " + x, Token.Same(x.Split('|')[0], x.Split('|')[1]), false);
 
+            // PDF: letters somewhere on a page, out of which lines and tables are made
+            string rows = At(50, 700, "HRMS ID") + At(150, 700, "Name") + At(300, 700, "PF No.") + At(50, 680, "20230011") + At(150, 680, "Ram Kumar") + At(300, 680, "0012345") + At(50, 660, "20230012") + At(150, 660, "Sita Devi") + At(300, 660, "0012346");
+            const string lines = "45 715 m 400 715 l S 45 695 m 400 695 l S 45 675 m 400 675 l S 45 640 m 400 640 l S 45 715 m 45 640 l S 145 715 m 145 640 l S 295 715 m 295 640 l S 400 715 m 400 640 l S ";
+            Is("PDF: lines", Sheet(At(50, 700, "Vishay: chutti") + At(50, 688, "Mahoday,") + At(62, 688 - 24, "Mujhe do din ki chutti chahiye.")), "Vishay: chutti\nMahoday,\nMujhe do din ki chutti chahiye.");
+            Is("PDF: a table without lines", Sheet(At(50, 730, "Staff list") + rows), "Staff list [HRMS ID|Name|PF No.;20230011|Ram Kumar|0012345;20230012|Sita Devi|0012346]");
+            Is("PDF: a table with lines, a cell of two lines", Sheet(lines + rows + At(150, 648, "Sharma")), "[HRMS ID|Name|PF No.;20230011|Ram Kumar|0012345;20230012|Sita Devi Sharma|0012346]");
+            Is("PDF: each letter on its own, the last row first", Sheet(At(150, 680, "Ram Kumar", true) + At(300, 680, "0012345", true) + At(150, 700, "Name", true) + At(300, 700, "PF No.", true) + At(150, 720, "Karmchari", true) + At(300, 720, "Sankhya", true)), "[Karmchari|Sankhya;Name|PF No.;Ram Kumar|0012345]");
+            Is("PDF: on its side", Sheet("0 1 -1 0 800 0 cm " + At(50, 700, "Ek") + At(50, 680, "Do")), "Ek\nDo");
+            Is("PDF: cut off, or none at all", Sheet(null) + Sheet("BT /F 10 Tf (") + Sheet("q q Q Q Q [ << /X"), "");
+
             // the user's own files, which Google Drive has on the computer
             string there = Path.Combine(Path.GetDirectoryName(typeof(Tests).Assembly.Location), "drive");
+            string[] files = Directory.GetFiles(there);
+            Array.Sort(files, string.CompareOrdinal);
+            for (int i = 0; i < files.Length; i++) File.SetLastWriteTime(files[i], new DateTime(2026, 12, 1 + i));       // of two that fit as well, the newer one comes first
             Drive.Start(there);
             for (int i = 0; i < 600 && !(Drive.Looked && Drive.Left == 0 && Drive.Places.Length > 0); i++) System.Threading.Thread.Sleep(50);
             List<string> known = new List<string>();
@@ -233,15 +264,14 @@ namespace PageSetter
                 known.Add(s1);
             }
             known.Sort(string.CompareOrdinal);
-            known.RemoveAll(delegate(string x) { return x.StartsWith("Seniority"); });
-            Is("files", string.Join("; ", known.ToArray()), "Leave Rules.docx: 184 [4]; Notes.txt: 74; Pensioners.doc: 18 [3]; Portal export.xls: [3]; Quarters.csv: [3]; Salary Nov 2026.xls: Salary[7]; Staff Data.xlsx: Staff[7] Leave[6]");
-            if (windows) Is("a PDF", Sent("Imran Ali ka PF number batao"), "Seniority List.pdf");
+            Is("files", string.Join("; ", known.ToArray()), "Leave Rules.docx: 184 [4]; Notes.txt: 74; Pensioners.doc: 18 [3]; Portal export.xls: [3]; Quarters.csv: [3]; Salary Nov 2026.xls: Salary[7]; Seniority List.pdf: 130 [4]; Staff Data.xlsx: Staff[7] Leave[6]");
+            Is("a PDF", Sent("Imran Ali ka PF number batao"), "Seniority List.pdf");
             Is("filled from the files", Found("HRMS ID|Name|PF No.|DOB|Leave;20230011||||;20230013||||;20239999||||", false), "2.2=Ram Kumar 2.3=0012345 2.4=01/04/1985 3.2=Mohan Lal Singh 3.3=0012347 3.4=20/08/1990 -20239999");
             Is("filled: for Excel", Found("PF No|Name|Date of Birth|Basic Pay;12345|||", true), "2.2=Ram Kumar 2.3=~31138~dd/mm/yyyy~01/04/1985 2.4=~45200~#,##0.00~45,200.00");
             Is("filled: from other files", Found("HRMS ID|Quarter No|UAN|Net;20230011|||", false), "2.2=T-12/A 2.3=100900000011 2.4=69156");
             Is("filled: by the name, a form", Found("Name|Mobile No.;Sunita Devi|", false) + ", " + Found("HRMS ID|20230011;Name|;Mobile|", false), "2.2=9000000012, 2.2=Ram Kumar 3.2=9000000011");
             Is("filled: from a Word file", Found("PPO No|Name|DOR;PAT/2019/00457||", false), "2.2=Shyam Bihari Prasad 2.3=31-01-2019");
-            foreach (string x in new string[] { "20230011 ka PF No. aur Date of Birth batao>Staff Data.xlsx, Salary Nov 2026.xls, Portal export.xls, Quarters.csv", "Ram Kumar ka PF number kya hai>Staff Data.xlsx", "अनीता कुमारी का मोबाइल नंबर>Staff Data.xlsx", "PAT/2019/00457 ka naam>Pensioners.doc", "maternity leave kitne din ki hoti hai>Leave Rules.docx",
+            foreach (string x in new string[] { "20230011 ka PF No. aur Date of Birth batao>Staff Data.xlsx, Salary Nov 2026.xls, Quarters.csv, Portal export.xls", "Ram Kumar ka PF number kya hai>Staff Data.xlsx", "अनीता कुमारी का मोबाइल नंबर>Staff Data.xlsx", "PAT/2019/00457 ka naam>Pensioners.doc", "maternity leave kitne din ki hoti hai>Leave Rules.docx",
                 "Diwali par nibandh likho>", "India ke sabhi PM ki list banao>", "Bihar ki rajdhani Patna me kitne log rehte hain>", "Patna ke mausam ki jaankari do>", "chutti ke liye application likho>", "50000 rupaye ka loan application likho>", "2026 me budget kitna hai>" })
                 Is("goes along: " + x.Split('>')[0], Sent(x.Split('>')[0]), x.Split('>')[1]);
             foreach (string x in new string[] { "Ram Kumar ka PF No>table(S.No.|HRMS ID|Name of Employee|P.F. Number|;1|20230011|Ram Kumar|0012345|;) Staff Data.xlsx", "casual leave ke niyam>table(Type of leave|Days|Who sanctions|;Casual leave|8|Supervisor|;) Leave Rules.docx", "Qwerty Zxcvb> ",

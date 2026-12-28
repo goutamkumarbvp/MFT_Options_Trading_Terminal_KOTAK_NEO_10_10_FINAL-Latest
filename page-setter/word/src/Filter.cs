@@ -1,4 +1,4 @@
-// The text of a PDF, a web page or an old presentation, through the reader that Windows has for its own search. It runs in a
+// The text of an RTF, an OpenDocument file or an old presentation, through the reader that Windows has for its own search. It runs in a
 // process of its own, "PageSetter.exe read": such a reader is made by others, and one that hangs or falls must take nothing with it.
 using System;
 using System.Diagnostics;

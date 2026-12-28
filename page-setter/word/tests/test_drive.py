@@ -5,12 +5,12 @@ from user import *
 from fakeexcel import Book, Sheet, xl
 app.windows(); xl.windows()
 alone = os.environ.get('PS_DATA') == 'alone'; place = r'C:\Google\My Drive' if alone else os.path.expandvars(r'%USERPROFILE%\My Drive')
-def away(): shutil.rmtree(place, True); alone and subprocess.run(['subst', 'G:', '/d'], **NONE)
-shot = os.environ.get('PS_SHOTS')
+letter = ctypes.windll.kernel32.DefineDosDeviceW                                # as "subst" does it
+def away(): shutil.rmtree(place, True); alone and letter(2, 'G:', None)
 def there():
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'drive'); os.makedirs(os.path.join(place, 'Office'))
     for f in os.listdir(here): open(os.path.join(place, 'Office', f), 'wb').write(open(os.path.join(here, f), 'rb').read())      # Wine has no CopyFile2
-    if alone: subprocess.run(['subst', 'G:', os.path.dirname(place)], **NONE)
+    if alone: letter(0, 'G:', os.path.dirname(place))
 away()
 def table(rows): t = Table_(len(rows[0])); return [x for r, row in enumerate(rows) for x in [P(c, cell=(t, r, i), mark='\a') for i, c in enumerate(row)] + [P(cell=(t, r, -1), mark='\a')]]
 def grid(d):
@@ -33,7 +33,7 @@ def story():
     yield from until(lambda: grid(d)[1][1] != '', 12); print('%.1f s' % (time.time() - t)); yield from settled(3); print(news()); g = grid(d)
     check('Word ki table seedhe Drive se bhari', g[1:3] == [['20230011', 'Ram Kumar', '0012345', '01/04/1985'], ['20230013', 'Mohan Lal Singh', '0012347', '20/08/1990']], g); check('koi AI nahi khula', not asked(), asked()); check('bataya: kitne, kahan se, kaun nahi mila', seen("6 khane bhar gaye. Data 'Staff Data.xlsx' se. Yeh nahi mile: 20239999."), news()); uniform(d, 'Drive se bhari table'); check('ek Ctrl+Z me wapas', once(d, n), (n, d.undo))
     if alone: return (yield from rest())
-    click(BUTTON); yield from waiting(0); q = asked()[-1]['q']; check('jo Drive me nahi, woh AI se', '| 20239999 |' in q and '20230011' not in q and 'my Google Drive' in q, q); yield from until(lambda: grid(d)[3][1] != ''); check('AI ke jawab se bhari', grid(d)[3] == ['20239999', 'Naya Karmchari', '0099999', '02/02/2000'], grid(d))
+    click(BUTTON); yield from waiting(0); q = asked()[-1]['q']; check('jo Drive me nahi, woh AI se', '| 20239999 |' in q and '20230011' not in q and 'my Google Drive' in q, q); yield from until(lambda: grid(d)[3][3] != ''); check('AI ke jawab se bhari', grid(d)[3] == ['20239999', 'Naya Karmchari', '0099999', '02/02/2000'], grid(d))
 
     # questions
     u.click(d.main.end - 1); app.front(d); yield 0.4; n = len(asked()); yield from u.line('/ai Ram Kumar ka PF number kya hai'); yield from waiting(n); q = asked()[-1]; print(q); check('sawal ke saath file ka data', q['q'].startswith('Ram Kumar ka PF number kya hai\n\n(Below is what my own files have') and '20230011 | Ram Kumar | 0012345' in q['q'] and 'Staff Data.xlsx' in q['q'], q); check('data link me nahi, clipboard se', q['url'] == 'https://chatgpt.com/', q['url'])
@@ -63,7 +63,6 @@ def rest():
 
     # the list of files
     click('Files dekho'); w = 'Google Drive ki files - Page Setter'; yield from until(lambda: win32gui.FindWindow(None, w)); yield 1.0; h = win32gui.FindWindow(None, w); print([t for t, x, r, v in controls(h) if v]); check('files ki list khuli', seen('8 files judi hain', h), [t for t, x, r, v in controls(h)])
-    if shot: yield 1; os.system(shot)
     win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0); yield 0.5
     if alone: app.front(e); v.click(e.main.end - 1); yield from v.line('/drive Imran Ali ka PF number'); yield from until(lambda: any('0034517' in p['text'] for p in e.dump())); show(e); check('PDF me se jawab', any('0034517' in p['text'] for p in e.dump()), news())
 

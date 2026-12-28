@@ -74,7 +74,7 @@ namespace PageSetter
         public string Near = "";                                                // and the text right before the cursor
         public int From = -1, To;                                               // text that changed and is not set yet
         public int Settle = Engine.Bits;                                        // how long it has to be quiet before new text is set
-        public long Read, Next, Took = long.MaxValue;                           // when to look at the text again for mistakes, but not before Next, as that took so long last time
+        public long Read, Next;                                                 // when to look at the text again for mistakes, but not before Next, as that takes some time in a long document
         public int Input;                                                       // when the user had last touched anything at that time
         public string Title;                                                    // its name without the folder
         public bool Ours, Pasted, Drawn;                                        // Ours: this document is already in standard; Drawn: something changed in the table the cursor is in
@@ -841,13 +841,12 @@ namespace PageSetter
                 if (d.Input != input) d.Read = Math.Min(d.Read, d.Next + 2000); // a letter that was put in the place of another is seen then
                 if (Time >= d.Due)
                 {
-                    long from = Time;
+                    long from = Time, most = 20;
                     bool more = false;
                     if (w.Doc.Yes("TrackRevisions") || w.Doc.Obj("Revisions").Int("Count") > 0) Idle("Track Changes chalu hai, isliye jaanch ruki hai.");      // what is deleted is still in the text
-                    else { more = Checker.Give(d.Name, Checker.Text(w.Doc.Obj("Content"))); Raise(); }
+                    else { string text = Checker.Text(w.Doc.Obj("Content")); most += text.Length / 1000; more = Checker.Give(d.Name, text); Raise(); }
                     d.Input = input;
-                    long took = Time - from;
-                    d.Next = Time + 20 * Math.Min(took, d.Took); d.Took = took; // Word may have been busy with something else this once
+                    d.Next = Time + 20 * Math.Min(Time - from, most);           // it does not take longer than that, unless Word was busy with something else
                     d.Read = more ? d.Next + 2000 : Time + 30000;               // once more after a new text: then the last word is finished too
                 }
                 next = Math.Min(next, d.Due - Time);

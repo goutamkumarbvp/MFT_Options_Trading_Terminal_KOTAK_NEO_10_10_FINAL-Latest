@@ -6,6 +6,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); WORD = os.path.dirname(HERE)
 OUT = os.path.abspath(sys.argv[1]); TESTS = sys.argv[2:]
 HOME = os.path.expandvars(r'%LOCALAPPDATA%\PageSetter'); EXE = os.path.join(HOME, 'PageSetter.exe'); NET = os.path.expandvars(r'%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe')
 bad = []
+for f in (sys.stdout, sys.stderr): f.reconfigure(encoding='utf-8')
 
 def tell(kind, title, text):
     """Also at the pull request itself."""
@@ -104,15 +105,15 @@ text = r.stdout.decode('utf-8', 'replace') + (run([exe], cwd=OUT).stdout.decode(
 lines = [x for x in text.splitlines() if 'FAIL' in x or 'error' in x or re.match(r'\d+ ok', x)]; ok = r.returncode == 0 and re.search(r'^\d+ ok, 0 FAIL', text, re.M)
 if not ok: bad.append('quick checks')
 tell('notice' if ok else 'error', 'Quick checks', '\n'.join(lines) or text[-3000:])
-t = time.time(); code = run([EXE, 'read', os.path.join(OUT, 'drive', 'Seniority List.pdf'), os.path.join(OUT, 'pdf.txt')]).returncode; took = time.time() - t
-pdf = open(os.path.join(OUT, 'pdf.txt'), encoding='utf-8-sig').read() if os.path.exists(os.path.join(OUT, 'pdf.txt')) else ''
-tell('notice' if 'Kiran Verma' in pdf else 'error', f'Windows reads a PDF: {took:.1f} s, exit code {code}', pdf)
-if 'Kiran Verma' not in pdf: bad.append('PDF')
+rtf, read = os.path.join(OUT, 'letter.rtf'), os.path.join(OUT, 'letter.txt'); open(rtf, 'w').write(r'{\rtf1\ansi{\fonttbl{\f0 Arial;}}\f0 Kiran Verma ka tabadla ho gaya.\par}')
+t = time.time(); code = run([EXE, 'read', rtf, read]).returncode; took = time.time() - t; ok = os.path.exists(read) and 'Kiran Verma' in open(read, encoding='utf-8-sig').read()
+tell('notice' if ok else 'error', 'The reader of Windows itself', f'{took:.1f} s, exit code {code}')
+if not ok: bad.append('RTF')
 
 os.makedirs(r'C:\Meri AI', exist_ok=True); print(run([NET, '/nologo', '/target:winexe', r'/out:C:\Meri AI\meri-ai.exe', '/r:System.Windows.Forms.dll', os.path.join(HERE, 'OwnAi.cs')]).stdout.decode('utf-8', 'replace'))
 for name in TESTS:
     script, _, data = name.partition(':'); t = name.replace(':', '_')
-    for f in ('log.txt', 'settings.txt', 'chhode.txt', 'jawab.txt'):
+    for f in ('log.txt', 'settings.txt', 'chhode.txt', 'jawab.txt', 'drive.dat'):
         if os.path.exists(os.path.join(HOME, f)): os.remove(os.path.join(HOME, f))
     for f in ('backup', 'templates'): shutil.rmtree(os.path.join(HOME, f), True)
     env = dict(os.environ, PS_OUT=OUT, PS_TEST=t, PS_DATA=data, PS_WORD='16.0', PYTHONUTF8='1', PYTHONDONTWRITEBYTECODE='1')

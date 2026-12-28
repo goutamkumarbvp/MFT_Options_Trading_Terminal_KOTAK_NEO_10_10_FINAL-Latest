@@ -196,7 +196,7 @@ namespace PageSetter
     {
         public const int Most = 6000000;                                        // letters of one sheet or text: 50,000 rows of a staff list
 
-        static readonly Regex own = new Regex(@"\.(xlsx|xlsm|xltx|xls|xlt|docx|docm|dotx|doc|dot|csv|tsv|txt|pptx)$", RegexOptions.IgnoreCase), others = new Regex(@"\.(pdf|rtf|ppt|htm|html|odt|ods)$", RegexOptions.IgnoreCase);
+        static readonly Regex own = new Regex(@"\.(xlsx|xlsm|xltx|xls|xlt|docx|docm|dotx|doc|dot|csv|tsv|txt|pptx|pdf|html?)$", RegexOptions.IgnoreCase), others = new Regex(@"\.(rtf|ppt|odt|ods)$", RegexOptions.IgnoreCase);
 
         /// <summary>Whether text can be read out of a file of this kind.</summary>
         public static bool Can(string path) { return own.IsMatch(path) || others.IsMatch(path); }
@@ -213,6 +213,7 @@ namespace PageSetter
                 f.Position = 0;
                 try
                 {
+                    if (path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return Layout.Read(All(f), Path.GetFileName(path));
                     if (n == 8 && BitConverter.ToUInt32(head, 0) == 0x04034B50) return Zipped(new Package(f), exact);
                     if (n == 8 && BitConverter.ToUInt64(head, 0) == 0xE11AB1A1E011CFD0) return Old.Read(All(f), exact);
                     return Text(All(f), path);

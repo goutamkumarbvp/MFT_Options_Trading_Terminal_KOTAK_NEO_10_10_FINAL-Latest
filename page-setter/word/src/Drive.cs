@@ -51,7 +51,7 @@ namespace PageSetter
 
         static readonly Regex junk = new Regex(@"^(?:~\$.*|\.(?!shortcut-targets-by-id$).*|\$RECYCLE\.BIN|System Volume Information|desktop\.ini|thumbs\.db|node_modules|.*\.(?:tmp|lnk|crdownload|partial))$", RegexOptions.IgnoreCase);
         static readonly Regex mine = new Regex(@"^(?:My Drive|मेरी ड्राइव|Shared drives|\.shortcut-targets-by-id)$", RegexOptions.IgnoreCase);
-        static readonly Regex sheets = new Regex(@"\.(?:xls\w?|xlt\w?|csv|tsv)$", RegexOptions.IgnoreCase), others = new Regex(@"\.(?:pdf|rtf|pptx?|html?|od[ts])$", RegexOptions.IgnoreCase);
+        static readonly Regex sheets = new Regex(@"\.(?:xls\w?|xlt\w?|csv|tsv)$", RegexOptions.IgnoreCase), others = new Regex(@"\.(?:pdf|rtf|pptx?|od[ts])$", RegexOptions.IgnoreCase);
         static readonly string cache = Path.Combine(Disk.Home, "drive.dat");
         const string mark = "Page Setter Drive 1";
 
@@ -167,7 +167,7 @@ namespace PageSetter
             if (other) Save(found);
         }
 
-        /// <summary>What is read first: lists, then what Page Setter reads itself, then the rest.</summary>
+        /// <summary>What is read first: lists, then documents, then the rest.</summary>
         static int Kind(Paper p) { return !Office.Can(p.Place) ? 3 : sheets.IsMatch(p.Name) ? 0 : others.IsMatch(p.Name) ? 2 : 1; }
 
         // ---------- where it is ----------

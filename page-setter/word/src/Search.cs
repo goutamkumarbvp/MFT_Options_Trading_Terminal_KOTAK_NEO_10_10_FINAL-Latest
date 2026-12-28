@@ -329,7 +329,7 @@ namespace PageSetter
         /// <summary>The same in Google Drive, with the best files as they are now: one may have been changed a moment ago.</summary>
         static List<Hit> Find(Query q)
         {
-            Paper[] papers = Drive.All;
+            Paper[] papers = Drive.Looked && Drive.Places.Length == 0 ? new Paper[0] : Drive.All;       // the Drive is not there just now: what we know of it may not hold any more
             List<Hit> hits = Find(q, papers);
             List<Paper> seen = new List<Paper>();
             bool other = false;
