@@ -204,6 +204,7 @@ Apni table me click karein (upar heading honi chahiye), phir likhein kya chahiye
 
 - **"Hatao"** se yeh sab wapas ho jata hai. Excel ka apna Ctrl+Z kisi program ka kaam wapas nahi leta.
 - Uske baad aapne wahan kuch badal diya ho, to us kaam ko Page Setter nahi chhedta aur bata deta hai.
+- Sheet me pehle se filter laga ho to pehle use hata dein: Excel chhupi hui rows me na formula likhta hai, na unka kram badalta hai.
 - Aisa formula nahi likha jata jo file ke bahar ya internet par jata ho.
 - AI ko table ki heading aur pehli 20 row jati hain. Formula sahi hai ya nahi, ek-do row me khud dekh lein.
 

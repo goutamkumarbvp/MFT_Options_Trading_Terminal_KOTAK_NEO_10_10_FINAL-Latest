@@ -270,11 +270,12 @@ def pick(*files):
 def md(rows): return '\n'.join('| ' + ' | '.join(r) + ' |' for r in [rows[0], ['---'] * len(rows[0]), *rows[1:]])
 def html(rows): return '<table><thead><tr>' + ''.join(f'<th>{c}</th>' for c in rows[0]) + '</tr></thead><tbody>' + ''.join('<tr>' + ''.join(f'<td>{c}</td>' for c in r) + '</tr>' for r in rows[1:]) + '</tbody></table>'
 def copy(text, wait=1.0, **more): return dict(do='copy', text=text, wait=wait, **more)
-LOCAL = os.environ.get('PS_DATA') == 'local'                                    # the answers come from an AI on this computer: for a Windows without the browser that browser.py plays
+LOCAL = 'local' in os.environ.get('PS_DATA', '')                                # the answers come from an AI on this computer: for a Windows without the browser that browser.py plays
 def answers(says):
     """{what is in the question: what the person does}, for browser.py."""
     if not LOCAL: json.dump(says, open(os.path.join(OUT, 'answers-%s.json' % os.environ['PS_TEST']), 'w', encoding='utf-8')); return
-    fakeai.SAYS.update({k: [x['text'] for x in v] for k, v in says.items()}); fakeai.serve(fakeai.Ollama, 11434)
+    if not fakeai.SAYS: fakeai.serve(fakeai.Ollama, 11434)
+    fakeai.SAYS.update({k: [x['text'] for x in v] for k, v in says.items()})
 def ai(joined='Word se juda hai'):
     """Chooses that one."""
     if LOCAL: yield from window(joined); yield from choose('Computer ka AI'); yield 1; win32gui.PostMessage(panel(), win32con.WM_CLOSE, 0, 0); yield 0.6

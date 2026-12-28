@@ -67,7 +67,7 @@ namespace PageSetter
     }
 
     /// <summary>Where the user is in it.</summary>
-    struct Spot { public int End, Start, Stop, Cursor, Picked; public bool Table; public string Near, Held; }  // length of the text, the cursor's paragraph, the cursor (-1: in a header, footnote or text box), length of the selection, the text right before the cursor, the first letters of the selection
+    struct Spot { public long Time; public int End, Start, Stop, Cursor, Picked; public bool Table; public string Near, Held; }     // when that was; length of the text, the cursor's paragraph, the cursor (-1: in a header, footnote or text box), length of the selection, the text right before the cursor, the first letters of the selection
 
     /// <summary>What is known about one open document.</summary>
     sealed class Seen
@@ -88,6 +88,7 @@ namespace PageSetter
         public string Style = "";                                               // how the text looked then, so that it is seen when the user takes it back
         public string Form = "", Gone;                                          // Form: the name of the template it follows, "" for the standard; Gone: the one it was made with, when that is not here any more
         public readonly List<string> Asked = new List<string>();                // the rows of its tables that the AI has been asked for
+        public long Noted;                                                      // when its length was asked last
         long changed = Engine.Time, begin;                                      // when its text changed last; since when text has been coming without a pause
         int came;                                                               // the letters of that
 
@@ -443,7 +444,7 @@ namespace PageSetter
             if (grown != 0)
             {
                 int fresh = grown + d.Picked;                                   // new letters
-                bool key = fresh > 0 && (pressed & 2) != 0, pasted = d.Change(Left(w.Doc, d, at.End) ? grown : fresh, last) || key;
+                bool key = fresh > 0 && (pressed & 2) != 0, pasted = d.Change(Left(w.Doc, d, at.End) ? grown : fresh, Math.Max(last, d.Noted)) || key;
                 d.Settle = (pressed & 10) != 0 ? Once : Bits;
                 if (!key && ((pressed & 1) != 0 || Setter.Back(w.Doc, at.End) && !Written(w.Doc, d, at, fresh))) { d.From = -1; d.Pasted = d.Drawn = d.All = d.Typing = false; }       // the user takes something back: leave it so
                 else if (at.Table) { d.Drawn = true; d.Pasted |= pasted; }
@@ -490,7 +491,7 @@ namespace PageSetter
             for (int wrong = 0; ; )
             {
                 Spot s = new Spot();
-                s.End = w.Doc.Obj("Content").Int("End"); s.Cursor = -1; s.Near = "";
+                s.Time = Time; s.End = w.Doc.Obj("Content").Int("End"); s.Cursor = -1; s.Near = "";
                 try
                 {
                     if (w.Sel.Int("StoryType") == 1)
@@ -523,7 +524,7 @@ namespace PageSetter
             return text.StartsWith(near, StringComparison.Ordinal) && (d.Cursor > d.Start || text.Substring(near.Length).Trim('\r') != "");       // empty lines alone: we may have taken them out
         }
 
-        static void Note(Seen d, Spot at) { d.End = at.End; d.Cursor = at.Cursor; d.Picked = at.Picked; d.Near = at.Near; d.Held = at.Held; if (at.Cursor >= 0) { d.Start = at.Start; d.Stop = at.Stop; } }
+        static void Note(Seen d, Spot at) { d.Noted = at.Time; d.End = at.End; d.Cursor = at.Cursor; d.Picked = at.Picked; d.Near = at.Near; d.Held = at.Held; if (at.Cursor >= 0) { d.Start = at.Start; d.Stop = at.Stop; } }
 
         /// <summary>This window has no document any more, or, without one, Word is closed.</summary>
         void Close(IntPtr window)
@@ -1959,9 +1960,11 @@ namespace PageSetter
             ready = null; acts.Clear();
             int done = 0;
             string not = "";
-            foreach (Act a in Act.Read(q.Answer))
+            List<Act> all = Act.Read(q.Answer), after = all.FindAll(delegate(Act a) { return a.Kind == "FILTER"; });
+            all.RemoveAll(delegate(Act a) { return a.Kind == "TEXT" || a.Kind == "FILTER"; });
+            all.AddRange(after);                                                // rows that are hidden would not be sorted, or not get a formula
+            foreach (Act a in all)
             {
-                if (a.Kind == "TEXT") continue;
                 string why;
                 try { why = x.Do(a); }
                 catch (WordBusy) { why = "Excel busy tha"; }

@@ -20,7 +20,7 @@ namespace PageSetter
         public string[] Parts;
         public string Sheet, Place, Back;                                       // where it was done, and what is there to be taken away again; Back is null when that cannot be
         public int Print, Field;                                                // how it was right after that, to see whether the user has changed something there since; for a filter: its column
-        public bool Had;                                                        // for a filter: there was one before
+        public bool Had;                                                        // for a filter: there was one before; for a column: its cells were for text
         public object[,] Were;                                                  // where each row was before the sorting
 
         string Part(int i) { return i < Parts.Length ? Parts[i].Trim().Trim('`').Trim() : ""; }
@@ -116,6 +116,11 @@ namespace PageSetter
         public Excel Rowed()
         {
             Excel x = Table();
+            W lines = x.area.Obj("Rows"), columns = x.area.Obj("Columns");
+            int left = x.wide > 1 && Free(columns.Obj("Item", 1)) ? 1 : 0;      // an empty cell beside the table was chosen: for Excel its row and column belong to it then
+            if (x.wide > 1 + left && Free(columns.Obj("Item", x.wide))) x.wide--;
+            if (x.high > 1 && Free(lines.Obj("Item", x.high))) x.high--;
+            x.wide -= left; x.area = x.area.Obj("Item", 1, 1 + left).Obj("Resize", x.high, x.wide);
             int rows = Math.Min(7, x.high), most = 0, skip = 0;
             object[] has = x.area.Obj("Resize", rows, x.wide).All("Formula");
             int[] full = new int[rows];
@@ -205,16 +210,21 @@ namespace PageSetter
             {
                 case "COLUMN":
                     if (column > 0) return "'" + a.First + "' naam ka column pehle se hai";
-                    if (Regex.IsMatch(a.Second, @"(?<![A-Za-z$])\$?" + Letters(Left + wide) + @"\$?\d", RegexOptions.IgnoreCase)) return "formula apne hi column ko dekhta hai";
+                    if ((why = Sees(a.Second)) != null) return why;
                     W all = sheet.Obj("Range", Cells(wide + 1, 1)), cells = sheet.Obj("Range", Cells(wide + 1, 2)), list = List();
                     if (!Free(all)) return "table ke daayein wala column khali nahi hai";
                     if (list != null) a.Place = list.Obj("Range").Str("Address");
-                    try { cells.Set("Formula", a.Second); } catch (WordError) { return "Excel ne formula nahi mana: " + a.Second; }
-                    if (cells.Obj("Item", 1, 1).Str("Text") == "#NAME?")        // with a function that this Excel does not have
+                    string look = cells.Str("NumberFormat");
+                    a.Had = look == "@";                                        // there a formula would stay a text; "" when only some are like that
+                    if (a.Had || look == "") cells.Set("NumberFormat", "General");
+                    try
                     {
-                        Clear(list, a.Place, cells);
-                        return "is Excel me yeh formula nahi chalta: " + a.Second;
+                        cells.Set("Formula", a.Second);
+                        if (cells.Obj("Item", 1, 1).Str("Text") == "#NAME?") why = "is Excel me yeh formula nahi chalta: " + a.Second;        // with a function that it does not have
+                        else if (Array.Exists<object>(cells.All("Formula"), delegate(object x) { return Plain(x) == ""; })) why = "filter ki wajah se chhupi rows me formula nahi gaya. Pehle filter hatayein";
                     }
+                    catch (WordError) { why = "Excel ne formula nahi mana: " + a.Second; }
+                    if (why != null) { Clear(list, a, cells); return why; }
                     W head = all.Obj("Item", 1, 1);
                     Put(head, a.First); head.Obj("Font").Set("Bold", true);
                     Fit(all.Obj("Columns").Obj("Item", 1), 40);
@@ -240,7 +250,7 @@ namespace PageSetter
                 case "SORT":
                     if (area.Str("MergeCells") != "False") return "table me jude hue (merged) khane hain, isliye kram nahi badla";
                     W beside = sheet.Obj("Range", Cells(wide + 1, 2));
-                    if (List() == null && Free(beside))                         // the numbers of the rows go along in the column beside the table for a moment: they tell the way back
+                    if (List() == null && !sheet.Yes("FilterMode") && Free(beside))        // the numbers of the rows go along in the column beside the table for a moment: they tell the way back
                     {
                         a.Were = new object[high - 1, 1];
                         for (int i = 0; i < high - 1; i++) a.Were[i, 0] = i + 1.0;
@@ -265,7 +275,7 @@ namespace PageSetter
                     double n;
                     object than = double.TryParse(value.Replace(",", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out n) ? (object)n : "=\"" + value.Replace("\"", "\"\"") + "\"";
                     data.Obj("FormatConditions").Obj("Add", 1, how, than).Obj("Interior").Set("Color", 0x9CE6FF);
-                    a.Back = data.Str("Address");
+                    a.Back = data.Str("Address"); a.Print = data.Obj("FormatConditions").Int("Count");
                     Show(null);
                     break;
                 case "SUMMARY": return Sum(a, column, Act.At(heads, a.Third));
@@ -273,12 +283,30 @@ namespace PageSetter
             return null;
         }
 
+        static readonly Regex quoted = new Regex("\"[^\"]*\""), other = new Regex(@"(?:'((?:[^']|'')+)'|(?<![\p{L}\p{M}\p{N}_.#])([\p{L}_][\p{L}\p{M}\p{N}_.]*))!((?:\$?[A-Z]{1,3})?\$?\d*(?::(?:\$?[A-Z]{1,3})?\$?\d*)?)", RegexOptions.IgnoreCase);
+
+        /// <summary>Why a formula in the column beside the table looks at a wrong place, or null. For a sheet that is not there Excel would ask the user for a file.</summary>
+        string Sees(string formula)
+        {
+            string own = sheet.Str("Name"), no = null;
+            List<string> names = new List<string>();
+            foreach (W x in sheet.Obj("Parent").Obj("Worksheets").Each()) names.Add(x.Str("Name"));
+            string here = other.Replace(quoted.Replace(formula, "\"\""), delegate(Match m)
+            {
+                string name = m.Groups[1].Value.Replace("''", "'") + m.Groups[2].Value;
+                if (!names.Exists(delegate(string x) { return x.Equals(name, StringComparison.OrdinalIgnoreCase); })) no = no ?? name;
+                return name.Equals(own, StringComparison.OrdinalIgnoreCase) ? m.Groups[3].Value : "";
+            });
+            return no != null ? "'" + no + "' naam ki sheet nahi mili" : Regex.IsMatch(here, @"(?<![A-Za-z$])\$?" + Letters(Left + wide) + @"\$?\d", RegexOptions.IgnoreCase) ? "formula apne hi column ko dekhta hai" : null;
+        }
+
         /// <summary>Takes a column beside the table away again.</summary>
         /// <param name="list">What Excel itself calls a table, or null: it takes a new column in, and has to become what it was.</param>
-        static void Clear(W list, string was, W cells)
+        static void Clear(W list, Act a, W cells)
         {
-            if (list != null && was != null) list.Do("Resize", list.Obj("Parent").Obj("Range", was));
+            if (list != null && a.Place != null) list.Do("Resize", list.Obj("Parent").Obj("Range", a.Place));
             cells.Do("ClearContents");
+            if (a.Had) cells.Set("NumberFormat", "@");
         }
 
         /// <summary>The name of the sheet, as it stands in a formula.</summary>
@@ -361,13 +389,13 @@ namespace PageSetter
                 {
                     case "COLUMN":
                         if (Print(it) != a.Print) return false;
-                        Clear(it.Obj("Item", 1, 1).Obj("ListObject"), a.Place, it);
+                        Clear(it.Obj("Item", 1, 1).Obj("ListObject"), a, it);
                         break;
                     case "CHART": sheet.Obj("ChartObjects", a.Back).Do("Delete"); break;
                     case "SORT":
                         x.area = sheet.Obj("Range", a.Place);
                         x.high = x.area.Obj("Rows").Int("Count"); x.wide = x.area.Obj("Columns").Int("Count");
-                        if (Print(x.area) != a.Print || !Free(it)) return false;
+                        if (Print(x.area) != a.Print || !Free(it) || sheet.Yes("FilterMode")) return false;       // Excel moves only the rows that are seen
                         x.Sort(it, a.Were, x.wide + 1, 1);
                         break;
                     case "FILTER":
@@ -378,7 +406,7 @@ namespace PageSetter
                     case "COLOUR":
                         W all = it.Obj("FormatConditions");
                         int n = all.Int("Count");
-                        if (n == 0) return false;
+                        if (n == 0 || n != a.Print) return false;               // the last one is the user's
                         all.Obj("Item", n).Do("Delete");
                         break;
                     case "SUMMARY":

@@ -1,5 +1,5 @@
 """The AI works in an Excel sheet: a column with a formula, a chart, sorting, a filter, colours, a summary. First the user sees it, then it is done, and it can be taken back: only what the user has not changed since.
-With "local" as data the AI is one on this computer, and there is no browser."""
+With "more" as data: with filters, other sheets and cells for text. With "local" the AI is one on this computer, and there is no browser."""
 from user import *
 from fakeexcel import Book, Sheet, xl
 app.windows(); xl.windows()
@@ -34,4 +34,26 @@ def story():
     # names that SUMIF takes for a comparison, a pattern or a date, rows without a name, and figures with a look
     g = Sheet('Umar', [['Umar', 'Fees'], ['<18', 100], ['Hall 4*6', 200], ['', 50], ['Bade', 10], ['<18', 5]]); g.looks.update({(r, 2): '#,##0.00' for r in range(2, 7)}); k4 = Book(r'C:\Data\Umar.xlsx', g); g.click('B2'); xl.open(k4); yield 1; yield from until(window_); yield from press_('Sheet par kaam'); yield 0.6; yield from write('umar'); yield from press_('Sheet me karo'); yield from until(lambda: len(k4.sheets) > 1); yield 0.6; x = k4.sheets[1]
     exact = lambda i: "=SUMPRODUCT(--('Umar'!$A$2:$A$6=%s),'Umar'!$B$2:$B$6)" % i; check('ajeeb naam aur bina naam ki rows: sahi hisaab', [x[f'{c}{r}'] for r in range(2, 7) for c in 'AB'] == ["='Umar'!$A$2", exact('A2'), "='Umar'!$A$3", exact('A3'), "='Umar'!$A$5", "=SUMIF('Umar'!$A$2:$A$6,A4,'Umar'!$B$2:$B$6)", '(khali)', exact('""'), 'Kul', '=SUM(B2:B5)'], x.cells); check('hisaab me rakam waisi hi dikhti hai', all(x.looks.get((r, 2)) == '#,##0.00' for r in range(2, 7)), x.looks)
-check('poora hua', run(story(), 170)); finish()
+
+def more():
+    answers({'What I want: bhatta': [copy('FILTER | Zila | =Patna\nCOLUMN | Bhatta | =VLOOKUP(D2,Dar!A:E,2,0) | zile ki dar\nSORT | Vetan | down', 1)], 'What I want: galat': [copy('COLUMN | Naya | =C2*Suchi!B2 | nahi', 1)], 'What I want: das': [copy('COLUMN | Das | =C2/10 | nahi', 1)],
+             'What I want: kram': [copy('SORT | Vetan | up', 1)], 'What I want: rang': [copy('COLOUR | Vetan | >45000', 1)]})
+    yield from until(lambda: find('Shell_TrayWnd', None), 5); yield 1; s = Sheet('Staff', [['HRMS ID', 'Naam', 'Vetan', 'Zila'], ['20230011', 'Ram', 40000, 'Patna'], ['20230012', 'Sita', 52000, 'Gaya'], ['20240099', 'Gita', 45000, 'Patna'], ['20240100', 'Mohan', 30000, 'Gaya']]); s.looks.update({(r, 5): '@' for r in range(1, 40)})
+    k = Book(r'C:\Data\Staff.xlsx', s, Sheet('Dar', [['Zila', 'Dar'], ['Patna', 5000], ['Gaya', 4000]])); s.click('B3'); xl.open(k); yield from ai('Excel khula hai'); xl.front(k); yield from until(window_, 25); yield 1; yield from press_('Sheet par kaam'); yield 0.6
+    names = lambda: [r[1] for r in s.rows()][1:]; empty = lambda: not any(q[1] > 4 for q in s.cells); first = ['Ram', 'Sita', 'Gita', 'Mohan']
+    def order(what): yield from until(window_); yield from write(what); yield from until(lambda: window_() and there('Sheet me karo'), 12); yield from press_('Sheet me karo'); yield from until(lambda: not there('Sheet me karo')); yield 0.4
+    # the AI names the filter first: the rows it hides get their formula and their place all the same. The cells beside the table are for text, and its formula looks at the same column in another sheet
+    yield from order('bhatta'); check('chhupne wali rows me bhi formula, aur wahi kram', names() == ['Sita', 'Gita', 'Ram', 'Mohan'] and [s[f'E{i}'] for i in range(1, 6)] == ['Bhatta', *(f'=VLOOKUP(D{i},Dar!A:E,2,0)' for i in range(2, 6))] and s.hidden == {2, 5}, (s.rows(), s.hidden, say()))
+    check('text wale khano me bhi formula chalta hai', not s.marks and s.looks[2, 5] == 'General', (s.marks, s.looks))
+    yield from press_('Hatao'); yield from until(lambda: names() == first and empty()); check('sab wapas: kram, filter, aur khane phir text ke', names() == first and empty() and s.filter is None and s.looks[2, 5] == '@', (s.rows(), s.filter, s.looks, say()))
+    yield from order('galat'); check('jo sheet nahi hai: bataya, Excel ne file nahi maangi', said("'Suchi' naam ki sheet nahi mili") and not xl.dialogs and empty(), (say(), xl.dialogs, s.rows()))
+    # the user has a filter on
+    s.filter = ['$A$1:$D$5', {4: '=Gaya'}]; s.hide(); yield from order('das'); check('filter laga ho: adhoora column nahi chhoda', said('Pehle filter hatayein') and empty() and s.looks[3, 5] == '@', (say(), s.rows()))
+    yield from order('kram'); check('filter me kram: sirf dikhti rows, aur bataya ki wapas nahi hoga', names() == ['Ram', 'Mohan', 'Gita', 'Sita'] and empty() and said("'Hatao' se wapas nahi hoga"), (s.rows(), say()))
+    s.filter = None; s.hide(); yield from order('kram'); check('bina filter: sab rows', names() == ['Mohan', 'Ram', 'Gita', 'Sita'], s.rows()); s.filter = ['$A$1:$D$5', {4: '=Gaya'}]; s.hide(); yield from press_('Hatao'); yield from until(lambda: said('kuch badal chuke hain')); check('beech me filter lagaya: rows ulti-pulti nahi hui', names() == ['Mohan', 'Ram', 'Gita', 'Sita'] and empty(), (s.rows(), say())); s.filter = None; s.hide()
+    yield from order('rang'); yield from until(lambda: s.rules); mine = dict(place='$C$2:$C$5', how=5, value=1.0); s.rules.append(mine); yield from press_('Hatao'); yield from until(lambda: said('kuch badal chuke hain')); check('beech me apna rang lagaya: wo nahi hata', mine in s.rules and len(s.rules) == 2, s.rules)
+    # only some cells are for text, and the empty column beside the table is still chosen; then a cell below it
+    das = lambda: [s[f'E{i}'] for i in range(1, 7)] == ['Das', *(f'=C{i}/10' for i in range(2, 6)), ''] and not any(q[1] > 5 or q[0] > 5 for q in s.cells); s.looks[3, 5] = '0.00'
+    yield from order('das'); check('kuch hi khane text ke: sab me formula chala, table se sata hua', das() and not s.marks, (s.rows(), s.marks)); yield from press_('Hatao'); yield from until(empty)
+    s.click('B6'); yield 0.6; yield from order('das'); check('khana table ke neeche chuna ho: khali row me kuch nahi', das(), s.rows())
+check('poora hua', run(more() if 'more' in os.environ.get('PS_DATA', '') else story(), 170)); finish()
