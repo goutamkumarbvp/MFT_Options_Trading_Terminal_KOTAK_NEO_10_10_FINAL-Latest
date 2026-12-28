@@ -353,11 +353,14 @@ namespace PageSetter
         /// <summary>Whether a window is still open.</summary>
         public static bool There(IntPtr h) { return h != IntPtr.Zero && IsWindowVisible(h); }
 
-        /// <summary>All windows of these kinds, the one used last first.</summary>
+        public static IntPtr Box, Beside;                                       // the window for questions to the AI, and the one of Word or Excel it stands beside
+
+        /// <summary>All windows of these kinds, the one used last first. While the user is in the window for questions, that is the one beside it.</summary>
         static List<IntPtr> Windows(params string[] kinds)
         {
             List<IntPtr> all = new List<IntPtr>();
             EnumWindows(delegate(IntPtr h, IntPtr l) { if (IsWindowVisible(h) && Array.IndexOf(kinds, Class(h)) >= 0) all.Add(h); return true; }, IntPtr.Zero);
+            if (FrontWindow == Box && all.Remove(Beside)) all.Insert(0, Beside);
             return all;
         }
 

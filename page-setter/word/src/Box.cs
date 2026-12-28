@@ -28,7 +28,8 @@ namespace PageSetter
         Point off;                                                              // how far the user has moved it away from its corner
         bool drive, filling, moving, held;                                      // drive: the answer is to come from the files in Google Drive, without an AI; held: Enter is still down
         string shown, last = "";                                                // the choice of AIs as it stands there; the last question
-        int asked, moved;                                                       // when that was; when anything here has gone to another place
+        int asked;                                                              // when that was
+        readonly Dictionary<Control, int> moved = new Dictionary<Control, int>();       // when each of these has come to where it is
 
         /// <param name="choose">Takes the name of the AI the user has chosen here.</param>
         /// <param name="pick">Takes the model of the AI on this computer that he has chosen.</param>
@@ -76,11 +77,12 @@ namespace PageSetter
                 clear = Push("Nayi baat", Meant(delegate { Talk.Clear(host); engine.Accept(); })));       // only what there is something to do for
             now.Margin = new Padding(0); stop.Margin = chat.Margin = none.Margin = clear.Margin = Pad(0, 0, 8, 4);
             Put(rows, now);
+            foreach (Control c in new Control[] { this, who, modes, after, tips, now, chat, none, clear }) Watch(c);
             each.Text = "Har file ke saath khulo"; each.Margin = new Padding(0);
             each.CheckedChanged += delegate { if (!filling) popup(each.Checked); };
             Put(rows, each);
             Controls.Add(rows);
-            dot = new Dot(delegate { Open(); });
+            dot = new Dot(Open);
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }      // the user may be writing
@@ -125,7 +127,7 @@ namespace PageSetter
                 Work one = x;
                 m.MenuItems.Add(one == null ? new MenuItem("-") : new MenuItem(one.Label, delegate { Ask(one); }));
             }
-            m.Show(work, new Point(0, work.Height));
+            Drop(m, work);
         }
 
         /// <summary>The AIs there is no button for.</summary>
@@ -146,8 +148,11 @@ namespace PageSetter
                     }
                 else Add(m, name == Ai.Own && engine.S.AiName != "" ? engine.S.AiName : name + (models.Length > 0 ? ": " + models[0] : ""), now == name, delegate { Take(one); });
             }
-            m.Show(below, new Point(0, below.Height));
+            Drop(m, below);
         }
+
+        /// <summary>Opens a list under a button. It belongs to the row of the button: that one stays when the button itself is made anew meanwhile, and the choice arrives.</summary>
+        static void Drop(ContextMenu m, Control below) { m.Show(below.Parent, new Point(below.Left, below.Bottom)); }
 
         static void Add(ContextMenu m, string text, bool on, EventHandler click)
         {
@@ -327,7 +332,7 @@ namespace PageSetter
                 { "Sarkari bhasha me likho", "Use the formal language of an Indian office letter." }, { "Hindi me badlo", "Translate it into simple Hindi in Devanagari script." }, { "English me badlo", "Translate it into simple English." }, { "Table bana do", "Put it into a table with headings." } };
             if (own != "") m.MenuItems.Add(new MenuItem("Jaisa box me likha hai: " + Talk.Cut(own, 40).Replace("&", "&&"), delegate { words.Text = ""; engine.Improve(own, own); }));
             for (int i = 0; i < all.GetLength(0); i++) { string label = all[i, 0], wish = all[i, 1]; m.MenuItems.Add(new MenuItem(label, delegate { engine.Improve(wish, label); })); }
-            m.Show(below, new Point(0, below.Height));
+            Drop(m, below);
         }
 
         /// <summary>What could be asked now, for where the user is.</summary>
@@ -377,7 +382,7 @@ namespace PageSetter
         {
             p.SuspendLayout();
             while (p.Controls.Count > 0) p.Controls[0].Dispose();
-            with(); moved = Environment.TickCount;
+            with();
             p.ResumeLayout(true);
             p.Visible = p.Controls.Count > 0;
         }
@@ -390,19 +395,37 @@ namespace PageSetter
             b.Text = text; b.AccessibleName = text + (on ? " (chuna hua)" : ""); b.AutoSize = true; b.AutoSizeMode = AutoSizeMode.GrowAndShrink; b.UseMnemonic = false;
             b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderColor = on ? Blue : Color.Silver; b.BackColor = on ? Blue : Color.White; b.ForeColor = on ? Color.White : Color.Black;
             b.Margin = Pad(0, 0, 4, 4);
-            if (click != null) b.Click += Meant(click);
+            if (click != null) { b.Click += Meant(click); Watch(b); }
             to.Controls.Add(b);
             return b;
         }
 
-        /// <summary>Does it only when all has stood in its place for a moment. A click right after something has moved was meant for what was there before, like the second one of a double click.</summary>
-        EventHandler Meant(EventHandler click) { return delegate(object o, EventArgs e) { int t = Environment.TickCount - moved; if (t < 0 || t > 400) click(o, e); }; }
+        /// <summary>Does it only when the button has stood in its place for a moment. A click right after that was meant for what was there before, like the second one of a double click.</summary>
+        EventHandler Meant(EventHandler click)
+        {
+            return delegate(object o, EventArgs e)
+            {
+                int came, now = Environment.TickCount;
+                for (Control c = (Control)o; c != null; c = c.Parent) if (moved.TryGetValue(c, out came) && now - came >= 0 && now - came <= 400) return;
+                click(o, e);
+            };
+        }
+
+        /// <summary>Notes from now on when this moves or comes.</summary>
+        void Watch(Control c)
+        {
+            EventHandler note = delegate { moved[c] = Environment.TickCount; };
+            note(null, null);
+            c.LocationChanged += note; c.VisibleChanged += note;
+            c.Disposed += delegate { moved.Remove(c); };
+        }
 
         // ---------- where it is ----------
         /// <summary>Asked for by the user: it comes, whatever the setting, and he can write at once.</summary>
-        public void Open()
+        public void Open() { Open(Native.OfficeWindow()); }
+
+        void Open(IntPtr h)
         {
-            IntPtr h = Native.OfficeWindow();
             if (h == IntPtr.Zero) { engine.Tell("Pehle Word ya Excel kholein."); return; }
             shut.Remove(h); wanted = h;
             if (Native.FrontWindow != h) Native.Front(h);
@@ -423,7 +446,7 @@ namespace PageSetter
         /// <summary>Stands in the lower right corner of that window, beside the page, or where the user has moved it. Without room beside our own windows it stays away, unless the user has asked for it.</summary>
         void Stand(IntPtr h)
         {
-            if (h != host) { host = h; told = "-"; if (Visible) Fresh(); off = Point.Empty; shut.RemoveAll(delegate(IntPtr x) { return !Native.There(x); }); }
+            if (h != host) { Native.Box = Handle; Native.Beside = host = h; told = "-"; if (Visible) Fresh(); off = Point.Empty; shut.RemoveAll(delegate(IntPtr x) { return !Native.There(x); }); }
             if (!Visible) Fresh();
             Rectangle r = Native.Bounds(h), all = Screen.FromHandle(h).WorkingArea;
             r.Intersect(all);
@@ -437,7 +460,7 @@ namespace PageSetter
                 at.Location = p;
             }
             if (Location != at.Location) Location = at.Location;
-            if (!Visible) { moved = Environment.TickCount; Show(); }            // the user may be about to click on what is under it
+            if (!Visible) Show();
         }
 
         /// <summary>This place, or the next one to the left where it does not cover another window of Page Setter.</summary>
@@ -464,7 +487,7 @@ namespace PageSetter
         }
 
         /// <summary>It gets higher with what it says: then upwards, so that all of it stays to be seen.</summary>
-        protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); moved = Environment.TickCount; if (Visible && host != IntPtr.Zero) Stand(host); }
+        protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); if (Visible && host != IntPtr.Zero) Stand(host); }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
@@ -479,14 +502,14 @@ namespace PageSetter
     {
         readonly List<IntPtr> away = new List<IntPtr>();                        // the windows in which the user does not want it
 
-        public Dot(MethodInvoker open) : base("Page Setter AI")
+        public Dot(Action<IntPtr> open) : base("Page Setter AI")
         {
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; BackColor = Blue; Cursor = Cursors.Hand; TabStop = false;
             ClientSize = new Size(Px(40), Px(40));
             using (System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath()) { p.AddEllipse(0, 0, Px(40), Px(40)); Region = new Region(p); }
             Paint += delegate(object o, PaintEventArgs e) { using (Font f = new Font(Font.FontFamily, 11f, FontStyle.Bold)) TextRenderer.DrawText(e.Graphics, "AI", f, ClientRectangle, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); };
             new ToolTip().SetToolTip(this, "AI se poochho (Ctrl+Alt+G). Hatane ke liye right-click.");
-            MouseUp += delegate(object o, MouseEventArgs e) { Hide(); if (e.Button == MouseButtons.Left) open(); else away.Add(host); };
+            MouseUp += delegate(object o, MouseEventArgs e) { Hide(); if (e.Button == MouseButtons.Left) open(host); else away.Add(host); };
         }
 
         IntPtr host;

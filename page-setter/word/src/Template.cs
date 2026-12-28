@@ -245,7 +245,7 @@ namespace PageSetter
             double usual = Space(doc.Obj("Styles").Obj("Item", -1).Obj("ParagraphFormat"), "After");
             Gap = Apart = usual > 0 ? usual : 8;                                // when there is no text that shows it
             if (ps.Count == 0) return;
-            string[] roles = Plan.Letter(Plan.Roles(ps, true, true, true), Letter.Parts(lines), 0);
+            string[] roles = Plan.Letter(Plan.Roles(ps, true, true, true, false), Letter.Parts(lines), 0);
             Dictionary<string, int> much = new Dictionary<string, int>();       // how many letters have this look
             Dictionary<double, int> apart = new Dictionary<double, int>(), inner = new Dictionary<double, int>();
             double tab = doc.Num("DefaultTabStop"), empty = 0, after = 0;

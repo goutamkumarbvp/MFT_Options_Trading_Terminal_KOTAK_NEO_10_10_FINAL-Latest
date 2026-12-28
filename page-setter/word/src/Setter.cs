@@ -83,6 +83,7 @@ namespace PageSetter
         bool old;                                                               // the document had a template until now, and gets the standard
         bool below;                                                             // the text to set starts right after a table
         public int Headings, Dropped;
+        public bool Headless;                                                   // the document had no headings before those of the AI came
         public bool Kept, Lost;                                                 // the letterhead was not put in, because of the user's own header; a picture of it did not come
         public bool Typing;                                                     // the user has just pressed Enter: leave empty lines above the cursor until there is text below them
 
@@ -760,7 +761,7 @@ namespace PageSetter
         /// <summary>What each paragraph is. An empty one stays at the end of the document, where the user is about to write, and between two tables: with nothing between them, Word makes them one.</summary>
         string[] Roles(List<Para> ps, int size, int cursor, bool find, bool top, bool level)
         {
-            string[] roles = Plan.Roles(ps, find, top, level);
+            string[] roles = Plan.Roles(ps, find, top, level, Headless);
             int end = ps[ps.Count - 1].End;
             below = first > 0 && doc.Obj("Range", first - 1, first).Yes("Information", 12);
             bool over = roles[ps.Count - 1] == "drop" && end < size && doc.Obj("Range", end, end).Yes("Information", 12);        // right behind this text is a table

@@ -73,11 +73,14 @@ namespace PageSetter
 
         static string Md(string s) { return Show(Answer.Markdown(s)); }
 
-        static string Roles(params string[] lines)
+        static string Roles(params string[] lines) { return Roles(false, lines); }
+
+        /// <summary>A line with ## has the style of a heading.</summary>
+        static string Roles(bool bare, params string[] lines)
         {
             List<Para> ps = new List<Para>();
-            foreach (string l in lines) { Para p = new Para(); p.Text = l; ps.Add(p); }
-            return string.Join(" ", Plan.Roles(ps, true, true, true));
+            foreach (string l in lines) { Para p = new Para(); p.Text = l.Replace("## ", ""); if (p.Text != l) p.Role = "h2"; ps.Add(p); }
+            return string.Join(" ", Plan.Roles(ps, true, true, true, bare));
         }
 
         /// <summary>The part of a letter each line belongs to, "." for none.</summary>
@@ -196,6 +199,8 @@ namespace PageSetter
             Is("title, h1", Roles("Mera Lekh", text, "1. Parichay", text, "1.1 Itihas", text), "title body h1 body h2 body");
             Is("empty lines go", Roles("Mera Lekh", "", "", text, "", "CHAPTER 2", text, ""), "title drop drop body drop h1 body drop");
             Is("a letter has no headings", Roles("To,", "The Manager", "Subject: Leave", "Dear Sir,", text, "Yours faithfully"), "body body body body body body");
+            Is("headings of its own", Roles("Mera Lekh", text, "1. Parichay", text, "## Agla kadam", text), "body body body body h2 body");
+            Is("a heading of the AI among plain ones", Roles(true, "Mera Lekh", text, "1. Parichay", text, "## Agla kadam", text), "title body h1 body h2 body");
             Is("a numbered list is no heading", Roles(text, "1. doodh", "2. chini", "3. chai"), "body body body body");
 
             // the parts of a letter

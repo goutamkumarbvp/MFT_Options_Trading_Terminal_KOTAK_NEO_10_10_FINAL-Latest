@@ -254,8 +254,9 @@ BUTTON = 'Table me data bharo'; FILE = 'Drive ki file ka naam (zaroori nahi)'
 TITLE = 'AI ke liye file chunein'
 def pick(*files):
     """Files, in Windows' own dialog."""
-    click('File jodo'); yield from until(lambda: find('#32770', TITLE)); yield 0.8
-    h = find('#32770', TITLE); send(next(c[1] for c in controls(h) if win32gui.GetClassName(c[1]) == 'Edit'), win32con.WM_SETTEXT, 0, ' '.join('"%s"' % f for f in files) if len(files) > 1 else files[0]); click('&Open', of=h)
+    field = lambda: next((c[1] for c in controls(find('#32770', TITLE) or -1) if win32gui.GetClassName(c[1]) == 'Edit'), 0)       # it comes after the window
+    click('File jodo'); yield from until(field); yield 0.8
+    h = find('#32770', TITLE); send(field(), win32con.WM_SETTEXT, 0, ' '.join('"%s"' % f for f in files) if len(files) > 1 else files[0]); click('&Open', of=h)
     yield from until(lambda: not find('#32770', TITLE)); yield 0.5
 def md(rows): return '\n'.join('| ' + ' | '.join(r) + ' |' for r in [rows[0], ['---'] * len(rows[0]), *rows[1:]])
 def html(rows): return '<table><thead><tr>' + ''.join(f'<th>{c}</th>' for c in rows[0]) + '</tr></thead><tbody>' + ''.join('<tr>' + ''.join(f'<td>{c}</td>' for c in r) + '</tr>' for r in rows[1:]) + '</tbody></table>'

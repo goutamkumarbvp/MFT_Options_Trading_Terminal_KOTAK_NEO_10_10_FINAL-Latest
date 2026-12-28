@@ -33,8 +33,11 @@ def story():
     # others have it open: first the list, then the change
     e = Doc('Saanjha.docx', 'https://firma.sharepoint.com/x'); e.main.paras = [P(x) for x in DOC]; e.others = 1; e.steps = []; app.show(e); yield from until(window_); yield 1; et = lambda: [p['text'] for p in e.dump()]; yield from press_('Page badlo'); yield 0.6; yield from write('sudhaaro'); yield from until(lambda: window_() and said('Badlaav karo'), 15)
     check('saanjhi file: pehle poocha', et() == DOC and said('Badla: Yeh line sahi'), et()); yield from press_('Badlaav karo'); yield from until(lambda: et() == NEW); check('haan ke baad badla', et() == NEW, et())
+    # an old file without headings of Word: the one that comes from the AI does not make plain text of its title
+    o = Doc('Purani.docx', r'C:\Data'); LONG = DOC[1] + ' Pichhle saal se lagbhag bees pratishat zyada, aur har mahine naye grahak jud rahe hain.'; o.main.paras = [P(DOC[0], f=dict(Size=19.0)), P(LONG), *[P(x) for x in DOC[2:]]]; o.steps = []; app.show(o); yield 2; check('phir doosri file kholi: wahi saamne rahi', win32gui.GetForegroundWindow() == o.hwnd and window_(), (front(), win32gui.GetWindowText(win32gui.GetForegroundWindow()))); yield from press_('Page badlo'); yield 0.6; yield from write('sudhaaro')
+    yield from until(lambda: o.dump()[0]['style'] == 'Title', 15); yield from settled(); p = o.dump(); check('AI ki heading aayi, purani title bani rahi', [x['text'] for x in p] == [NEW[0], LONG, *NEW[2:]] and p[0]['style'] == 'Title' and p[4]['style'].startswith('Heading'), (p, news(), asked()[-1], [t for t, h, r, v in controls(window_()) if v] if window_() else 'no box')); uniform(o, 'purani file')
     # closed: the round button brings it again
     win32gui.PostMessage(window_(), win32con.WM_CLOSE, 0, 0); dot = lambda: next((h for h in tops() if win32gui.GetWindowText(h) == 'Page Setter AI'), 0); yield from until(dot); yield 0.5; check('band: gol button aaya, likhna nahi roka', dot() and not window_() and front() == 'OpusApp', front())
     if dot(): r = win32gui.GetWindowRect(dot()); at((r[0] + r[2]) // 2, (r[1] + r[3]) // 2, dot())
-    yield from until(window_); check('gol button: box wapas', window_() and not dot())
+    yield from until(window_); check('gol button: box wapas', window_() and not dot(), (news(), front(), [(win32gui.GetWindowText(h), win32gui.GetWindowRect(h)) for h in tops()]))
 check('poora hua', run(story(), 170)); finish()
