@@ -1,10 +1,16 @@
 """With the browser of this Windows, as it is: a page of our own takes the place of the AI. Its window comes beside Word, and what its Copy button gives comes into the page."""
 import http.server, threading, winreg
+from PIL import ImageGrab
 from user import *
 app.windows()
 PAGE = '''<!doctype html><meta charset=utf-8><title>Nakal AI</title><body style="margin:0"><button style="width:100vw;height:100vh;font-size:30px" onclick="navigator.clipboard.write([new ClipboardItem({'text/plain':
-new Blob(['Bharat ki rajdhani **Nayi Dilli** hai.'],{type:'text/plain'}),'text/html':new Blob(['<p>Bharat ki rajdhani <strong>Nayi Dilli</strong> hai.</p>'],{type:'text/html'})])])">Copy</button>'''
+new Blob(['Bharat ki rajdhani **Nayi Dilli** hai.'],{type:'text/plain'}),'text/html':new Blob(['<p>Bharat ki rajdhani <strong>Nayi Dilli</strong> hai.</p>'],{type:'text/html'})})]).then(()=>document.title='copied',e=>document.title=''+e)">Copy</button>'''
 paths = []
+def clipboard():
+    """What is on it, for the log."""
+    win32clipboard.OpenClipboard()
+    try: return [win32clipboard.GetClipboardData(f) if win32clipboard.IsClipboardFormatAvailable(f) else None for f in (win32con.CF_UNICODETEXT, win32clipboard.RegisterClipboardFormat('HTML Format'))]
+    finally: win32clipboard.CloseClipboard()
 class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(s): paths.append(s.path); s.send_response(200); s.send_header('Content-Type', 'text/html; charset=utf-8'); s.end_headers(); s.wfile.write(PAGE.encode())
     def log_message(s, *a): pass
@@ -23,7 +29,7 @@ def story():
     yield from until(mine, 15); check('chhoti window me, Word ke daayein', mine(), [(win32gui.GetWindowText(h), win32gui.GetWindowRect(h)) for h in browsers()]); yield 2
     for i in range(3):
         if len(d.dump()) > 1 and 'Nayi Dilli' in str(d.dump()): break
-        r = win32gui.GetWindowRect(mine()[0]); at((r[0] + r[2]) // 2, (r[1] + r[3]) // 2, mine()[0]); yield from until(lambda: 'Nayi Dilli' in str(d.dump()), 5)
+        r = win32gui.GetWindowRect(mine()[0]); at((r[0] + r[2]) // 2, (r[1] + r[3]) // 2, mine()[0]); yield from until(lambda: 'Nayi Dilli' in str(d.dump()), 5); print([win32gui.GetWindowText(h) for h in mine()], clipboard()); ImageGrab.grab().save(os.path.join(OUT, f'beside-{i}.png'))
     yield from settled(); t = [p['text'] for p in d.dump()]; check('Copy dabate hi jawab page me', t[:2] == ['Mera lekh', 'Bharat ki rajdhani Nayi Dilli hai.'], (t, news())); uniform(d, 'jawab'); check('Word saamne aaya', front() == 'OpusApp', front())
     for h in mine(): win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0)
 run(story(), 90); server.shutdown(); finish()
