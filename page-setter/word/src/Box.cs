@@ -34,7 +34,7 @@ namespace PageSetter
         Point off;                                                              // how far the user has moved it away from its corner
         bool drive, filling, moving, held, unseen;                              // drive: the answer is to come from the files in Google Drive, without an AI; held: Enter is still down; unseen: what was said last is still to be scrolled to
         string shown, last = "";                                                // the choice of AIs as it stands there; the last question
-        int asked, tall, pieces;                                                // when that was; how high the window beside it was when the talk got its size; how many pieces the talk has
+        int asked, tall, pieces, look;                                          // when that was; how high the window beside it was when the talk got its size; how many pieces the talk has; for how long it is still looked whether its end is in sight
         readonly Dictionary<Control, int> moved = new Dictionary<Control, int>();       // when each of these has come to where it is
 
         /// <param name="choose">Takes the AI the user has chosen here.</param>
@@ -300,7 +300,7 @@ namespace PageSetter
             int room = r.Height - Px(110) - (rows.PreferredSize.Height - talk.Height) - (Height - ClientSize.Height);
             Size to = new Size(Px(Wide), Math.Max(Px(70), Math.Min(need, Math.Min(Px(420), room))));
             if (talk.Size == to) return;
-            unseen |= AtEnd;                                                    // with less room the end would go out of sight
+            if (AtEnd) { unseen = true; look = 4; }                             // with less room the end would go out of sight
             talk.Size = to;
         }
 
@@ -518,7 +518,8 @@ namespace PageSetter
             if (h != host) { Native.Box = Handle; Native.Beside = host = h; told = "-"; before = engine.Count; off = Point.Empty; if (Visible) Fresh(); shut.RemoveAll(delegate(IntPtr x) { return !Native.There(x); }); }
             if (!Visible) Fresh();
             Rectangle r = Native.Bounds(h), all = Screen.FromHandle(h).WorkingArea;
-            if (r.Height != tall) Grow();
+            if (r.Height != tall) { Grow(); Down(); }
+            if (look > 0 && --look % 2 == 0 && Visible && !AtEnd) Native.Bottom(talk.Handle);        // Windows may still have scrolled for the size it had before
             r.Intersect(all);
             Point p = new Point(r.Right - Width - Px(24) + off.X, r.Bottom - Height - Px(52) + off.Y);
             p = new Point(Math.Max(all.Left, Math.Min(p.X, all.Right - Width)), Math.Max(all.Top, Math.Min(p.Y, all.Bottom - Height)));
