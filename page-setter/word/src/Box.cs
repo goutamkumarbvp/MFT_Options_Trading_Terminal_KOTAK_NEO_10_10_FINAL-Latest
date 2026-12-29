@@ -269,7 +269,7 @@ namespace PageSetter
         void Down() { if (unseen && talk.Visible) { unseen = false; Native.Bottom(talk.Handle); } }
 
         /// <summary>Whether the end of the talk is in sight. When the user reads further up, that stays.</summary>
-        bool AtEnd { get { return talk.GetPositionFromCharIndex(talk.TextLength).Y < talk.Height; } }
+        bool AtEnd { get { return Native.Below(talk.Handle) < talk.Font.Height; } }
 
         void Write(string text, Color colour) { talk.SelectionStart = talk.TextLength; talk.SelectionColor = colour; talk.AppendText(text); }
 
@@ -523,7 +523,7 @@ namespace PageSetter
             r.Intersect(all);
             Point p = new Point(r.Right - Width - Px(24) + off.X, r.Bottom - Height - Px(52) + off.Y);
             p = new Point(Math.Max(all.Left, Math.Min(p.X, all.Right - Width)), Math.Max(all.Top, Math.Min(p.Y, all.Bottom - Height)));
-            if (moving) return;
+            if (moving || Visible && Pressed()) return;                         // what the user presses stays under the mouse
             Rectangle at = Beside(new Rectangle(p, Size), h);
             if (at.Left < all.Left)                                             // no room beside them
             {

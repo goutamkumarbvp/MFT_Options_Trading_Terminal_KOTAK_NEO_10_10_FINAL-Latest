@@ -333,6 +333,15 @@ namespace PageSetter
         /// <summary>Scrolls a text to its end.</summary>
         public static void Bottom(IntPtr h) { PostMessage(h, 0x115, new IntPtr(7), IntPtr.Zero); }
 
+        [DllImport("user32.dll")] static extern bool GetScrollInfo(IntPtr h, int bar, int[] info);
+
+        /// <summary>How far below what is in sight a text still goes, as its scroll bar has it. 0: its end is in sight.</summary>
+        public static int Below(IntPtr h)
+        {
+            int[] all = { 28, 7, 0, 0, 0, 0, 0 };                               // SCROLLINFO: its size, what is asked for, the lowest, the highest, the page, the place
+            return GetScrollInfo(h, 1, all) ? Math.Max(0, all[3] - all[4] - all[5]) : 0;
+        }
+
         /// <summary>The program a window belongs to, as "chrome".</summary>
         public static string Owner(IntPtr h)
         {

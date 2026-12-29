@@ -11,8 +11,8 @@ answers({'lambi baat': [copy(''.join(MANY), 1)], 'What we have said before': [co
 if LOCAL: fakeai.SAYS['lambi baat'] = [y for x in MANY for y in (x, 0.1)]
 def press(text, t):
     """Presses a button that long. All places where it stood meanwhile."""
-    place = lambda: [r for x, h, r, v in controls(window_()) if x == text and v]; h, r = next((h, r) for x, h, r, v in controls(window_(), True) if x == text and v); seen = [r]
-    still((r[0] + r[2]) // 2, (r[1] + r[3]) // 2); win32api.mouse_event(2, 0, 0, 0, 0)
+    place = lambda: [r for x, h, r, v in controls(window_()) if x == text and v]; r = next(r for x, h, r, v in controls(window_(), True) if x == text and v)
+    still((r[0] + r[2]) // 2, (r[1] + r[3]) // 2); win32api.mouse_event(2, 0, 0, 0, 0); yield 0.1; seen = place()                # until then the box may still grow
     for i in range(int(10 * t)): yield 0.1; seen += [x for x in place() if x not in seen]
     win32api.mouse_event(4, 0, 0, 0, 0); return seen
 def story():
@@ -54,7 +54,7 @@ def story():
     if LOCAL: yield from until(lambda: said('3. Yeh baat')); r = yield from press('Page badlo', 1.2); yield from until(lambda: said('Page me kya badalna hai')); check('dabaya hua button wahin raha', len(r) == 1 and said('Page me kya badalna hai'), (r, say()))
     yield from until(lambda: said('40. Yeh baat'), 25); yield 1.5; h, r = next((h, r) for t, h, r, v in controls(window_()) if v and 'RICH' in cls(h).upper()); first, lines = send(h, 0xCE, 0, 0), send(h, 0xBA, 0, 0)       # EM_GETFIRSTVISIBLELINE, EM_GETLINECOUNT
     b, w = win32gui.GetWindowRect(window_()), win32gui.GetWindowRect(o.hwnd)
-    check('lambi baat: jagah li, ant dikhta hai', (r[3] - r[1] > 400 or b[1] - w[1] < 70) and lines >= 41 and lines - first <= (r[3] - r[1]) / 13, (r, first, lines, b, w, [(c[0][:12], c[2]) for c in controls(window_()) if c[3]])); r = yield from press('Nayi baat', 0.8); yield from until(lambda: not talk(window_()), 4); check('Nayi baat: khali', len(r) == 1 and not talk(window_()), (r, say()))
+    check('lambi baat: jagah li, ant dikhta hai', (r[3] - r[1] > 400 or b[1] - w[1] < 70) and lines >= 41 and lines - first <= (r[3] - r[1]) / 13, (r, first, lines, win32gui.GetScrollInfo(h, 1), send(h, 0x115, 7, 0), send(h, 0xCE, 0, 0), win32gui.GetScrollInfo(h, 1), b, w, [(c[0][:12], c[2]) for c in controls(window_()) if c[3]])); r = yield from press('Nayi baat', 0.8); yield from until(lambda: not talk(window_()), 4); check('Nayi baat: khali', len(r) == 1 and not talk(window_()), (r, say()))
     # the letters of an old Hindi font say nothing to an AI
     k = Doc('Kruti.docx', r'C:\Data'); k.main.paras = [P('dfhVy vkSj fgUnh', f=dict(Name='Kruti Dev 010'))]; app.show(k); yield 2; n = len(asked()); yield from press_('Saaransh'); yield from until(lambda: said('purana font')); check('Kruti Dev: bataya, AI ko nahi bheja', said('Kruti Dev jaisa purana font hai') and len(asked()) == n, (say(), asked()[n:]))
 check('poora hua', run(story(), 200)); finish()
