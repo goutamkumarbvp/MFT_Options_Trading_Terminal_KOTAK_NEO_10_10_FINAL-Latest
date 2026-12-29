@@ -443,8 +443,8 @@ namespace PageSetter
             }
             if (grown != 0)
             {
-                int fresh = grown + d.Picked;                                   // new letters
-                bool key = fresh > 0 && (pressed & 2) != 0, pasted = d.Change(Left(w.Doc, d, at.End) ? grown : fresh, Math.Max(last, d.Noted)) || key;
+                int fresh = grown + d.Picked, letters = Left(w.Doc, d, at.End) ? grown : fresh;       // new letters
+                bool key = fresh > 0 && (pressed & 2) != 0, pasted = d.Change(letters, Math.Max(last, d.Noted)) || key || !touched && letters >= 30;       // without a key nobody types so much
                 d.Settle = (pressed & 10) != 0 ? Once : Bits;
                 if (!key && ((pressed & 1) != 0 || Setter.Back(w.Doc, at.End) && !Written(w.Doc, d, at, fresh))) { d.From = -1; d.Pasted = d.Drawn = d.All = d.Typing = false; }       // the user takes something back: leave it so
                 else if (at.Table) { d.Drawn = true; d.Pasted |= pasted; }

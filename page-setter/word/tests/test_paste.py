@@ -59,8 +59,16 @@ def story():
     def table(a): t = Table_(2); return [P(a + str(r) + str(c), cell=(t, r, c), f=dict(Name='Verdana', Size=9.0), mark='\a') for r in range(2) for c in (0, 1, -1)]
     v.click(x.main.end - 1); yield from v.line('SALARY SHEET'); yield 1; yield from v.paste(table('pehli ')); yield from settled(4); check('table ke upar likhi line: heading bani', [p['style'] for p in x.dump() if p['text'] == 'SALARY SHEET'] == ['Heading 1'], x.dump()); yield from v.enter(); yield from v.enter(); yield 1; yield from v.paste(table('doosri ')); yield from settled(4)
     show(x); check('do table alag rahi', tables(x) == 2, x.dump()); uniform(x, 'do table')
-    # Word was slow with a new document, and a short paste comes in the moment after its page was set: nobody types that fast, so the empty line below it goes
-    slow = lambda *a: time.sleep(0.03); app.hooks.append(slow); y = Doc('Document3'); app.show(y); v = User(y); yield from until(lambda: page(y), 20); n = -1
-    while n != sum(calls.values()): n = sum(calls.values()); yield 0.15
-    app.hooks.remove(slow); yield from v.paste([P('Chhota paste.', f=dict(Name='Verdana', Size=9.0)), P(), P('Doosri line yahan.', f=dict(Name='Verdana', Size=9.0)), P()]); yield from until(lambda: [p['text'] for p in y.dump()] == ['Chhota paste.', 'Doosri line yahan.', '']); yield from settled(4); show(y); uniform(y, 'dheema Word, chhota paste')
-run(story(), 120); finish()
+    # a short paste without a key, as with Word's own button: nobody types that fast, so the empty line below it goes. First in the moment after Word was slow with a new document,
+    # then when nothing has been touched for so long that Word is asked only once a second, as when an AI plugin in Word has been thinking
+    touch = lambda: [win32api.keybd_event(0x10, 0, up, 0) for up in (0, 2)]; slow = lambda *a: time.sleep(0.03)
+    def short(name, what, wait):
+        y = Doc(name); app.show(y); v = User(y); yield from until(lambda: page(y), 20); yield from wait()
+        yield from v.paste([P('Chhota paste.', f=dict(Name='Verdana', Size=9.0)), P(), P('Doosri line yahan.', f=dict(Name='Verdana', Size=9.0)), P()]); yield from until(lambda: [p['text'] for p in y.dump()] == ['Chhota paste.', 'Doosri line yahan.', '']); yield from settled(4); show(y); uniform(y, what)
+    def slowly():
+        n = -1
+        while n != sum(calls.values()): n = sum(calls.values()); yield 0.15
+        app.hooks.remove(slow); touch()
+    def nobody(): touch(); yield 31
+    app.hooks.append(slow); yield from short('Document3', 'dheema Word, chhota paste', slowly); yield from short('Document4', 'der se kuch chhua nahi, chhota paste', nobody)
+run(story(), 170); finish()
