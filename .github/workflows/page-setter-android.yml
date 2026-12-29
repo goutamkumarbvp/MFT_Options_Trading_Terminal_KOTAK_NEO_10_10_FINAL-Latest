@@ -34,7 +34,7 @@ jobs:
           set -o pipefail; node --version
           # Maven Central refuses for a while when it is asked too much (429): only then once more, each time from where it had come to
           for wait in 30 60 120 0; do
-            JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew -q --console=plain :app:assembleRelease :app:lintRelease :ai:assembleDebug 2>&1 | tee "$RUNNER_TEMP/build.txt" && exit 0
+            JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew -q --console=plain :app:assembleRelease :app:assembleTrial :app:lintRelease :ai:assembleDebug 2>&1 | tee "$RUNNER_TEMP/build.txt" && exit 0
             [ $wait -gt 0 ] && grep -q 'Received status code 429' "$RUNNER_TEMP/build.txt" || exit 1
             sleep $wait
           done

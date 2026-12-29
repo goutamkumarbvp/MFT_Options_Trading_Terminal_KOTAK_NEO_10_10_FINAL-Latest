@@ -18,4 +18,4 @@ export function wanted(grid, asked, { settings, files }) {
   return new Question(text, ai(settings.ai, settings), { rows: names });
 }
 
-export const NOTABLE = (name) => name + ' ke is jawab me table nahi hai. Usse kahein ki file dekhkar wahi table bhar kar de, phir us jawab ke neeche Copy dabayein.';
+export const NOTABLE = ({ to: { name }, how }) => name + (how === 'direct' ? ' ke jawab me table nahi hai. Dobara poochhein.' : ' ke is jawab me table nahi hai. Usse kahein ki file dekhkar wahi table bhar kar de, phir us jawab ke neeche Copy dabayein.');

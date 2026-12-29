@@ -30,7 +30,7 @@ jobs:
           - tests: new_page typing paste letter old_file documents
           - tests: grammar wide_table closed window template:typed template:more copilot:local acts:local acts:more-local
           - tests: own_ai:program speed trouble long drive:alone local:alone local:more local:model local:table
-          - tests: account:alone account:excel-alone
+          - {tests: 'account:alone account:excel-alone', setup: Page-Setter-Setup.exe}
           - {tests: 'beside letter window template:typed speed', setup: Page-Setter-Setup.exe}
     steps:
       - uses: actions/checkout@v7

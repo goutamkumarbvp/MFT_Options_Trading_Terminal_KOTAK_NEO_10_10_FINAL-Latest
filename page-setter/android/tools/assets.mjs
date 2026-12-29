@@ -38,7 +38,7 @@ function rules(file) {
 export function assets(to) {
   cpSync(join(here, '../web'), to, { recursive: true });
   mkdirSync(join(to, 'rules'), { recursive: true });
-  for (const f of ['Grammar', 'Spelling', 'Letter', 'Answer', 'Standard', 'Template', 'Checker', 'Grid', 'Excel', 'Ai']) writeFileSync(join(to, 'rules', f.toLowerCase() + '.js'), rules(f + '.cs'));
+  for (const f of ['Grammar', 'Spelling', 'Letter', 'Answer', 'Standard', 'Template', 'Checker', 'Grid', 'Excel', 'Ai', 'Acts']) writeFileSync(join(to, 'rules', f.toLowerCase() + '.js'), rules(f + '.cs'));
   for (const f of readdirSync(windows)) if (f.startsWith('words-')) cpSync(join(windows, f), join(to, 'rules', f));
 }
 

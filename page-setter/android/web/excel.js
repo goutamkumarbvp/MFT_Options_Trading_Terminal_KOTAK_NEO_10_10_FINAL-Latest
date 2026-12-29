@@ -35,7 +35,7 @@ export function jump(sheet, r, c, down, right) {
 }
 
 /** The table that a cell is in. Among empty cells only a part of it is near, so it is looked for from the full ones beside and above it too: from the ID, or a heading, all of it is. */
-function around(sheet, r, c) {
+export function around(sheet, r, c) {
   let best = region(sheet, r, c);
   for (const [down, right] of [[0, -1], [0, 1], [-1, 0]]) for (let i = 0, at = [r, c]; i < FAR && at; i++, at = jump(sheet, ...at, down, right)) {
     if (holds(best, ...at) && !bare(sheet, ...at)) continue;

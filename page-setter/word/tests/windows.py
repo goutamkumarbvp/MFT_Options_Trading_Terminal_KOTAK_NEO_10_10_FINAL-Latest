@@ -49,6 +49,12 @@ def by_bat():
         yield from (f'--- {took:.1f} s, exit code {code}', text.strip(), check('taiyar ho raha hai: sirf pehli baar', ('taiyar ho raha hai' in text) != again), check('Word nahi mila: bataya', 'Word nahi mila' in text and code == 1, text), check('window khuli', opened('Page Setter')))
         if not again: picture('run-all')
 
+def show(names, most=9):
+    """Pictures of the screen, as text in the log."""
+    from PIL import Image
+    for f in sorted(glob.glob(os.path.join(OUT, names + '.png')))[:most]:
+        b = io.BytesIO(); Image.open(f).convert('RGB').save(b, 'JPEG', quality=60); b = base64.b64encode(b.getvalue()).decode(); print('@@@', os.path.basename(f)); print(*(b[i:i + 1000] for i in range(0, len(b), 1000)), '@@@', sep='\n', flush=True)
+
 def until(known, most=30):
     end = time.time() + most
     while not known() and time.time() < end: time.sleep(0.1)
@@ -105,7 +111,7 @@ said = []
 try:
     for line in by_setup() if SETUP else by_bat(): said.append(line)
 except (Exception, SystemExit) as e: said.append(check('bina ruke poora hua', False, repr(e))); picture('stopped')
-tell('error' if bad else 'notice', 'Setup' if SETUP else 'RUN-ALL.bat', '\n'.join(said))
+tell('error' if bad else 'notice', 'Setup' if SETUP else 'RUN-ALL.bat', '\n'.join(said)); show('setup-*' if SETUP else 'run-all*')
 subprocess.run([EXE, 'quit'], timeout=30)
 
 exe = os.path.join(OUT, 'tests.exe'); src = os.path.join(WORD, 'src'); shutil.copy(os.path.join(HERE, 'answer.md'), OUT); shutil.copytree(os.path.join(HERE, 'drive'), os.path.join(OUT, 'drive'))
@@ -135,7 +141,5 @@ for name in TESTS:
     ok = re.search(r'^\d+ ok, 0 FAIL', text, re.M) and 'Traceback' not in text
     if not ok: bad.append(t)
     tell('notice' if ok else 'error', f'{t}: {time.time() - start:.0f} s', '\n'.join(x[:1500 if x.startswith('FAIL') or 'Error' in x else 300] for x in text.splitlines() if re.match(r'ok|FAIL|\d+ ok|log', x) or 'Error' in x or 'Traceback' in x or not ok)[-3900:])
-    for f in [] if ok else sorted(glob.glob(os.path.join(OUT, f'fail-{t}-*.png')))[:4]:       # the screen at that moment, as text in the log
-        from PIL import Image
-        b = io.BytesIO(); Image.open(f).convert('RGB').save(b, 'JPEG', quality=60); b = base64.b64encode(b.getvalue()).decode(); print('@@@', os.path.basename(f)); print(*(b[i:i + 1000] for i in range(0, len(b), 1000)), '@@@', sep='\n', flush=True)
+    show(f'seen-{t}-*'); ok or show(f'fail-{t}-*', 4)
 print('bad:', bad); sys.exit(bool(bad))

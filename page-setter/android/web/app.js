@@ -1,5 +1,6 @@
-// The app: its screens, the document that is open, and what belongs to all documents: settings, templates, files. Everything stays on the phone.
-import { OWNAI, ai, ownWord } from './ai.js';
+// The app: its screens, the document that is open, and what belongs to all documents: settings, templates, files. All of it stays on the phone; only a question to an AI goes out, with the files that the user adds to it.
+import { GPT, OWNAI, ai, ownWord } from './ai.js';
+import { begin, signOut, state, watch } from './account.js';
 import { Asking } from './asking.js';
 import { WordFile } from './docx.js';
 import { write } from './docx-write.js';
@@ -32,13 +33,14 @@ class App {
   doc; screen; dirty = false; took = 0; came = 0; writing = Promise.resolve();
 
   async start() {
-    const info = this.info = await phone('start');
+    const [info] = await Promise.all([phone('start'), begin()]);
+    this.info = info;
     this.store = new Store(info.texts);
     document.documentElement.style.setProperty('--letters', String(Math.min(1.3, Math.max(0.85, info.letters || 1))));
     this.asking = new Asking(this);
     const was = this.asking.open?.doc ?? (info.again ? this.store.settings.open : '');                       // the phone had closed the app while the user was in the AI, or in another one
     this.bars();
-    on('back', () => this.back()); on('pause', () => { this.save(); this.store.flush(); }); on('focus', () => begun.then(() => this.focus())); on('given', (x) => begun.then(() => this.given(x))); on('dark', (yes) => document.documentElement.classList.toggle('dark', yes)); on('keys', (up) => this.keys(up));
+    on('back', () => this.back()); on('pause', () => { this.asking.out(); this.save(); this.store.flush(); }); on('focus', () => begun.then(() => this.focus())); on('given', (x) => begun.then(() => this.given(x))); on('dark', (yes) => document.documentElement.classList.toggle('dark', yes)); on('keys', (up) => this.keys(up));
     this.home();
     document.body.classList.add('ready');
     this.store.letters();
@@ -67,6 +69,7 @@ class App {
     const set = (id, picture, says, work) => { const b = $(id); b.append(icon(picture)); b.setAttribute('aria-label', says); b.title = says; b.addEventListener('click', work); };
     set('help', 'help', 'Kaise chalayein', () => this.help()); set('settings', 'settings', 'Settings', () => this.settings());
     set('back', 'back', 'Wapas', () => this.back()); set('undo', 'undo', 'Undo', () => this.screen?.undo()); set('redo', 'redo', 'Redo', () => this.screen?.redo()); set('more', 'more', 'Aur', () => this.more());
+    $('ask').append(icon('ai'), 'AI se poochho: likho, badlo, baat karo'); $('ask').addEventListener('click', () => this.asking.sheet()); $('ask').addEventListener('mousedown', (e) => e.preventDefault());
     for (const id of ['undo', 'redo']) $(id).addEventListener('mousedown', (e) => e.preventDefault());
     $('name').addEventListener('click', () => this.rename(this.doc));
     $('news').addEventListener('click', () => { $('news').hidden = true; });
@@ -157,7 +160,7 @@ class App {
   }
 
   /** The document has changed: it is written soon. */
-  changed() { this.dirty = true; clearTimeout(this.soon); this.soon = setTimeout(() => this.save(), Math.max(SOON, 15 * this.took)); this.titled(); }
+  changed() { this.asking.wrote(); this.dirty = true; clearTimeout(this.soon); this.soon = setTimeout(() => this.save(), Math.max(SOON, 15 * this.took)); this.titled(); }
 
   /** Writes the open document into the app's folder. */
   save() {
@@ -270,6 +273,7 @@ class App {
 
   /** The user is back. */
   async focus() {
+    this.asking.back();
     await this.asking.look();
     const { out } = this;
     if (!out) return;
@@ -379,12 +383,17 @@ class App {
     const own = h('div', { class: 'own' }, field('Naam', name), field('Website link', link, 'Website link se hi sawal leti ho to link aise likhein: example.com/?q={sawal}'), button('Phone ka app chuno', async () => { const a = await this.asking.apps(); if (a) { name.value = a.name.slice(0, 24); link.value = 'app:' + a.app; store.change({ aiName: name.value, aiLink: link.value }); this.fresh(); } }, { icon: 'phone' }));
     const show = (id) => { own.hidden = id !== OWNAI; }, part = (id, title, ...kids) => h('section', { id: 'set-' + id }, h('h3', {}, title), kids);
     show(settings.ai);
+    const account = h('div', {}), fill = () => account.replaceChildren(...state.on ? [h('p', { class: 'label' }, 'ChatGPT ka jawab seedha'), h('p', {}, `Sign in hai${state.mail && ': ' + state.mail}.`),
+      ...state.models.length > 1 ? [choice([['', 'Apne aap'], ...state.models], state.models.some(([id]) => id === settings.model) ? settings.model : '', (model) => store.change({ model }), 'ChatGPT ka model')] : [],
+      button('Sign out', async () => { if (await sure('ChatGPT se sign out karein? Uske baad jawab Copy se aayega.', 'Haan, sign out')) this.tell(await signOut().then((told) => told ? 'Sign out ho gaya.' : 'Is phone se sign out ho gaya. Internet nahi tha, isliye chatgpt.com ki Settings me bhi Page Setter ko hata dein.', (e) => e.message)); })] : [this.asking.offer(GPT, true)]);
+    fill();
     const d = sheet('Settings',
       part('page', 'Page', toggle('Likhte aur paste karte hi apne aap set karo', settings.auto, change('auto')), this.margins(), h('p', { class: 'label' }, 'Letter ka format'), this.templateList(), row('add', 'Word file se template jodo', () => { d.close(); this.learn(); }, 'Aapka purana letter: uska letterhead, margin aur format')),
-      part('ai', 'AI: jawab kaun de', this.asking.chooser(show), own, h('p', { class: 'label' }, 'Sawal kahan khule'), choice([['auto', 'Apne aap'], ['app', 'AI ka app'], ['web', 'Browser']], settings.way, (way) => store.change({ way }), 'Sawal kahan khule'), h('p', { class: 'hint' }, 'AI me aapka apna account chalta hai. Google Drive bhi wahin jodi jati hai.')),
+      part('ai', 'AI: jawab kaun de', this.asking.chooser(show), own, account, h('p', { class: 'label' }, 'Sawal kahan khule'), choice([['auto', 'Apne aap'], ['app', 'AI ka app'], ['web', 'Browser']], settings.way, (way) => store.change({ way }), 'Sawal kahan khule'), h('p', { class: 'hint' }, '"Apne aap" me, sign in hone par, ChatGPT ka jawab seedha yahin aata hai. AI me aapka apna account chalta hai. Google Drive bhi wahin jodi jati hai.')),
       part('proof', 'Grammar aur spelling', toggle('Likhte hi galtiyan jaancho', settings.proof, change('proof'), 'English, Hindi, Hinglish. Internet ke bina')),
       part('more', 'Aur', row('font', 'Font jodo (.ttf)', () => this.choose('font', 'pick', { types: ['*/*'] }), 'Jaise Kruti Dev, agar aapke paas uski file hai'), row('old', 'Purani copy kholo', () => { d.close(); this.copies(); }), row('help', 'Kaise chalayein', () => { d.close(); this.help(); })),
-      h('p', { class: 'hint' }, `Page Setter ${this.info.version}. Aapki files isi phone me rehti hain.`));
+      h('p', { class: 'hint' }, `Page Setter ${this.info.version}. Aapki files isi phone me rehti hain. AI ko sirf aapka sawal, uske saath judi file, aur jis page ya table par kaam ho uska text jata hai.`));
+    d.addEventListener('close', watch(fill));
     if (at) d.querySelector('#set-' + at)?.scrollIntoView();
   }
   async font(f) {
@@ -398,6 +407,8 @@ class App {
     sheet('Kaise chalayein',
       part('Page set karna', '"Naya Word page" dabayein aur likhein ya paste karein. Margin, heading, line aur paragraph ki doori apne aap set hoti hai.', 'Pasand na aaye to Undo dabayein.', 'Purani file kholne par kuch nahi badalta. "Set karo" dabayein, ya nayi line likhein: tab poori file set hogi, aur pehle uski copy rakhi jayegi.'),
       part('AI se poochna', `Nayi line par likhein: /ai Diwali par nibandh likho, aur Enter dabayein. Seedha bhi: /gpt /claude /gemini${own ? ' /' + own : ''}`, 'AI khulega. Sawal bhejein, aur jawab ke neeche Copy dabayein.', 'Page Setter par wapas aayein: jawab page me aakar set ho jata hai.'),
+      part('Bina Copy ke jawab (ChatGPT Plus ya Pro)', 'Settings > AI me "Sign in with ChatGPT" dabayein aur browser me ijazat dein.', 'Ab ChatGPT ka jawab apne aap page ya sheet me aata hai. "Hatao" se wapas, "Aise badlo" se dobara.', 'Google Drive ke sawal phir bhi ChatGPT ke app me khulte hain, kyunki Drive wahin juda hai.'),
+      part('AI ka box', 'File ke upar "AI se poochho" dabayein.', '"Page me likho": naya text. "Baat karo": sirf jawab, file me kuch nahi badalta. "Page badlo": AI khud page badalti hai.', 'Text chunkar box kholein: galtiyan, Hindi, English, sarkari bhasha, chhota ya lamba, ek tap me.', 'Excel me "Sheet par kaam": naya column, kram, filter, rang aur hisaab.'),
       part('Table bharna (Google Drive ya file se)', 'Table me upar heading likhein: HRMS ID, Name, PF No. ... Har row me sirf ID likhein.', 'Table me tap karke "Table me data bharo" dabayein.', 'AI ke jawab ke neeche Copy dabayein aur wapas aayein. Sirf khali khane bharte hain. Asli file se milaan kar lein.'),
       part('PDF, photo ya file se sawal', 'AI > "File jodo" dabakar file chunein.', 'Sawal likhein. File sawal ke saath AI ko jati hai.'),
       part('Letter ka format (template)', 'Page > "Word file se template jodo" dabakar apna purana letter chunein.', 'Ab naye page usi format me set honge. Wapas chahiye to "Default" chunein.'),

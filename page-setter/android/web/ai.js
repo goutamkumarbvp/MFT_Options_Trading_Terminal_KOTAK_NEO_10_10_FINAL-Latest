@@ -1,8 +1,10 @@
-// The AIs a question can go to, and how their answer is known. The app itself never goes online: the question opens in the app or on the page
-// of that AI, with the user's own account, and the answer comes back through the Copy button. The rules are those of Ai.cs of Page Setter for Windows.
+// The AIs a question can go to, and how their answer is known. The question opens in the app or on the page of that AI, with the user's own account,
+// and the answer comes back through the Copy button; from ChatGPT it comes right here when he has signed in, see account.js. The rules are those of Ai.cs of Page Setter for Windows.
 import * as R from './rules/ai.js';
 import * as grid from './rules/grid.js';
+import { Order, line as ACT } from './rules/acts.js';
 import { isOpinion } from './checker.js';
+import { isEdits } from './edits.js';
 import { named } from './grid.js';
 import { every } from './text.js';
 
@@ -14,7 +16,7 @@ const known = {
   'Google Gemini': { home: 'https://gemini.google.com/app', app: 'com.google.android.apps.bard' },            // Google has no link that does it
 };
 export const NAMES = [...Object.keys(known), R.Own];
-export const OWNAI = R.Own;
+export const OWNAI = R.Own, GPT = R.Gpt;
 
 /** What the user gave as the address of his own AI: "app:its.package" for an app on this phone, else a link. */
 function address(s) {
@@ -48,7 +50,8 @@ const escape = (s) => [...s].map((c) => c > '\x7f' && !/[\s\p{Cc}]/u.test(c) || 
 /** The page of an AI with the question filled in, or undefined when it has none or the question is too long for a link. */
 export function page({ link }, question) { const url = link?.replace(every(R.place), () => escape(question)); return url?.length < 2000 ? url : undefined; }
 
-const flat = (s) => s.replace(/\s+/g, ' ').trim();
+const PAST = 8000;                                                              // letters of what was said before
+const flat = (s) => s.replace(/\s+/g, ' ').trim(), cut = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 
 /** A question that waits for its answer. It is kept as JSON, for the phone may close the app while the user is in the AI. */
 export class Question {
@@ -68,9 +71,21 @@ export class Question {
 
   static of(m, settings) { const to = m && called(m[1], settings); return to ? new Question(m[2].trim(), to) : undefined; }
 
+  /**
+   * A talk in the box: the answer is only shown there. open: the text of the document that is open; past: what was said before, [{ ask, answer }]. prompt: all that the AI gets.
+   */
+  static talk(text, to, { open = '', sheet, past = [] } = {}) {
+    let before = '';
+    for (const { ask, answer } of past.slice(-3).reverse()) { const more = `\nI: ${cut(ask, 200)}\nYou: ${cut(answer, PAST)}`; if (before.length + more.length < PAST) before = more + before; }
+    const prompt = text + (before && '\n\nWhat we have said before:' + before) + `\n\n(${open ? 'The text of the file that is open stands below. Copy names, numbers and dates exactly as they stand there, and never guess one that is missing. ' : ''}Reply in the language of the question. Write only the answer itself, right here in the chat, not in a file, canvas or artifact.)` +
+      (open && `\n\nThe ${sheet ? 'Excel sheet' : 'document'} that is open:\n${open}`);
+    return new Question(text, to, { talk: true, prompt });
+  }
+
   /** The question as the AI gets it. Without these words some put a long answer in a file or a side page, where its Copy button is another one. */
   get full() {
     if (this.read || this.rows) return this.text;
+    if (this.prompt) return this.prompt + (this.files ? `\n\n(Use the attached ${named(this.files)} If you cannot read one of them, say so.)` : '');
     return `${this.text}\n\n(${this.files ? 'Use the attached ' + named(this.files) + ' If you cannot read one of them, say so. ' : ''}Reply in the language of the question. Write only the answer itself, right here in the chat, not in a file, canvas or artifact.` +
       (this.sheet ? ' It goes into an Excel sheet: give lists and figures as a table with headings, anything else in short lines.' : '') + ')';
   }
@@ -79,6 +94,8 @@ export class Question {
   isAnswer(text) {
     if (!text) return false;
     if (this.read) return !text.includes(R.proof) && isOpinion(text);
+    if (this.edits) return isEdits(text);
+    if (this.acts) return !text.includes(Order.slice(0, 60)) && ACT.test(text);
     if (this.rows) return text.trim() !== '' && !text.includes(grid.Begin);
     const t = flat(text);
     return t !== '' && !flat(this.full).includes(t) && !/^https?:\/\/\S+$/.test(t);

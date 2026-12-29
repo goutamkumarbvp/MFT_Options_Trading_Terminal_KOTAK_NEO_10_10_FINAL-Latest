@@ -56,6 +56,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -64,7 +65,7 @@ import org.json.JSONObject;
 public class Bridge {
     static final String HOME = "https://pagesetter.invalid/";                   // an address that nobody can have; load() answers it
     private static final Object LATER = new Object();                           // the answer comes by itself
-    private static final Set<String> FAR = new HashSet<>(Arrays.asList("take", "save"));
+    private static final Set<String> FAR = new HashSet<>(Arrays.asList("take", "save", "account", "signin", "signout", "hear", "pages"));
     private static final int NOTE = 1;
     private static final String CHANNEL = "answers", PIECE = "piece", HELD = "held";                             // in the cache: files that come in pieces, and one that waits until the user has chosen its place
     private static final int GRANT = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
@@ -78,7 +79,10 @@ public class Bridge {
     private JSONObject given;                                                   // from another app, before the page was there
     private volatile boolean there;                                             // the page is
 
-    Bridge(MainActivity app) { this.app = app; }
+    private static Account account;                                             // one for as long as the app runs: its key can be renewed only once
+    private static volatile Bridge now;                                         // the one of the window that is there
+
+    Bridge(MainActivity app) { this.app = app; now = this; }
 
     // ---------- the page ----------
     @JavascriptInterface public void call(int id, String name, String json) {
@@ -125,6 +129,13 @@ public class Bridge {
             case "save": save(Uri.parse(a.getString("uri")), whole(a)); return null;
             case "takes": return takes(a);
             case "apps": return apps();
+            case "account": account().warm(); return account().state();
+            case "signin": try { account().signIn(); } finally { app.web.postDelayed(this::front, 1200); } return account().state();       // the page in the browser has told how it went
+            case "stop": account().cancel(); return null;
+            case "signout": return account().signOut();
+            case "hear": return hear(a);
+            case "hush": account().hush(a.getInt("n")); return null;
+            case "pages": return Pictures.pages(Files.my(app, a.getString("file")));
             default:
         }
         app.runOnUiThread(() -> { try { ask(id, name, a); } catch (Exception e) { failed(id, e); } });
@@ -190,6 +201,39 @@ public class Bridge {
 
     /** Gives the page something it has not asked for: at once, or when it is there. */
     private void give(JSONObject x) { work.execute(() -> { if (there) say("given", x); else given = x; }); }
+
+    // ---------- ChatGPT ----------
+    private Account account() {
+        synchronized (Bridge.class) {
+            if (account != null) return account;
+            Vault vault = new Vault(app.getApplicationContext());
+            String version = "";
+            try { version = app.getPackageManager().getPackageInfo(app.getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { Log.w("PageSetter", e); }
+            return account = new Account(new Account.Phone() {
+                @Override public String load() { return vault.load(); }
+                @Override public void keep(String text) { vault.keep(text); }
+                @Override public void open(String address) throws Exception {
+                    FutureTask<Void> t = new FutureTask<>(() -> { now.browse(address); return null; });
+                    now.app.runOnUiThread(t); t.get();
+                }
+                @Override public void changed(JSONObject state) { now.say("account", state); }
+                @Override public void log(String text, Throwable why) { Log.w("PageSetter", text, why); }
+            }, app.getString(R.string.openai), app.getString(R.string.openai_api), version);
+        }
+    }
+
+    /** Closes the tab of the browser that lies over this app. */
+    private void front() { if (!app.isFinishing() && !app.hasWindowFocus()) try { app.startActivity(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (RuntimeException e) { Log.w("PageSetter", e); } }
+
+    /** Asks ChatGPT. photos: { file, page }: files of the app; page: of a PDF. */
+    private JSONObject hear(JSONObject a) throws Exception {
+        int n = a.getInt("n");
+        List<String> photos = new ArrayList<>();
+        JSONArray from = a.getJSONArray("photos");
+        for (int i = 0; i < from.length(); i++) { JSONObject p = from.getJSONObject(i); File f = Files.my(app, p.getString("file")); photos.add(p.has("page") ? Pictures.page(f, p.getInt("page")) : Pictures.photo(f)); }
+        try { return new JSONObject().put("text", account().ask(n, a.optString("model"), a.getString("text"), photos, a.optBoolean("free"), text -> now.say("heard", new JSONArray(Arrays.asList(n, text))))); }
+        catch (Account.Refused e) { return new JSONObject().put("problem", e.getMessage()).put("code", e.code).put("status", e.status); }
+    }
 
     // ---------- the app's own files ----------
     private JSONObject start() throws Exception {
@@ -441,7 +485,7 @@ public class Bridge {
                 switch (action) {
                     case "app.pagesetter.PAGE": x.put("make", "docx"); break;
                     case "app.pagesetter.SHEET": x.put("make", "xlsx"); break;
-                    case Intent.ACTION_VIEW: case Intent.ACTION_EDIT: if (i.getData() == null) return; keep(i.getData()); x.put("open", about(i.getData(), write)); break;
+                    case Intent.ACTION_VIEW: case Intent.ACTION_EDIT: if (i.getData() == null || "pagesetter".equals(i.getData().getScheme())) return; keep(i.getData()); x.put("open", about(i.getData(), write)); break;
                     case Intent.ACTION_PROCESS_TEXT: x.put("text", "" + i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)); break;
                     case Intent.ACTION_SEND: case Intent.ACTION_SEND_MULTIPLE: {
                         JSONArray files = new JSONArray();

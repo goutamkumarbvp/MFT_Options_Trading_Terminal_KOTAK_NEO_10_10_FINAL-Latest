@@ -33,12 +33,13 @@ def start(*text):
     return d, u, lambda: [p['text'] for p in d.dump()]
 
 def story():
-    d, u, texts = yield from start(); check('box: sign in karne ko kaha', there(SIGN) and said('Jawab bina Copy dabaye'), say()); keep('mera purana copy')
+    d, u, texts = yield from start(); check('box: sign in karne ko kaha', there(SIGN) and said('Jawab bina Copy dabaye'), say()); shot('1-box'); keep('mera purana copy')
     # signing in: in the browser, and back
     yield from press_(SIGN); yield from until(lambda: 'authorize' in str(gpt.calls), 25); check('browser khula', 'auth.openai.com/api/accounts/authorize' in gpt.calls, (gpt.calls, news(), asked()))
     yield from until(lambda: heard('ChatGPT jud gaya'), 15); check('jud gaya, kis account se', heard('ChatGPT jud gaya: asha@example.com'), (window_() and say(), news(), gpt.wrong)); check('OpenAI ke niyam poore', not gpt.wrong, gpt.wrong)
     if not ALONE: p = asked()[-1]['page']; check('browser me: jud gaya, wapas jaayein', p and p[0] == 200 and 'ChatGPT Page Setter se jud gaya' in p[2] and 'code' not in p[2], p)
     k = open(data(), 'rb').read(); check('chaabi band karke rakhi', not any(x.encode() in k or x.encode('utf-16-le') in k for x in [*gpt.keys, *gpt.renew, 'asha@example.com']), k[:60])
+    shot('2-browser')
     if ALONE: close(); app.front(d)
     yield from until(window_); check('box wapas, ab poochha nahi', window_() and not there(SIGN), (window_() and say(), front())); n = len(pages())
     # a question in the box: the answer comes into the page
@@ -47,11 +48,11 @@ def story():
     check('na browser, na Copy', len(pages()) == n and clip() == 'mera purana copy', (pages(), clip())); q = gpt.got[-1]; check('sawal: pehla model, web, aaj ki tareekh', q['model'] == 'gpt-5.5' and q['web'] and q['reasoning'] == dict(effort='low') and time.strftime('%Y') in q['instructions'] and 'Write only the answer itself' in q['q'], q)
     # on the page itself; and long: what there is so far can be read, the user goes on writing
     app.front(d); u.click(d.main.end - 1); yield from u.enter(); yield from u.line('/gpt phoolon par ek line'); yield from until(lambda: 'Phool sundar hote hain.' in texts(), 15); yield from settled(); check('/gpt: jawab usi jagah', 'Phool sundar hote hain.' in texts() and not any('/gpt' in x for x in texts()), texts())
-    u.click(d.main.end - 1); yield from write('lamba nibandh likho'); t = time.time(); yield from until(lambda: said('Shuru shabd')); print('first words after', round(time.time() - t, 2), 's'); check('likhte likhte dikhta hai', said('Shuru shabd') and said('likh raha hai') and said('Roko'), say())
+    u.click(d.main.end - 1); yield from write('lamba nibandh likho'); t = time.time(); yield from until(lambda: said('Shuru shabd')); print('first words after', round(time.time() - t, 2), 's'); check('likhte likhte dikhta hai', said('Shuru shabd') and said('likh raha hai') and said('Roko'), say()); shot('3-answer')
     MINE = 'Main tab tak apna kaam karta raha.'; yield from u.type(MINE, 14); yield from until(lambda: any(x.startswith('Shuru shabd') for x in texts()), 15); yield from settled(3); check('dono poore', MINE in texts() and 'Shuru ' + 'shabd ' * 16 + 'ant.' in texts(), texts())
     # only talk; where the facts are from can be opened
     e = Doc('Report.docx', r'C:\Data'); e.main.paras = [P(x) for x in DOC]; e.steps = []; app.show(e); v = User(e); yield from until(window_); yield 1; et = lambda: [p['text'] for p in e.dump()]
-    yield from press_('Baat karo'); yield 0.6; yield from write('jansankhya kitni'); yield from until(lambda: said('146 crore')); check('baat: jawab box me, srot ke saath', said('Lagbhag 146 crore (Census).') and said('https://example.org/census') and et() == DOC, (say(), et()))
+    yield from press_('Baat karo'); yield 0.6; yield from write('jansankhya kitni'); yield from until(lambda: said('146 crore')); check('baat: jawab box me, srot ke saath', said('Lagbhag 146 crore (Census).') and said('https://example.org/census') and et() == DOC, (say(), et())); shot('4-talk')
     yield from write('chhota sawal'); yield from until(lambda: said('Chhota jawab.')); check('pichhli baat yaad', '146 crore' in gpt.got[-1]['q'], gpt.got[-1]['q'])
     # work on the page itself: only that text goes, and nothing is looked up for it. The user goes on writing above it meanwhile
     yield from press_('Page badlo'); yield 0.6; n = len(gpt.got); yield from write('sudhaaro'); yield from until(lambda: len(gpt.got) > n); app.front(e); v.click(len(DOC[0])); yield from v.type(' Naya.', 14); yield from until(lambda: 'Yeh line sahi likhi hai.' in et(), 15); yield from settled(); check('page khud badla, upar likhte hue bhi', [x for x in et() if x] == [DOC[0] + ' Naya.', DOC[1], 'Yeh line sahi likhi hai.'], (et(), news())); q = gpt.got[-1]; check('iske liye web nahi', not q['web'] and 'instructions' not in q, q)
@@ -61,7 +62,7 @@ def story():
         check('Drive ka sawal: website par, wajah batayi', len(gpt.got) == m and 'Google Drive website par hi dikhta hai' in w and 'Copy dabayein' in w and pages()[-1]['url'].startswith('https://chatgpt.com/?q='), (w, pages()[-1])); yield from until(lambda: 'Drive se: 30 din ki chhutti.' in et(), 15); yield from settled(); check('uska jawab bhi aaya', 'Drive se: 30 din ki chhutti.' in et(), et())
     # signed out while an answer comes: nothing is waited for any more. Here and at OpenAI
     app.front(e); yield from until(window_); yield from press_('Baat karo'); yield 0.6; n, was = len(gpt.got), et(); yield from write('kahani sunao'); yield from until(lambda: len(gpt.got) > n and there('Roko')); check('jawab aa raha hai', there('Roko'), say())
-    yield from window(); check('mukhya window: jawab ka intezaar', seen('Intezaar band karo'), news()); check('mukhya window: kaunsa account', seen('ChatGPT juda hai: asha@example.com') and seen('Kitna use hua'), news()); n = len(gpt.renew); click('Sign out'); yield from until(lambda: not gpt.renew); check('sign out: OpenAI ko bhi bataya', n == 1 and not gpt.renew and seen('sign out ho gaya'), (gpt.renew, news())); app.front(e); yield from until(lambda: window_() and there(SIGN)); yield from until(lambda: not there('Roko'), 4); check('sign out: adhoora sawal bhi band', not there('Roko') and et() == was, (say(), news(), et())); check('phir se sign in karne ko kaha', there(SIGN) and not os.path.getsize(data()) > 700, say())
+    yield from window(); check('mukhya window: jawab ka intezaar', seen('Intezaar band karo'), news()); check('mukhya window: kaunsa account', seen('ChatGPT juda hai: asha@example.com') and seen('Kitna use hua'), news()); shot('5-window'); n = len(gpt.renew); click('Sign out'); yield from until(lambda: not gpt.renew); check('sign out: OpenAI ko bhi bataya', n == 1 and not gpt.renew and seen('sign out ho gaya'), (gpt.renew, news())); app.front(e); yield from until(lambda: window_() and there(SIGN)); yield from until(lambda: not there('Roko'), 4); check('sign out: adhoora sawal bhi band', not there('Roko') and et() == was, (say(), news(), et())); check('phir se sign in karne ko kaha', there(SIGN) and not os.path.getsize(data()) > 700, say())
     yield from press_('Baad me'); yield 0.8; check('Baad me: ab nahi poochhta', not there(SIGN), say())
     if not ALONE: n = len(pages()); yield from write('website se'); yield from until(lambda: len(pages()) > n, 12); check('bina sign in: website, pehle jaisa', len(pages()) > n, news())
     check('sab niyam ke hisaab se', not gpt.wrong, gpt.wrong)

@@ -49,11 +49,11 @@ def show(doc):
     for p in doc.dump(): print(' ', {k: v for k, v in p.items() if not (k in ('cell', 'list', 'left', 'before', 'back') and not v or k == 'back' and v == AUTO)})
 
 good = []; bad = []
-def shot():
-    """The screen as it is now, for whoever looks why a check has failed."""
+def shot(name=None):
+    """The screen as it is now: to be looked at, or for whoever looks why a check has failed."""
     try:
         from PIL import ImageGrab
-        ImageGrab.grab().save(os.path.join(OUT, 'fail-%s-%d.png' % (os.environ['PS_TEST'], len(bad))))
+        ImageGrab.grab().save(os.path.join(OUT, 'seen-%s-%s.png' % (os.environ['PS_TEST'], name) if name else 'fail-%s-%d.png' % (os.environ['PS_TEST'], len(bad))))
     except (ImportError, OSError): pass
 def check(what, ok, more=''):
     if not ok: shot()
