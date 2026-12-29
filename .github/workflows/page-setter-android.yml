@@ -38,7 +38,8 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH" JAVA_HOME="$JAVA_HOME_21_X64" ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir "$ANDROID_AVD_HOME"
-          (yes || true) | sdkmanager "$IMAGE" emulator platform-tools > /dev/null
+          get() { (yes 2> /dev/null || true) | sdkmanager "$IMAGE" emulator platform-tools > /dev/null; }
+          get || { sleep 20; get; } || { sleep 60; get; }      # a large download, which now and then arrives broken
           echo no | avdmanager create avd -n phone -k "$IMAGE" -d pixel_6
           printf 'hw.ramSize=3072\ndisk.dataPartition.size=4G\nhw.keyboard=no\nhw.camera.back=emulated\n' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.txt" 2>&1 &
