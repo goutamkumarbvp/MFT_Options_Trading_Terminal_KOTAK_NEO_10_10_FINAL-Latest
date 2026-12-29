@@ -74,7 +74,7 @@ def uniform(doc, what):
         gap = 8.0 if i and ps[i - 1]['cell'] else 0.0
         if (p['before'], p['after'], p['line'], p['size']) != (gap, 8.0, 18.0, size): wrong.append(p)
         if not fonts <= {'Times New Roman', 'Consolas'}: wrong.append((p, fonts))
-    check(what + ': sab uniform', not wrong, wrong[:3])
+    check(what + ': sab uniform', not wrong, (wrong[:3], [p['text'][:40] for p in ps][-8:], news()))
 
 def tables(doc): return len({id(p.cell[0]) for p in doc.main.paras if p.cell})
 

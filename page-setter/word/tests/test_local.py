@@ -46,6 +46,13 @@ def story():
     t = texts(); check('usi pal likha: line nahi tooti', 'Likhte likhte rahe.' in t and t[t.index('Likhte likhte rahe.') + 1] == 'Usi pal ka jawab.' and not app.hooks, (t, app.hooks))
     u.click(d.main.end - 1); n = len(got); yield from u.line('/computer upar likhte'); yield from until(lambda: len(got) > n); u.click(d.main.start(texts().index('Likhte likhte rahe.')) + 19); yield from u.type(' Aur li', 14); slip('Delete', 'k'); slip('InsertFile', 'h'); yield from has('Neeche ka jawab.'); yield from u.type('a.', 14); yield from settled(3)
     t = texts(); check('upar likha: sawal ki jagah jawab', 'Likhte likhte rahe. Aur likha.' in t and 'Neeche ka jawab.' in t and not any('upar likhte' in x for x in t) and not app.hooks, (t, app.hooks)); uniform(d, 'usi pal likhne ke baad')
+    # letters above it while the answer that has come in is being set: no empty line is left behind it
+    seen = []
+    def late(ob, name, kind, args):
+        if seen or (ob.T, name) == ('Range', 'InsertFile'): seen.append(name)
+        if len(seen) in (3, 9): tap(); u.put('x')
+    SAYS['set hote hue'] = [2, 'Aakhri jawab.']; u.click(d.main.end - 1); n = len(got); yield from u.line('/computer set hote hue'); yield from until(lambda: len(got) > n); u.click(d.main.start(texts().index('Usi pal ka jawab.')) + 17); app.hooks.append(late)
+    yield from has('Aakhri jawab.'); yield from settled(3); yield 1.5; app.hooks.remove(late); t = texts(); check('set hote hue upar likha', 'Aakhri jawab.' in t and 'Usi pal ka jawab.xx' in t, t); uniform(d, 'set hote hue likhne ke baad')
     marks = dict(d.main.marks); yield from write('kabhi nahi'); yield from until(lambda: said('likh raha hai')); click('Roko', of=window_()); yield from until(lambda: said('Rok diya')); n = len(texts()); yield 1.5; check('roka: kuch nahi aaya, AI bhi ruka', len(texts()) == n and d.main.marks == marks and not got[-1]['whole'] and not said('Roko '), (texts(), got[-1]['whole'], d.main.marks, marks))
     yield from write('bhaari sawal'); yield from until(lambda: said('RAM kam hai')); check('memory kam: bataya', said('RAM kam hai') and d.main.marks == marks, ([t for t, h, r, v in controls(window_() or panel()) if v], got[-1]['q'][:60], d.main.marks))
     # one question after the other, with the cursor left where it is: the answers stand in that order

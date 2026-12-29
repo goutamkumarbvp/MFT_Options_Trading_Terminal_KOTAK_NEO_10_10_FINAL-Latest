@@ -213,7 +213,7 @@ namespace PageSetter
                 more.Click += delegate { Others(more); };
             }
             filling = true; each.Checked = s.Popup; filling = false;
-            bool said = Say();
+            Say();
             Join(); Modes(); After(); Tips();
             page.Visible = mode == Mode.Chat && !drive;
             clear.Visible = told != "";
@@ -225,15 +225,15 @@ namespace PageSetter
                 (engine.Count != before || q != null ? engine.News : "Jawab isi file me aayega, jahan cursor hai.");
             chat.Visible = Native.There(Browser.Window);
             rows.ResumeLayout(true);
-            if (said) Grow();
+            Grow();                                                             // not only when there is something new: what stands around the talk may have come or gone
             ResumeLayout(true);
             Down();
         }
 
         bool Sheets { get { return Native.IsExcel(host); } }
 
-        /// <summary>Writes what was said beside this file. False when that stands there already.</summary>
-        bool Say()
+        /// <summary>Writes what was said beside this file, unless it stands there already.</summary>
+        void Say()
         {
             List<string> all = new List<string>();                              // who is speaking, and what is said
             foreach (Turn t in Talk.Of(host))
@@ -246,14 +246,14 @@ namespace PageSetter
                 all.Add(t.Question.To.Name + ": "); all.Add(!t.Ended ? text == "" ? "..." : text : !stays ? t.Note : text + (t.Note == "" ? "" : "\n" + t.Note));
             }
             string now = string.Join("\n", all.ToArray());
-            if (now == told) return false;
+            if (now == told) return;
             string more = all.Count == pieces && now.StartsWith(told, StringComparison.Ordinal) ? now.Substring(told.Length) : "";       // an answer that is just being written: only what is new
             told = now; pieces = all.Count;
             if (more != "")
             {
-                unseen |= talk.GetPositionFromCharIndex(talk.TextLength).Y < talk.Height;        // when the user reads further up, that stays
+                unseen |= AtEnd;
                 Write(more, Color.Black);
-                return true;
+                return;
             }
             unseen = true;
             talk.Clear();
@@ -263,11 +263,13 @@ namespace PageSetter
                 Write(all[i + 1] + (i + 2 < all.Count ? "\n" : ""), Color.Black);
             }
             talk.Visible = now != "";
-            return true;
         }
 
         /// <summary>Goes to what was said last. A window that is not there does not scroll, so then it is done when it comes.</summary>
         void Down() { if (unseen && talk.Visible) { unseen = false; Native.Bottom(talk.Handle); } }
+
+        /// <summary>Whether the end of the talk is in sight. When the user reads further up, that stays.</summary>
+        bool AtEnd { get { return talk.GetPositionFromCharIndex(talk.TextLength).Y < talk.Height; } }
 
         void Write(string text, Color colour) { talk.SelectionStart = talk.TextLength; talk.SelectionColor = colour; talk.AppendText(text); }
 
@@ -297,7 +299,9 @@ namespace PageSetter
             if (engine.Open != null) need += 5 * one - need % (5 * one);        // by some lines at once while an answer is being written: what is above it moves each time
             int room = r.Height - Px(110) - (rows.PreferredSize.Height - talk.Height) - (Height - ClientSize.Height);
             Size to = new Size(Px(Wide), Math.Max(Px(70), Math.Min(need, Math.Min(Px(420), room))));
-            if (talk.Size != to) talk.Size = to;
+            if (talk.Size == to) return;
+            unseen |= AtEnd;                                                    // with less room the end would go out of sight
+            talk.Size = to;
         }
 
         /// <summary>Offers to sign in with ChatGPT while that is the chosen one, until the user has done so or does not want to.</summary>
@@ -505,7 +509,7 @@ namespace PageSetter
             if (Visible && f == Handle) { dot.Hide(); return; }
             if (Native.InFront && !engine.Guide && !shut.Contains(f) && (f == wanted || engine.S.Popup && (Visible && f == host || Native.Paper(f)))) Stand(f);
             else if (Visible) Hide();
-            if (Native.InFront && !Visible && !engine.Guide && Native.Paper(f)) dot.Stand(f); else if (dot.Visible) dot.Hide();
+            if (Native.InFront && !Visible && !engine.Guide && Native.Paper(f)) dot.Stand(f); else if (dot.Visible && !dot.Capture) dot.Hide();       // not while the mouse is down on it: that takes the front from Word for a moment, and the click would be lost
         }
 
         /// <summary>Stands in the lower right corner of that window, beside the page, or where the user has moved it. Without room beside our own windows it stays away, unless the user has asked for it.</summary>

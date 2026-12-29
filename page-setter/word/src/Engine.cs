@@ -1705,7 +1705,7 @@ namespace PageSetter
                             if (stay && w.Sel.Int("End") >= a) w.Sel.Do("SetRange", Math.Min(w.Sel.Int("Start"), a - 1), a - 1);       // the cursor stays in the line of the user, not behind the answer
                         }
                         else if (z - 1 > a) at.Do("Delete");
-                        a = at.Int("Start"); to = a + 1; before = doc.Obj("Content").Int("End");
+                        before = doc.Obj("Content").Int("End"); a = at.Int("Start"); to = a + 1;       // in this order: a letter that comes in between must not leave the end of the answer out
                         at.Do("InsertFile", file);
                     }
                     came = true;                                                // whatever goes wrong from here on, it must not come in a second time
@@ -1720,6 +1720,7 @@ namespace PageSetter
                     top = Up(doc, top, false);
                     if (!set) s.Tidy(a, to, w.Cursor);
                     else { s.Part(top, to, w.Cursor, false); if (instead) s.Above(top); }
+                    if (doc.Obj("Content").Int("End") != size - s.Removed) throw new Moved();       // the user has written above it meanwhile, so a line at its end may have been missed: again at the next quiet moment
                     d.From = -1; d.Pasted = false;
                     Remember(w, d, size - s.Removed);
                 };
