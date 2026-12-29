@@ -44,6 +44,8 @@ jobs:
           printf 'hw.ramSize=3072\ndisk.dataPartition.size=4G\nhw.keyboard=no\nhw.camera.back=emulated\n' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.txt" 2>&1 &
           timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 "$RUNNER_TEMP/emulator.txt"; exit 1; }
+          # its storage is joined only after that, and may go once more: it is there when it has taken a file three times running
+          timeout 200 adb shell 'n=0; while [ $n -lt 3 ]; do if echo x > /sdcard/Download/ready && rm /sdcard/Download/ready; then n=$((n+1)); else n=0; fi 2> /dev/null; sleep 2; done' || { tail -40 "$RUNNER_TEMP/emulator.txt"; exit 1; }
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: The app on it
         run: node tests/device.mjs "$RUNNER_TEMP/seen"
