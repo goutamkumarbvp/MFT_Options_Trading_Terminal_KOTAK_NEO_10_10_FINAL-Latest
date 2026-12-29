@@ -49,7 +49,14 @@ def show(doc):
     for p in doc.dump(): print(' ', {k: v for k, v in p.items() if not (k in ('cell', 'list', 'left', 'before', 'back') and not v or k == 'back' and v == AUTO)})
 
 good = []; bad = []
+def shot():
+    """The screen as it is now, for whoever looks why a check has failed."""
+    try:
+        from PIL import ImageGrab
+        ImageGrab.grab().save(os.path.join(OUT, 'fail-%s-%d.png' % (os.environ['PS_TEST'], len(bad))))
+    except (ImportError, OSError): pass
 def check(what, ok, more=''):
+    if not ok: shot()
     (good if ok else bad).append(what); print(('ok   ' if ok else 'FAIL ') + what + ('' if ok else '   ' + str(more)), flush=True)
 
 def uniform(doc, what):
@@ -223,7 +230,7 @@ def click(text, dx=None, of=None):
     """Clicks on what has this text. A window of Windows itself is there before all that belongs in it."""
     end = time.time() + 5
     while not (it := next((c for c in controls(of, True) if c[0] == text and c[3]), None)):
-        assert time.time() < end, ('nothing to click on', text, [c[0] for c in controls(of) if c[3]])
+        if time.time() > end: shot(); raise AssertionError('nothing to click on', text, [c[0] for c in controls(of) if c[3]], [(win32gui.GetWindowText(h), win32gui.GetWindowRect(h)) for h in tops()], 'hangs' if ctypes.windll.user32.IsHungAppWindow(of or panel()) else 'answers')
         aside(lambda: time.sleep(0.1))
     t, h, r, v = it; at(r[0] + (dx or (r[2] - r[0]) // 2), (r[1] + r[3]) // 2, h)
 def keys(s):

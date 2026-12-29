@@ -1,6 +1,6 @@
 """Page Setter on a real Windows, without Word: installed as a user does it, the quick checks, then tests with the stand-in for Word.
 windows.py work test[:data]...     work: a folder for what comes out. SETUP: the setup to install it with; without it, RUN-ALL.bat does it"""
-import ctypes, glob, io, os, re, shutil, subprocess, sys, time, urllib.request, winreg, zipfile
+import base64, ctypes, glob, io, os, re, shutil, subprocess, sys, time, urllib.request, winreg, zipfile
 import win32api, win32com.client, win32con, win32gui
 HERE = os.path.dirname(os.path.abspath(__file__)); WORD = os.path.dirname(HERE)
 OUT = os.path.abspath(sys.argv[1]); TESTS = sys.argv[2:]
@@ -129,10 +129,13 @@ for name in TESTS:
     p = subprocess.Popen([EXE, 'quiet'], env=env); start = time.time()
     try: r = run([sys.executable, os.path.join(HERE, f'test_{script}.py')], env=env, timeout=200); text = r.stdout.decode('utf-8', 'replace')
     except subprocess.TimeoutExpired: text = 'FAIL no end'
-    picture(t); subprocess.run([EXE, 'quit'], timeout=30)
+    subprocess.run([EXE, 'quit'], timeout=30)
     out = os.path.join(OUT, f'out-{t}.txt'); text += open(out, encoding='utf-8').read() if os.path.exists(out) else 'FAIL no result'
     log = os.path.join(HOME, 'log.txt'); text += '\nlog: ' + open(log, encoding='utf-8-sig').read()[:1500] if os.path.exists(log) else ''
     ok = re.search(r'^\d+ ok, 0 FAIL', text, re.M) and 'Traceback' not in text
     if not ok: bad.append(t)
-    tell('notice' if ok else 'error', f'{t}: {time.time() - start:.0f} s', '\n'.join(x[:300] for x in text.splitlines() if re.match(r'ok|FAIL|\d+ ok|log', x) or 'Error' in x or 'Traceback' in x or not ok)[-3900:])
+    tell('notice' if ok else 'error', f'{t}: {time.time() - start:.0f} s', '\n'.join(x[:1500 if x.startswith('FAIL') or 'Error' in x else 300] for x in text.splitlines() if re.match(r'ok|FAIL|\d+ ok|log', x) or 'Error' in x or 'Traceback' in x or not ok)[-3900:])
+    for f in [] if ok else sorted(glob.glob(os.path.join(OUT, f'fail-{t}-*.png')))[:4]:       # the screen at that moment, as text in the log
+        from PIL import Image
+        b = io.BytesIO(); Image.open(f).convert('RGB').save(b, 'JPEG', quality=60); b = base64.b64encode(b.getvalue()).decode(); print('@@@', os.path.basename(f)); print(*(b[i:i + 1000] for i in range(0, len(b), 1000)), '@@@', sep='\n', flush=True)
 print('bad:', bad); sys.exit(bool(bad))
