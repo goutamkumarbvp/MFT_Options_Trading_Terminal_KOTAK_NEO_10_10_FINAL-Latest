@@ -136,8 +136,12 @@ def window(joined='Word se juda hai'):
     launch(); yield from until(lambda: seen(joined)); yield 0.5
 def find(kind, title):
     """A window, 0 when there is none. Windows calls it an error when one closes at that moment."""
-    try: return win32gui.FindWindow(kind, title)
-    except win32gui.error: return 0
+    first = 0
+    try:
+        h = first = win32gui.FindWindow(kind, title)
+        while h and not win32gui.IsWindowVisible(h): h = win32gui.FindWindowEx(0, h, kind, title)       # Windows has hidden ones too, with the name of a program that is in the bar at the lower edge
+        return h or first
+    except win32gui.error: return first
 def desktop():
     """The bar at the lower edge comes last in a Windows that has just begun, and takes the front from Word."""
     yield from until(lambda: win32gui.IsWindowVisible(find('Shell_TrayWnd', None)), 20); yield 1
