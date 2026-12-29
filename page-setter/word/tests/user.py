@@ -135,13 +135,13 @@ def window(joined='Word se juda hai'):
     """Opens it, as a double-click on its icon does."""
     launch(); yield from until(lambda: seen(joined)); yield 0.5
 def find(kind, title):
-    """A window, 0 when there is none. Windows calls it an error when one closes at that moment."""
-    first = 0
-    try:
-        h = first = win32gui.FindWindow(kind, title)
-        while h and not win32gui.IsWindowVisible(h): h = win32gui.FindWindowEx(0, h, kind, title)       # Windows has hidden ones too, with the name of a program that is in the bar at the lower edge
-        return h or first
-    except win32gui.error: return first
+    """A window, 0 when there is none; one that is to be seen before one that is not. Not with FindWindow: on some Windows that also gives one of the bar
+    at the lower edge that has the name of the program, though no list of windows has it."""
+    out = []; win32gui.EnumWindows(lambda h, l: out.append(h), None)
+    def fits(h):
+        try: return kind in (None, win32gui.GetClassName(h)) and title in (None, win32gui.GetWindowText(h))
+        except win32gui.error: return False                                     # it has just gone
+    return next(iter(sorted(filter(fits, out), key=lambda h: not win32gui.IsWindowVisible(h))), 0)
 def desktop():
     """The bar at the lower edge comes last in a Windows that has just begun, and takes the front from Word."""
     yield from until(lambda: win32gui.IsWindowVisible(find('Shell_TrayWnd', None)), 20); yield 1
@@ -237,7 +237,7 @@ def click(text, dx=None, of=None):
     """Clicks on what has this text. A window of Windows itself is there before all that belongs in it."""
     end = time.time() + 5
     while not (it := next((c for c in controls(of, True) if c[0] == text and c[3]), None)):
-        if time.time() > end: shot(); raise AssertionError('nothing to click on', text, [c[0] for c in controls(of) if c[3]], [(win32gui.GetWindowText(h), win32gui.GetWindowRect(h)) for h in tops()], 'hangs' if ctypes.windll.user32.IsHungAppWindow(of or panel()) else 'answers')
+        if time.time() > end: shot(); raise AssertionError('nothing to click on', text, [c[0] for c in controls(of) if c[3]], [(win32gui.GetWindowText(h), win32gui.GetWindowRect(h)) for h in tops()], 'hangs' if ctypes.windll.user32.IsHungAppWindow(of or panel()) else 'answers', [(h, cls(h), win32gui.IsWindowVisible(h)) for h in (panel(), win32gui.FindWindow(None, 'Page Setter'))])
         aside(lambda: time.sleep(0.1))
     t, h, r, v = it; at(r[0] + (dx or (r[2] - r[0]) // 2), (r[1] + r[3]) // 2, h)
 def keys(s):
