@@ -52,13 +52,15 @@ def story():
     win32gui.PostMessage(window_(), win32con.WM_CLOSE, 0, 0); yield from until(dot); yield 0.5; check('band: gol button aaya, likhna nahi roka', dot() and not window_() and front() == 'OpusApp', front())
     if dot(): r = win32gui.GetWindowRect(dot()); at((r[0] + r[2]) // 2, (r[1] + r[3]) // 2, dot())
     yield from until(window_); check('gol button: box wapas', window_() and not dot(), (news(), front(), [(win32gui.GetWindowText(h), win32gui.GetWindowRect(h)) for h in tops()]))
-    # a long talk: its end is to be seen. And what the user presses stays under the mouse, though the box grows, or a button beside it goes, at that moment
-    yield from press_('Nayi baat'); yield from until(lambda: not talk(window_())); yield from press_('Baat karo'); yield 0.6; n = len(asked()); yield from write('lambi baat'); yield from until(lambda: len(asked()) > n, 12)
-    if LOCAL: yield from until(lambda: said('3. Yeh baat')); r = yield from press('Page badlo', 1.2); yield from until(lambda: said('Page me kya badalna hai')); check('dabaya hua button wahin raha', len(r) == 1 and said('Page me kya badalna hai'), (r, say()))
-    yield from until(lambda: said('40. Yeh baat'), 25); yield 1.5; h, r = next((h, r) for t, h, r, v in controls(window_()) if v and 'RICH' in cls(h).upper()); first, lines = send(h, 0xCE, 0, 0), send(h, 0xBA, 0, 0)       # EM_GETFIRSTVISIBLELINE, EM_GETLINECOUNT
-    b, w = win32gui.GetWindowRect(window_()), win32gui.GetWindowRect(o.hwnd)
-    check('lambi baat: jagah li, ant dikhta hai', (r[3] - r[1] > 400 or b[1] - w[1] < 70) and lines >= 41 and lines - first <= (r[3] - r[1]) / 13, (r, first, lines, scrolled(h), [(send(h, *x), send(h, 0x115, 7, 0), send(h, 0xCE, 0, 0), scrolled(h)) for x in ((0x115, 7, 0), (5, 0, (r[3] - r[1] - 2) << 16 | r[2] - r[0] - 20), (0xB7, 0, 0))], b, w, [(c[0][:12], c[2]) for c in controls(window_()) if c[3]]))
-    send(h, 0x20A, 360 << 16, (r[1] + 20) << 16 | r[0] + 20); yield 1.5; up = send(h, 0xCE, 0, 0); check('upar scroll kiya: wahin raha', up < 41 - (r[3] - r[1]) / 13, (up, first, scrolled(h))); r = yield from press('Nayi baat', 0.8); yield from until(lambda: not talk(window_()), 4); check('Nayi baat: khali', len(r) == 1 and not talk(window_()), (r, say()))
+    # a long talk: its end is to be seen. And what the user presses stays under the mouse, though the box grows, or a button beside it goes, at that moment. Some times, as Windows does not always scroll it to its end
+    for again in range(4 if LOCAL else 1):
+        if not again: yield from press_('Nayi baat'); yield from until(lambda: not talk(window_()))
+        yield from press_('Baat karo'); yield 0.6; n = len(asked()); yield from write('lambi baat'); yield from until(lambda: len(asked()) > n, 12)
+        if LOCAL: yield from until(lambda: said('3. Yeh baat')); r = yield from press('Page badlo', 1.2); yield from until(lambda: said('Page me kya badalna hai')); check('dabaya hua button wahin raha', len(r) == 1 and said('Page me kya badalna hai'), (r, say()))
+        yield from until(lambda: said('40. Yeh baat'), 25); yield 1.5; h, r = next((h, r) for t, h, r, v in controls(window_()) if v and 'RICH' in cls(h).upper()); first, lines = send(h, 0xCE, 0, 0), send(h, 0xBA, 0, 0)       # EM_GETFIRSTVISIBLELINE, EM_GETLINECOUNT
+        b, w, z = win32gui.GetWindowRect(window_()), win32gui.GetWindowRect(o.hwnd), win32gui.GetClientRect(h)
+        check('lambi baat: jagah li, ant dikhta hai', (r[3] - r[1] > 400 or b[1] - w[1] < 70) and lines >= 41 and lines - first <= (r[3] - r[1]) / 13, (r, first, lines, scrolled(h), again, z, [(send(h, *x), send(h, 0x115, 7, 0), send(h, 0xCE, 0, 0), scrolled(h)) for x in ((5, 0, z[3] << 16 | z[2]), (5, 0, z[3] << 16 | z[2] - 1))], b, w, [(c[0][:12], c[2]) for c in controls(window_()) if c[3]]))
+        send(h, 0x20A, 360 << 16, (r[1] + 20) << 16 | r[0] + 20); yield 1.5; up = send(h, 0xCE, 0, 0); check('upar scroll kiya: wahin raha', up < 41 - (r[3] - r[1]) / 13, (up, first, scrolled(h))); r = yield from press('Nayi baat', 0.8); yield from until(lambda: not talk(window_()), 4); check('Nayi baat: khali', len(r) == 1 and not talk(window_()), (r, say()))
     # the letters of an old Hindi font say nothing to an AI
     k = Doc('Kruti.docx', r'C:\Data'); k.main.paras = [P('dfhVy vkSj fgUnh', f=dict(Name='Kruti Dev 010'))]; app.show(k); yield 2; n = len(asked()); yield from press_('Saaransh'); yield from until(lambda: said('purana font')); check('Kruti Dev: bataya, AI ko nahi bheja', said('Kruti Dev jaisa purana font hai') and len(asked()) == n, (say(), asked()[n:]))
-check('poora hua', run(story(), 200)); finish()
+check('poora hua', run(story(), 280)); finish()

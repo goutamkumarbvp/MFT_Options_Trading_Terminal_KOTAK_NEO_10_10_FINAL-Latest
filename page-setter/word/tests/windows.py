@@ -127,7 +127,7 @@ for name in TESTS:
     for f in ('backup', 'templates', 'sheets'): shutil.rmtree(os.path.join(HOME, f), True)
     env = dict(os.environ, PS_OUT=OUT, PS_TEST=t, PS_DATA=data, PS_WORD='16.0', PYTHONUTF8='1', PYTHONDONTWRITEBYTECODE='1')
     p = subprocess.Popen([EXE, 'quiet'], env=env); start = time.time()
-    try: r = run([sys.executable, os.path.join(HERE, f'test_{script}.py')], env=env, timeout=200); text = r.stdout.decode('utf-8', 'replace')
+    try: r = run([sys.executable, os.path.join(HERE, f'test_{script}.py')], env=env, timeout=300); text = r.stdout.decode('utf-8', 'replace')
     except subprocess.TimeoutExpired: text = 'FAIL no end'
     subprocess.run([EXE, 'quit'], timeout=30)
     out = os.path.join(OUT, f'out-{t}.txt'); text += open(out, encoding='utf-8').read() if os.path.exists(out) else 'FAIL no result'

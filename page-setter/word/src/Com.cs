@@ -335,8 +335,8 @@ namespace PageSetter
 
         [DllImport("user32.dll")] static extern bool GetScrollInfo(IntPtr h, int bar, int[] info);
 
-        /// <summary>Tells a text how high it is. After it got lower Windows may go on scrolling it for the height it had before.</summary>
-        public static void Sized(IntPtr h, int width, int height) { PostMessage(h, 5, IntPtr.Zero, new IntPtr(height << 16 | width)); }
+        /// <summary>Tells a text how high it is. After it got lower Windows may go on scrolling it for the height it had before, and does not listen when it is told the size it has: so first another one.</summary>
+        public static void Sized(IntPtr h, int width, int height) { for (int i = 1; i >= 0; i--) PostMessage(h, 5, IntPtr.Zero, new IntPtr(height << 16 | width - i)); }
 
         /// <summary>How far a text goes below what is in sight, when that is so high. 0: its end is in sight.</summary>
         public static int Below(IntPtr h, int height)
