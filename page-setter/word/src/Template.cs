@@ -54,7 +54,7 @@ namespace PageSetter
         {
             if (!Exists(name)) return null;
             Template t = new Template(name);
-            Each(At(name, ".txt"), delegate(string key, string value)
+            Each(Disk.Read(At(name, ".txt")), delegate(string key, string value)
             {
                 int dot = key.IndexOf('.');
                 if (dot < 0) { Take(t, key, value); return; }

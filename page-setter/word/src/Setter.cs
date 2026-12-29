@@ -111,7 +111,7 @@ namespace PageSetter
             {
                 Together(true, delegate
                 {
-                    if (paper != null) Begin();                                 // to open it may have ended the step this is a part of
+                    if (paper != null) Begin(0);                                // to open it may have ended the step this is a part of
                     Page();
                     Styles();
                     if (note != "" && (t == null || t.Name != note)) Leave(Template.Load(note), ref cursor);
@@ -162,20 +162,24 @@ namespace PageSetter
             try
             {
                 if (still) { dark = true; app.Set("ScreenUpdating", false); }
-                Begin();
+                Begin(0);
                 work();
             }
             finally { try { Close(app); } catch (WordBusy) { } }                // a dialog has just opened: the next look does it
         }
 
         /// <summary>The next change begins a step, unless one is going on.</summary>
-        public void Begin()
+        /// <param name="size">How long the document was when the places for that change were looked up: when the user has written since then, they are not there any more. 0 when that does not matter.</param>
+        public void Begin(int size)
         {
             W.First = delegate
             {
                 W all = doc.Obj("Content");
+                string text = all.Str("Text");                                  // takes a while when it is long, so the length comes after it
+                int end = all.Int("End");
+                if (size > 0 && end != size) throw new Moved();
                 if (before.Count > 3) before.RemoveAt(0);
-                before.Add(new KeyValuePair<int, string>(all.Int("End"), all.Str("Text")));
+                before.Add(new KeyValuePair<int, string>(end, text));
                 Step(app, doc);
             };
         }

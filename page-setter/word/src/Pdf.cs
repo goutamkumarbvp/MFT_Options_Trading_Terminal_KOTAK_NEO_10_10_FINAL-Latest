@@ -489,8 +489,12 @@ namespace PageSetter
         List<object> Each(object o) { o = Get(o); return o as List<object> ?? new List<object>(new object[] { o }); }
 
         /// <summary>The bytes of a stream; none for a picture.</summary>
-        byte[] Data(Flow f)
+        byte[] Data(Flow f) { string left; byte[] b = Data(f, out left); return left == null ? b : new byte[0]; }
+
+        /// <param name="left">The way in which a picture is packed, which only its own program knows how to undo; null when all is undone.</param>
+        byte[] Data(Flow f, out string left)
         {
+            left = null;
             byte[] b = Part(file, f.At, f.Size);
             if (key != null && method != "/None" && Get(f.Head, "Type") as string != "/XRef") b = Open(b, f);
             List<object> how = Each(Get(f.Head, "Filter")), with = Each(Get(f.Head, "DecodeParms"));
@@ -504,7 +508,7 @@ namespace PageSetter
                 else if (name == "/ASCII85Decode" || name == "/A85") b = Ascii85(b);
                 else if (name == "/ASCIIHexDecode" || name == "/AHx") b = new Scan(West.GetBytes("<" + West.GetString(b)), 0, false).Next() as byte[];
                 else if (name == "/RunLengthDecode" || name == "/RL") b = Runs(b);
-                else return new byte[0];
+                else { left = name; break; }
             }
             return b;
         }
@@ -614,6 +618,80 @@ namespace PageSetter
             ids.Sort();
             foreach (int id in ids) { Dictionary<string, object> d = Load(id) as Dictionary<string, object>; if (Get(d, "Type") as string == "/Page") all.Add(d); }
             return all;
+        }
+
+        // ---------- scans ----------
+        /// <summary>The pages of a scan, one after the other: for each its picture, as a file, and how far that is to be turned to the right. Null in place of the picture when a page has more than one, or one in a form that Windows does not know.</summary>
+        public IEnumerable<KeyValuePair<byte[], int>> Scans()
+        {
+            foreach (Dictionary<string, object> p in Pages())
+            {
+                List<Flow> found = new List<Flow>();
+                Pictures(Map(Get(p, "Resources")), found, 0);
+                found.Sort(delegate(Flow a, Flow b) { return Area(b).CompareTo(Area(a)); });
+                double sum = 0;
+                foreach (Flow f in found) sum += Area(f);
+                if (sum == 0) continue;                                         // an empty page
+                yield return new KeyValuePair<byte[], int>(sum > 1.25 * Area(found[0]) ? null : Picture(found[0]), ((int)Number(Get(p, "Rotate"), 0) % 360 + 360) % 360);
+            }
+        }
+
+        double Area(Flow f) { return Number(Get(f.Head, "Width"), 0) * Number(Get(f.Head, "Height"), 0); }
+
+        void Pictures(Dictionary<string, object> with, List<Flow> found, int deep)
+        {
+            Dictionary<string, object> all = Map(Get(with, "XObject"));
+            if (all == null || deep > 5) return;
+            foreach (object o in all.Values)
+            {
+                Flow f = Get(o) as Flow;
+                if (f == null) continue;
+                string kind = Get(f.Head, "Subtype") as string;
+                if (kind == "/Image" && !found.Contains(f)) found.Add(f);
+                if (kind == "/Form") Pictures(Map(Get(f.Head, "Resources")), found, deep + 1);
+            }
+        }
+
+        /// <summary>A picture as a file: a JPEG as it is; dots, and the pages of a fax, as a TIFF. Null for others.</summary>
+        byte[] Picture(Flow f)
+        {
+            string left;
+            byte[] b = Data(f, out left);
+            if (left == "/DCTDecode" || left == "/DCT") return b;
+            Dictionary<string, object> d = f.Head, how = Map(Each(Get(d, "DecodeParms"))[Each(Get(d, "DecodeParms")).Count - 1]);
+            int wide = (int)Number(Get(d, "Width"), 0), high = (int)Number(Get(d, "Height"), 0);
+            bool other = Number(Each(Get(d, "Decode"))[0], 0) == 1;             // black and white the other way round
+            if (left == "/CCITTFaxDecode" || left == "/CCF")
+            {
+                double k = Number(Get(how, "K"), 0);
+                if (Get(how, "EncodedByteAlign") is bool && (bool)Get(how, "EncodedByteAlign")) return null;
+                other ^= Get(how, "BlackIs1") is bool && (bool)Get(how, "BlackIs1");
+                return Tiff((int)Number(Get(how, "Columns"), 1728), high, 1, 1, k < 0 ? 4 : 3, other ? 1 : 0, k > 0 ? 1 : 0, b);
+            }
+            object colour = Get(d, "ColorSpace");
+            string kind = colour as string ?? Get(Each(colour)[0]) as string;
+            Flow table = kind == "/ICCBased" ? Get(Each(colour)[1]) as Flow : null;
+            int bits = (int)Number(Get(d, "BitsPerComponent"), 1), parts = table != null ? (int)Number(Get(table.Head, "N"), 0) : kind == "/DeviceRGB" || kind == "/CalRGB" ? 3 : kind == null || kind == "/DeviceGray" || kind == "/CalGray" ? 1 : 0;
+            if (left != null || parts != 1 && parts != 3 || bits != 8 && (bits != 1 || parts != 1) || b.Length < (long)(wide * parts * bits + 7) / 8 * high) return null;
+            return Tiff(wide, high, bits, parts, 1, parts == 3 ? 2 : other ? 0 : 1, 0, b);
+        }
+
+        static byte[] Tiff(int wide, int high, int bits, int parts, int packed, int light, int fax, byte[] b)
+        {
+            int[] all = { 256, wide, 257, high, 258, bits, 259, packed, 262, light, 273, 0, 277, parts, 278, high, 279, b.Length, 292, fax }, small = { 258, 259, 262, 277 };       // the sign of each field, and what it says; those that have two bytes
+            int n = packed == 3 ? 10 : 9, end = 8 + 2 + 12 * n + 4;
+            BinaryWriter to = new BinaryWriter(new MemoryStream());
+            to.Write(0x002A4949); to.Write(8); to.Write((short)n);
+            for (int i = 0; i < 2 * n; i += 2)
+            {
+                bool three = all[i] == 258 && parts == 3;                       // these do not fit in: they stand after the list
+                to.Write((short)all[i]); to.Write((short)(Array.IndexOf(small, all[i]) < 0 ? 4 : 3)); to.Write(three ? 3 : 1);
+                to.Write(three ? end : all[i] == 273 ? end + 6 : all[i + 1]);
+            }
+            to.Write(0);
+            for (int i = 0; i < 3; i++) to.Write((short)bits);
+            to.Write(b);
+            return ((MemoryStream)to.BaseStream).ToArray();
         }
 
         void Below(object node, Dictionary<string, object> above, List<Dictionary<string, object>> all, Dictionary<object, bool> seen)

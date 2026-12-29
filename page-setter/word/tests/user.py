@@ -1,5 +1,5 @@
 """What a person does in Word, for the tests."""
-import glob, os, random, site, sys, time
+import glob, os, random, site, sys, time, winreg
 site.addsitedir(r'C:\ps\env\Lib\site-packages')
 sys.stdout = sys.stderr = open(os.path.join(os.environ['PS_OUT'], 'out-' + os.environ['PS_TEST'] + '.txt'), 'w', encoding='utf-8', buffering=1)
 from fakeword import *
@@ -119,10 +119,14 @@ def until(cond, most=9):
 
 # ---------- Page Setter's window ----------
 NONE = dict.fromkeys(('stdin', 'stdout', 'stderr'), subprocess.DEVNULL)
+EXE = os.path.expandvars(r'%LOCALAPPDATA%\PageSetter\PageSetter.exe')
+def launch(*how): return subprocess.Popen([EXE, *how], **NONE)
+def gone():
+    """Closes the program, as RUN-ALL.bat does before it puts a newer one there. Word goes on meanwhile: nothing here may stand still."""
+    t = time.time(); p = launch('quit'); yield from until(lambda: p.poll() is not None, 20); return time.time() - t
 def window(joined='Word se juda hai'):
     """Opens it, as a double-click on its icon does."""
-    subprocess.Popen([os.path.expandvars(r'%LOCALAPPDATA%\PageSetter\PageSetter.exe')], **NONE)
-    yield from until(lambda: seen(joined)); yield 0.5
+    launch(); yield from until(lambda: seen(joined)); yield 0.5
 def find(kind, title):
     """A window, 0 when there is none. Windows calls it an error when one closes at that moment."""
     try: return win32gui.FindWindow(kind, title)
@@ -131,6 +135,13 @@ def panel(): return find(None, 'Page Setter')
 def tops():
     """All windows that are to be seen."""
     out = []; win32gui.EnumWindows(lambda h, l: out.append(h) if win32gui.IsWindowVisible(h) else None, None); return out
+def browsers(): return [h for h in tops() if cls(h) == 'Chrome_WidgetWin_1' and win32gui.GetWindowText(h)]
+def unwelcome():
+    """No welcome pages of a browser that was never opened before."""
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for name, value in ((r'Software\Policies\Microsoft\Edge', 'HideFirstRunExperience'), (r'Software\Policies\Google\Chrome', 'PromotionalTabsEnabled')):
+            try: winreg.SetValueEx(winreg.CreateKeyEx(root, name), value, 0, winreg.REG_DWORD, int('Edge' in name))
+            except OSError as e: print(e)
 def controls(of=None, up=False):
     """[text, window, place, whether it is visible] of all that is in a window. Up: it comes before the others first, as with a click on its icon, but is not used yet."""
     if up: bring(of or panel(), False)
@@ -176,6 +187,19 @@ def write(text):
     for k, up in ((0x11, 0), (0x41, 0), (0x41, 2), (0x11, 2)): win32api.keybd_event(k, 0, up, 0)       # a question that was not taken still stands there
     for c in text: keys(c.upper())
     yield 0.2; keys('\r')
+def menu(button, down):
+    """Opens the list of a button and takes the entry that many keys below."""
+    shown = lambda: next((h for h in tops() if cls(h) == '#32768'), 0)
+    there = lambda: window_() and any(t == button and v for t, h, r, v in controls(window_()))
+    for i in range(6):                                                              # it goes and comes again while another window comes to the front
+        yield from until(there); yield 0.4
+        if there(): break
+    click(button, of=window_()); yield from until(shown); win32api.mouse_event(0x8001, 0, 0, 0, 0); yield 0.3        # away from the list: it chooses the entry the mouse stands on
+    first = 0x24 if hasattr(ctypes.windll.ntdll, 'wine_get_version') else 0x28         # in Wine that stays chosen, and Home goes to the top one; Windows does not know Home there
+    for k in [first] + [0x28] * (down - 1): win32api.keybd_event(k, 0, 1, 0); win32api.keybd_event(k, 0, 3, 0); yield 0.05
+    yield 0.2; win32api.keybd_event(0x0D, 0, 0, 0); win32api.keybd_event(0x0D, 0, 2, 0); yield from until(lambda: not shown()); yield 0.4
+    if shown(): print('open again'); win32api.keybd_event(0x1B, 0, 0, 0); win32api.keybd_event(0x1B, 0, 2, 0); yield 0.2        # Wine gives the Enter to the button too
+FIX, SHORT, HINDI, ENGLISH, PAGE = 1, 4, 6, 7, 10                                          # the places in its list of work
 def still(x, y):
     """Brings the mouse there. While a window is being opened, Wine can put it back to where it was before."""
     n = 0; t = time.time()

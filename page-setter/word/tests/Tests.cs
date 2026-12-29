@@ -2,6 +2,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Runtime.Serialization;
@@ -182,6 +183,38 @@ namespace PageSetter
             return string.Join(" ", Layout.Read(Encoding.ASCII.GetBytes(s), "x.pdf").ConvertAll<string>(delegate(Page p) { return p.Table ? "[" + p.Text.Replace('\n', ';').Replace('\t', '|') + "]" : p.Text; }).ToArray());
         }
 
+        /// <summary>The pictures that an AI gets of a file: how large, and how light (0 to 9) at a place of the dark square, and next to it.</summary>
+        static string Seen(string name, byte[] file, int x, int y)
+        {
+            string path = Path.Combine(Path.GetTempPath(), "page-setter-test" + name), all = "";
+            File.WriteAllBytes(path, file);
+            foreach (string s in Photo.Read(path))
+                using (Bitmap b = new Bitmap(new MemoryStream(Convert.FromBase64String(s.Substring(s.IndexOf(',') + 1)))))
+                    all += " " + b.Width + "x" + b.Height + ":" + (int)(b.GetPixel(x, y).GetBrightness() * 9.9) + (int)(b.GetPixel(b.Width - 3, 1).GetBrightness() * 9.9);
+            File.Delete(path);
+            return all.Trim();
+        }
+
+        /// <summary>A PDF whose pages are pictures, as a scanner makes it: for each page, what is said of the page, of the picture, and the picture itself.</summary>
+        static byte[] Scanned(params object[] pages)
+        {
+            MemoryStream to = new MemoryStream();
+            string kids = "";
+            for (int i = 0; i < pages.Length; i += 3) kids += 10 + i + " 0 R ";
+            Put(to, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[" + kids + "]/Count " + pages.Length / 3 + ">>endobj ");
+            for (int i = 0; i < pages.Length; i += 3)
+            {
+                byte[] b = (byte[])pages[i + 2];
+                Put(to, 10 + i + " 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 480 320]" + pages[i] + "/Resources<</XObject<</I " + (11 + i) + " 0 R>>>>>>endobj " + (11 + i) + " 0 obj<</Type/XObject/Subtype/Image" + pages[i + 1] + "/Length " + b.Length + ">>stream\n");
+                to.Write(b, 0, b.Length);
+                Put(to, "\nendstream endobj ");
+            }
+            Put(to, "trailer<</Root 1 0 R>>");
+            return to.ToArray();
+        }
+
+        static void Put(Stream to, string s) { byte[] b = Encoding.ASCII.GetBytes(s); to.Write(b, 0, b.Length); }
+
         static int Main(string[] args)
         {
             const string text = "Yeh ek lamba paragraph hai jo kisi heading ke neeche aata hai, isliye uske upar wali line heading hai.";
@@ -284,6 +317,7 @@ namespace PageSetter
             Is("PDF: a table with lines, a cell of two lines", Sheet(lines + rows + At(150, 648, "Sharma")), "[HRMS ID|Name|PF No.;20230011|Ram Kumar|0012345;20230012|Sita Devi Sharma|0012346]");
             Is("PDF: each letter on its own, the last row first", Sheet(At(150, 680, "Ram Kumar", true) + At(300, 680, "0012345", true) + At(150, 700, "Name", true) + At(300, 700, "PF No.", true) + At(150, 720, "Karmchari", true) + At(300, 720, "Sankhya", true)), "[Karmchari|Sankhya;Name|PF No.;Ram Kumar|0012345]");
             Is("PDF: on its side", Sheet("0 1 -1 0 800 0 cm " + At(50, 700, "Ek") + At(50, 680, "Do")), "Ek\nDo");
+            Is("PDF: only the mark of a scanner app", Sheet(At(50, 20, "Scanned with CamScanner")) + Sheet(At(50, 20, "CamScanner", true)) + "|" + Sheet(At(50, 700, "Vishay: chutti") + At(50, 20, "Scanned by CamScanner")), "|Vishay: chutti");
             Is("PDF: cut off, or none at all", Sheet(null) + Sheet("BT /F 10 Tf (") + Sheet("q q Q Q Q [ << /X"), "");
 
             // the user's own files, which Google Drive has on the computer
@@ -507,8 +541,30 @@ namespace PageSetter
             Is("a cell with a word that is no question", Question.InCell("Computer: 2 nag", s) == null && Question.InCell("meta: 5", s) == null && Question.InCell("grok: kya hai", s) != null, true);
             Is("own address for programs", Local.Is("http://192.168.1.5:8080/v1") && Local.Is("http://localhost:1234/v1/") && !Local.Is("https://www.perplexity.ai/search?q={sawal}") && !Local.Is("https://a.in/v1/chat") && !Local.Is(@"C:\AI\a.exe"), true);
             string hard = "Ek \"do\"\\\n\tतीन \uD83D\uDE00 \u2028<>\0";
-            Is("JSON there and back", Local.Plain(Local.Quoted(hard).Substring(1, Local.Quoted(hard).Length - 2)), hard);
-            Is("JSON: cut off", Local.Plain("a\\u12") + Local.Plain("b\\"), "au12b\\");
+            Is("JSON there and back", Json.Plain(Json.Quoted(hard).Substring(1, Json.Quoted(hard).Length - 2)), hard);
+            Is("JSON: cut off", Json.Plain("a\\u12") + Json.Plain("b\\"), "au12b\\");
+            object o = Json.Read(" {\"a\" : [1, -2.5e1, true, false, null, \"x\\\"]}\", []], \"b\":{\"c\":{\"d\":\"\\u0924\\n\"}}, \"\":{} }");
+            List<object> list = Json.All(o, "a");
+            Is("JSON: read", list.Count + "|" + list[0] + "|" + ((double)list[1]).ToString("0") + "|" + list[2] + "|" + list[3] + "|" + (list[4] == null) + "|" + list[5] + "|" + ((List<object>)list[6]).Count + "|" + Json.Text(o, "b", "c", "d") + "|", "7|1|-25|True|False|True|x\"]}|0|\u0924\n|");
+            Is("JSON: not there", Json.Text(o, "b", "c") + Json.Text(o, "a", "x") + Json.Text(null, "a") + Json.All(o, "b").Count + (Json.Get(o, "b", "x") == null), "0True");
+            foreach (string cut in new string[] { "", " ", "{", "{\"a\"", "{\"a\":", "{\"a\":1", "[1,", "[1 2]", "\"a", "\"a\\", "nul", "[1,]", "{a:1}", "<html>", new string('[', 5000) }) Is("JSON: none: " + (cut.Length > 20 ? "deep" : cut), Json.Read(cut), null);
+
+            // photos and scans, as pictures for the AI: a white page of 64 x 32 with a dark square, 16 wide, at 8, 4
+            byte[] dots = new byte[64 * 32 / 8], grey = new byte[64 * 32], colours = new byte[64 * 32 * 3];
+            for (int y = 0; y < 32; y++)
+                for (int x = 0; x < 64; x++)
+                {
+                    if (x >= 8 && x < 24 && y >= 4 && y < 20) continue;
+                    dots[y * 8 + x / 8] |= (byte)(128 >> x % 8); grey[y * 64 + x] = 255;
+                    for (int i = 0; i < 3; i++) colours[(y * 64 + x) * 3 + i] = 255;
+                }
+            byte[] fax = Convert.FromBase64String("JqB4b/yLV//////////j///8AEAE");
+            const string wide = "/Width 64/Height 32";
+            Is("photo: TIFF of two pages", Seen(".tif", Convert.FromBase64String("SUkqAB4AAAAmoHhv/ItX/////////+P///wAQAQACgAAAQMAAQAAAEAAAAABAQMAAQAAACAAAAACAQMAAQAAAAEAAAADAQMAAQAAAAQAAAAGAQMAAQAAAAEAAAARAQQAAQAAAAgAAAAVAQMAAQAAAAEAAAAWAQMAAQAAACAAAAAXAQQAAQAAABUAAAAcAQMAAQAAAAEAAAC+AAAAAAAAAElJKgAeAAAAJqB4b////INlX/////////+P8AEAEAoAAAEDAAEAAABAAAAAAQEDAAEAAAAgAAAAAgEDAAEAAAABAAAAAwEDAAEAAAAEAAAABgEDAAEAAAABAAAAEQEEAAEAAACoAAAAFQEDAAEAAAABAAAAFgEDAAEAAAAgAAAAFwEEAAEAAAAWAAAAHAEDAAEAAAABAAAAAAAAAAAAAAA="), 16, 8), "64x32:09 64x32:99");
+            Is("scan: dots", Seen(".pdf", Scanned("", wide + "/ColorSpace/DeviceGray/BitsPerComponent 1", dots, "", wide + "/ColorSpace/DeviceGray/BitsPerComponent 1/Decode[1 0]", dots, "", wide + "/ColorSpace/DeviceGray/BitsPerComponent 8", grey, "", wide + "/ColorSpace/DeviceRGB/BitsPerComponent 8", colours), 16, 8), "64x32:09 64x32:90 64x32:09 64x32:09");
+            Is("scan: the pages of a fax", Seen(".pdf", Scanned("", wide + "/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/CCITTFaxDecode/DecodeParms<</K -1/Columns 64/Rows 32/BlackIs1 true>>", fax, "", wide + "/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/CCITTFaxDecode/DecodeParms<</K -1/Columns 64/Rows 32>>", fax), 16, 8), "64x32:09 64x32:90");
+            Is("scan: lying on its side", Seen(".pdf", Scanned("/Rotate 90", wide + "/ColorSpace/DeviceGray/BitsPerComponent 8", grey, "/Rotate 180", wide + "/ColorSpace/DeviceGray/BitsPerComponent 8", grey, "/Rotate -90", wide + "/ColorSpace/DeviceGray/BitsPerComponent 8", grey), 20, 16), "32x64:09 64x32:99 32x64:99");
+            Is("no picture", Seen(".txt", dots, 0, 0) + Seen(".pdf", Encoding.ASCII.GetBytes("%PDF-1.4"), 0, 0), "");
 
             // cut-off and mixed-up text must neither fail nor get lost
             string all = File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(Tests).Assembly.Location), "answer.md"));

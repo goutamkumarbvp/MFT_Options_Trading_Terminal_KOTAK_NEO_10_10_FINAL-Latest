@@ -14,7 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
-    <Reference Include="System;System.Drawing;System.Windows.Forms;System.Xml" />
+    <Reference Include="System;System.Drawing;System.Security;System.Windows.Forms;System.Xml" />
     <Compile Include="../src/*.cs" />
     <EmbeddedResource Include="../src/page-setter.ico" LogicalName="icon" />
     <EmbeddedResource Include="../src/words-en.txt" LogicalName="words-en" />

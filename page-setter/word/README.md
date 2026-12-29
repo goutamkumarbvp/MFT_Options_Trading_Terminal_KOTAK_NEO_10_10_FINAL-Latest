@@ -3,6 +3,7 @@
 - **Word + Page Setter:** Word me kuch bhi likhein ya paste karein, page apne aap set ho jata hai.
 - **Word + AI:** Word me `/ai aapka sawal` likhkar Enter dabayein. Jawab usi jagah Word me aata hai aur apne aap set hota hai.
 - **Word 365 ke Copilot jaisa AI box, har file ke saath:** Word ya Excel ki file khulte hi page ke paas box aata hai. AI se page me likhwayein, khuli file ke baare me baat karein, ya kahein ki page ya sheet khud badal de. Pasand na aaye to ek click me wapas.
+- **ChatGPT ka jawab bina Copy, bina browser:** ek baar **"Sign in with ChatGPT"** karein (Plus ya Pro plan). Phir box me sawal likhkar Enter dabayein, jawab khud Word ya Excel me aa jata hai, jaise Copilot me.
 - **AI aap chunte hain:** ChatGPT, Claude, Google Gemini, Microsoft Copilot, Perplexity, Grok, DeepSeek, Meta AI ya aapka apna AI app.
 - **Computer ka AI:** AI aapke computer par hi ho (muft Ollama ya LM Studio), to jawab bina Copy dabaye, bina internet ke seedha page me aata hai.
 - **Likhe hue text par ek click me kaam:** galtiyan theek, behtar, chhota, sarkari bhasha, Hindi ya English. Naya text purane ki jagah aa jata hai.
@@ -13,7 +14,7 @@
 - **Excel me bhi sawal:** khane me `ai: aapka sawal` likhkar Enter dabayein.
 - **Grammar aur spelling:** likhte hi galtiyan apne aap jaanchi jati hain, English, Hindi aur Hinglish me, bina internet ke.
 
-Windows computer (Windows 7 ya naya) ke har Word aur Excel ke liye: **2007, 2010, 2013, 2016, 2019, 2021, 2024 aur Microsoft 365**. Browser, Mac ya mobile wale Word aur Excel par nahi chalta. API key, Codex ya Claude Desktop ki zaroorat nahi: AI aapke browser me, aapke apne account se chalta hai.
+Windows computer (Windows 7 ya naya) ke har Word aur Excel ke liye: **2007, 2010, 2013, 2016, 2019, 2021, 2024 aur Microsoft 365**. Browser, Mac ya mobile wale Word aur Excel par nahi chalta. API key, Codex ya Claude Desktop ki zaroorat nahi: AI aapke apne account se chalta hai.
 
 ## Ek baar ki setting
 
@@ -21,7 +22,7 @@ Windows computer (Windows 7 ya naya) ke har Word aur Excel ke liye: **2007, 2010
 2. **"Install karo"** dabayein, phir **"Theek hai"**. Page Setter, aapka AI aur Word teeno ek saath khulte hain.
 3. Page Setter ki chhoti window par **"Word se juda hai"** hara dikhega.
 4. Usi window me **"AI: jawab kaun de"** ke neeche apna AI chunein. Pehle se ChatGPT chuna hota hai.
-5. **"AI kholo"** dabakar browser me apne account se login kar lein.
+5. **ChatGPT ka Plus ya Pro plan ho** to **"Sign in with ChatGPT"** dabayein aur browser me ijazat dein. Uske baad jawab bina Copy dabaye aata hai ([poori baat](#chatgpt-se-seedha-jawab-bina-copy-bina-browser)). Free plan ho, ya koi aur AI chuna ho, to **"AI kholo"** dabakar browser me apne account se login kar lein.
 
 Page Setter computer ke saath apne aap chalu hota hai. Na chahiye to uski window me **"Computer ke saath chalu ho"** se tick hatayein, phir desktop ya Start menu ke **Page Setter** icon se kholein. Admin password nahi lagta, aur kuch download nahi hota.
 
@@ -81,7 +82,7 @@ Page Setter Drive ki files ko khud padh kar yaad rakhta hai. Nayi ya badli hui f
 |---|---|
 | Excel (`xlsx`, `xls`, `xlsm`), CSV | Har sheet, khana dar khana |
 | Word (`docx`, `doc`) | Text aur tables |
-| PDF | Text aur tables. Scan ki hui PDF (photo) nahi |
+| PDF | Text aur tables. Scan ki hui PDF (photo) ka sirf naam: use "AI ke liye jodo" se jodein, AI khud dekh leta hai |
 | PowerPoint (`pptx`), text, web page (`html`) | Text aur tables |
 | RTF, purana PowerPoint (`ppt`), OpenDocument | Text, jab Windows me uska reader ho |
 | Google Sheets | Har sheet, khana dar khana, jab aap uska data laate hain (neeche dekhein) |
@@ -157,8 +158,9 @@ Word ya Excel ki koi bhi file kholte hi page ke daayein kone me **"AI se poochho
    | **Baat karo** | AI khuli hui file padhkar box me hi jawab deta hai. File me kuch nahi badalta |
    | **Page badlo** (Excel me **Sheet par kaam**) | AI file me khud badlaav karta hai |
 
-3. Sawal likhkar **Enter** dabayein. AI Word ke daayein, chhoti window me khulta hai (Chrome, Edge aur Brave me; doosre browser me naye tab me).
-4. Jawab poora hone par uske neeche **Copy** dabayein. Baaki Page Setter khud karta hai. "Computer ka AI" me Copy bhi nahi dabana padta.
+3. Sawal likhkar **Enter** dabayein.
+   - **ChatGPT me sign in kiya ho,** ya "Computer ka AI" chuna ho: bas itna hi. Jawab box me banta hua dikhta hai, aur poora hote hi file me aa jata hai.
+   - **Baaki AI:** website Word ke daayein, chhoti window me khulti hai (Chrome, Edge aur Brave me; doosre browser me naye tab me). Jawab poora hone par uske neeche **Copy** dabayein. Baaki Page Setter khud karta hai.
 
 **Kya poochhein, yeh box khud sujhata hai.** Khali page par "Application, Letter, Nibandh", likhe hue page par "Saaransh, Khaas baatein, Page sudhaaro", Excel me "Khaas baatein, Chart, Naya column, Hisaab". Bas us button ko dabayein.
 
@@ -218,7 +220,29 @@ Apni table me click karein (upar heading honi chahiye), phir likhein kya chahiye
 - Box har file ke saath na chahiye to **"Har file ke saath khulo"** se tick hatayein.
 - Nayi AI window khulne par pichhli chhoti window band ho jati hai. Woh chat aapke AI account ki list me rehti hai.
 
-**Copy kyun dabana padta hai:** Microsoft ka Copilot Word ke andar hi bana hai. ChatGPT, Claude aur Gemini ki website se jawab apne aap uthana unke niyamon ke khilaaf hai. API key bhi nahi lagti, isliye yeh ek click aapka hai. Yeh click bhi na karna ho to neeche "Computer ka AI" dekhein.
+**Copy kab dabana padta hai:** sirf jab AI ki website khulti hai. Website se jawab apne aap uthana unke niyamon ke khilaaf hai, isliye woh ek click aapka hai. Bina Copy ke do raaste hain: neeche "ChatGPT se seedha jawab" aur "Computer ka AI". Claude aur Gemini ka plan doosre program me chalane ki ijazat Anthropic aur Google abhi nahi dete, isliye unme Copy rehta hai.
+
+### ChatGPT se seedha jawab: bina Copy, bina browser
+
+Yeh OpenAI ka apna tareeka hai (**Sign in with ChatGPT**): aap ek baar ijazat dete hain, phir Page Setter aapke hi ChatGPT plan se jawab laata hai. API key nahi lagti.
+
+Ek baar ki setting:
+
+1. Box me ya Page Setter ki window me **"Sign in with ChatGPT"** dabayein.
+2. Browser me OpenAI ka page khulta hai (`auth.openai.com`). Apne ChatGPT account se login karke ijazat dein.
+3. "ChatGPT Page Setter se jud gaya" dikhe to tab band kar dein. Window me hare rang me **"ChatGPT juda hai"** aur aapka email likha aata hai.
+
+Uske baad box ka sawal, `/gpt`, Excel ka `gpt:`, "Text par kaam", "Page badlo", "Sheet par kaam" aur "AI se bhi jaanch karao" sab bina Copy ke chalte hain. Jawab bante samay aap apna kaam karte rahein. **"Roko"** se jawab ruk jata hai.
+
+- **Plan:** ChatGPT **Plus ya Pro** chahiye. Free account ko OpenAI yahan mana kar deta hai, tab website wala tareeka chalta rahta hai.
+- **Limit:** yeh sawal aapke plan ki usi limit me gine jate hain jo ChatGPT ki hai. **"Kitna use hua"** se dekh sakte hain. Limit poori ho jaye to Page Setter bata deta hai.
+- **Model:** box me **"Aur AI ▼"** ke sabse upar aapke account ke model dikhte hain.
+- **Taaza jaankari:** aam sawal me ChatGPT zaroorat hone par web par bhi dekh leta hai.
+- **PDF, photo, scan:** jodi hui file khud sawal ke saath jati hai, Ctrl+V nahi dabana padta. Ek sawal me 20 photo ya scan ke page tak.
+- **Google Drive:** ChatGPT ko aapki Drive is raaste se nahi dikhti. Page Setter khud Drive ki files padh kar sawal ka data saath bhejta hai (upar "Google Drive ki sari files"). Data wahan na mile aur sawal Drive ka hi ho, to Page Setter ChatGPT ki website kholta hai aur wajah bata deta hai. Wahan jawab ke neeche Copy dabayein.
+- **Website hi chahiye** to "Aur AI ▼" me **"ChatGPT ki website (Copy wala)"** chunein.
+- **Band karna ho** to window me **"Sign out"** dabayein. ChatGPT ki Settings > Connections se bhi Page Setter ko hata sakte hain.
+- **Suraksha:** Page Setter aapka password kabhi nahi dekhta. Jo chaabi OpenAI deta hai woh isi computer par, Windows se band (encrypt) karke rakhi jati hai, aur Page Setter hatane par hat jati hai. Sawal ke saath OpenAI se kaha jata hai ki use save na kare.
 
 ### Likhe hue text par kaam
 
@@ -239,7 +263,7 @@ Word me text chunein, ya us paragraph me click karein. Phir box me **"Text par k
 
 ### Computer ka AI: bina Copy, bina internet
 
-ChatGPT, Claude aur Gemini me ek baar Copy dabana padta hai. AI aapke computer par hi chale to woh bhi nahi. Na account chahiye, na API key, aur aapka text computer se bahar nahi jata.
+AI aapke computer par hi chale to na account chahiye, na plan, na API key, na Copy. Aur aapka text computer se bahar nahi jata.
 
 Ek baar ki setting:
 
@@ -257,7 +281,7 @@ Uske baad box me sawal likhkar Enter dabayein: jawab apne aap page me aata hai, 
 ### Seedha page me likhkar
 
 1. Word me nayi line par likhein: `/ai Diwali par 2 page ka nibandh likho` aur Enter dabayein.
-2. Aapka AI khulega. Screen par chhoti window batati rahegi ki kya dabana hai.
+2. ChatGPT me sign in kiya ho to jawab apne aap `/ai` wali line ki jagah aa jata hai. Warna aapka AI khulega, aur screen par chhoti window batati rahegi ki kya dabana hai.
 3. Jawab poora ho jaye to uske neeche **Copy** dabayein. Word apne aap saamne aata hai aur jawab `/ai` wali line ki jagah set hokar lag jata hai.
 
 Word me pehle se likhi kisi bhi line ko poochne ke liye cursor us line par rakhkar **Ctrl+Alt+G** dabayein. Line waisi hi rehti hai, jawab uske neeche aata hai.
@@ -266,7 +290,7 @@ Word me pehle se likhi kisi bhi line ko poochne ke liye cursor us line par rakhk
 
 | AI | Word me likhein | AI khulne par |
 |---|---|---|
-| ChatGPT | `/gpt aapka sawal` | Sawal bhara hota hai. Apne aap na jaye to Enter |
+| ChatGPT | `/gpt aapka sawal` | Sign in kiya ho to kuch nahi khulta, jawab apne aap aata hai. Warna sawal bhara hota hai, apne aap na jaye to Enter |
 | Claude | `/claude aapka sawal` | Enter. Sawal na dikhe to pehle Ctrl+V |
 | Google Gemini | `/gemini aapka sawal` | Ctrl+V, phir Enter |
 | Copilot, DeepSeek, Meta AI | `/copilot`, `/deepseek`, `/meta` | Ctrl+V, phir Enter |
@@ -274,13 +298,13 @@ Word me pehle se likhi kisi bhi line ko poochne ke liye cursor us line par rakhk
 | Computer ka AI | `/computer aapka sawal` | Kuch nahi khulta, jawab apne aap aata hai |
 | Apna AI app | `/` ke baad uska naam, jaise `/meriai aapka sawal` | Ctrl+V, phir Enter |
 
-**Google Drive:** sawal me jiska naam, HRMS ID ya vishay ho, uska data Drive ki files se apne aap saath jata hai. File ka naam likhenge, jaise `/gemini Google Drive ki file "Budget" ka saaransh likho`, to us file ka text jata hai. Bahut lambi, ya scan ki hui file ho to woh file khud saath judti hai: chhoti window batati hai ki kab Ctrl+V dabana hai.
+**Google Drive:** sawal me jiska naam, HRMS ID ya vishay ho, uska data Drive ki files se apne aap saath jata hai. File ka naam likhenge, jaise `/gemini Google Drive ki file "Budget" ka saaransh likho`, to us file ka text jata hai. Bahut lambi, ya scan ki hui file ho to woh file khud saath judti hai: chhoti window batati hai ki kab Ctrl+V dabana hai (ChatGPT me sign in ho to kuch nahi dabana padta).
 
 ### PDF, photo ya koi file dekar poochna
 
 1. Window me **"File jodo"** dabayein, ya file ko mouse se kheench kar window par chhodein. Ek saath 10 file tak.
 2. Sawal likhein: Word me `/ai is file ka saaransh likho`, Excel ke khane me `ai: is bill ka total kitna hai`.
-3. AI khulne par **Ctrl+V** dabayein: file jud jati hai. Phir se **Ctrl+V** dabayein: ab sawal aata hai. File chadh jaye to Enter.
+3. ChatGPT me sign in kiya ho to bas itna hi, jawab apne aap aata hai. Warna AI khulne par **Ctrl+V** dabayein: file jud jati hai. Phir se **Ctrl+V** dabayein: ab sawal aata hai. File chadh jaye to Enter.
 4. Jawab ke neeche **Copy** dabayein. Jawab Word ya Excel me aa jata hai.
 
 - **Ctrl+V se file na jude** to chhoti window me file ke naam ko mouse se pakad kar AI ki chat me chhodein, ya AI ke apne **+** button se file chunein. Phir "Sawal copy karo" dabakar Ctrl+V.
@@ -317,7 +341,7 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 - **Saath me likhne wale:** OneDrive ya SharePoint ka document kisi aur ke paas bhi khula ho to apne aap kuch nahi badalta. "Abhi set karo" tab bhi chalta hai.
 - Kruti Dev jaise purane Hindi font nahi badle jate, warna akshar bigad jate.
 - Track Changes chalu ho ya document protected ho, to apne aap kuch nahi badalta.
-- Program khud internet par nahi jata aur koi file upload nahi karta. Google Sheets ka data bhi aapka browser laata hai, aapke dabane par. "Computer ka AI" se baat isi computer ke andar hoti hai. AI ko sirf woh jata hai jo aapke sawal ka hai: sawal, khuli hui file (sirf "Baat karo" aur "Page badlo" me), Excel me table ki heading aur kuch row, sawal se milta Drive ka data (tick hata kar band kar sakte hain), aapki jodi hui files, table ki heading aur row, ya woh paragraph jinki jaanch aap AI se karate hain.
+- Program khud internet par sirf tab jata hai jab aapne "Sign in with ChatGPT" kiya ho, aur tab bhi sirf OpenAI ke paas. Google Sheets ka data aapka browser laata hai, aapke dabane par. "Computer ka AI" se baat isi computer ke andar hoti hai. AI ko sirf woh jata hai jo aapke sawal ka hai: sawal, khuli hui file (sirf "Baat karo" aur "Page badlo" me), Excel me table ki heading aur kuch row, sawal se milta Drive ka data (tick hata kar band kar sakte hain), aapki jodi hui files, table ki heading aur row, ya woh paragraph jinki jaanch aap AI se karate hain.
 - Claude, Gemini aur apne app ke liye, aur Drive ke data wale har sawal ke liye, sawal clipboard par rakha jata hai (taaki Ctrl+V se lag sake), aur file wale sawal me file bhi. Pehle se copy ki hui cheez usse hat jati hai.
 
 ## Dikkat ho to
@@ -326,6 +350,8 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 - **Windows 11 program ko chalne hi nahi deta:** jis computer par Smart App Control chalu ho, wahan bina signature wale program ruk sakte hain, aur Page Setter par signature nahi hai.
 - **Jawab Word ya Excel me nahi aaya:** AI me jawab ke neeche wala Copy button dabayein. Sawal bhejne ke 20 minute baad intezaar band ho jata hai.
 - **Excel me kuch nahi hota:** khane me likhna Enter se poora karein, khula dialog band karein. Sheet protected ho to Review > Unprotect Sheet.
+- **"ChatGPT nahi juda":** window wajah bata deti hai. Plus ya Pro plan wale account se login karein aur ijazat wale page par haan karein. Office ka internet OpenAI ko rokta ho to website wala tareeka chalayein.
+- **"Aapke ChatGPT plan ki limit abhi poori ho gayi hai":** thodi der baad poochhein, ya box me koi aur AI chunein.
 - **Google Drive nahi mila:** Google Drive app chalu karke sign in karein (ghadi ke paas uska icon), phir ek minute rukein. Files kisi aur jagah hon to "Folder chuno".
 - **"Is computer par chalta hua AI nahi mila":** Ollama ya LM Studio kholein, usme kam se kam ek model ho, phir dobara poochein.
 - **Drive ki file ka data nahi aata:** "Files dekho" me file ko dhoondhein. **"Andar"** me "sirf naam" likha ho to us file ka text padha nahi ja sakta (scan ya password). Google Sheet par "data lana baaki hai" likha ho to "Google Sheets ka data lao" dabayein.
@@ -337,6 +363,6 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 
 ## Code
 
-`src/` is the whole program (C# 3, .NET Framework 3.5 or 4). It talks to Word and Excel through late-bound COM, and asks an older Word whether it has something before using it. `setup/build.sh` makes `Page-Setter-Setup.exe` of it (.NET SDK and NSIS); it is also in the artifacts of the workflow. `RUN-ALL.bat` compiles it on the user's computer instead. Both then start it, the chosen AI and Word. Tests: see [tests](tests/README.md).
+`src/` is the whole program (C# 3, .NET Framework 3.5 or 4). It talks to Word and Excel through late-bound COM, and asks an older Word whether it has something before using it. `Account.cs` is "Sign in with ChatGPT", as OpenAI describes it for programs that run on the user's own computer (developers.openai.com/siwc). `setup/build.sh` makes `Page-Setter-Setup.exe` of it (.NET SDK and NSIS); it is also in the artifacts of the workflow. `RUN-ALL.bat` compiles it on the user's computer instead. Both then start it, the chosen AI and Word. Tests: see [tests](tests/README.md).
 
 The word lists `src/words-en.txt` and `src/words-hi.txt` are made from SCOWL, wordfreq (CC BY-SA 4.0) and codespell (CC BY-SA 3.0); their sources and licences are at the top of each file.

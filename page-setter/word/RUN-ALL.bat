@@ -29,7 +29,7 @@ if not defined csc (
   goto wait
 )
 echo  Page Setter taiyar ho raha hai. Yeh sirf pehli baar hota hai...
-"%csc%" /nologo /codepage:65001 /target:winexe /optimize+ /out:"%new%\PageSetter.exe" /win32icon:"%~dp0src\page-setter.ico" /resource:"%~dp0src\page-setter.ico",icon /resource:"%~dp0src\words-en.txt",words-en /resource:"%~dp0src\words-hi.txt",words-hi /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Xml.dll "%~dp0src\*.cs" > "%place%\build.txt" 2>&1
+"%csc%" /nologo /codepage:65001 /target:winexe /optimize+ /out:"%new%\PageSetter.exe" /win32icon:"%~dp0src\page-setter.ico" /resource:"%~dp0src\page-setter.ico",icon /resource:"%~dp0src\words-en.txt",words-en /resource:"%~dp0src\words-hi.txt",words-hi /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Xml.dll /r:System.Security.dll "%~dp0src\*.cs" > "%place%\build.txt" 2>&1
 if errorlevel 1 (
   type "%place%\build.txt"
   echo.

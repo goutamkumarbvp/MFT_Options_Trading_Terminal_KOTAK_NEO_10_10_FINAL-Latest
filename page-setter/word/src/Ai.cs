@@ -1,6 +1,6 @@
-// The AIs a question from Word can go to, and how their answer is known. Page Setter itself never goes online: the
-// question opens in the user's own browser, with the user's own account, and the answer comes back through the Copy
-// button. The user's own AI may also be a program on this computer. One that answers other programs is asked directly: Local.cs.
+// The AIs a question from Word can go to, and how their answer is known. The question opens in the user's own browser, with
+// the user's own account, and the answer comes back through the Copy button. Two are asked directly, and their answer comes by
+// itself: ChatGPT when the user has signed in (Account.cs), and an AI on this computer that answers other programs (Local.cs).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -20,7 +20,7 @@ namespace PageSetter
 
         public string Name, Home;                                               // Home: its page or program, "" while the user has not given one
         public bool Fills;                                                      // its link is known to fill the question in
-        public bool Direct;                                                     // it runs on this computer, and answers without the user pressing anything
+        public bool Direct, Near;                                               // it answers without the user pressing anything; it does so on this computer
         string link;                                                            // its page with the question in it, or null
 
         static Ai Make(string name, Standard s)
@@ -51,22 +51,30 @@ namespace PageSetter
                     a.Home = "https://www.meta.ai/";
                     break;
                 case Computer:
-                    a.Home = Local.App; a.Direct = true;
+                    a.Home = Local.App; a.Near = true;
                     break;
                 case Files:
                     a.Home = Files;
                     break;
                 case Own:
                     if (s.AiName.Trim() != "") a.Name = s.AiName.Trim();
-                    a.Home = Address(s.AiLink); a.Direct = Local.Is(a.Home);
+                    a.Home = Address(s.AiLink); a.Near = Local.Is(a.Home);
                     if (a.Home.IndexOf('\\') < 0 && place.IsMatch(a.Home)) { a.link = a.Home; a.Home = place.Replace(a.link, ""); }
                     break;
                 default:
                     a.Name = Gpt; a.Home = "https://chatgpt.com/"; a.link = a.Home + "?q={sawal}"; a.Fills = true;
+                    a.Direct = Account.On && s.GptModel != Account.Site;
                     break;
             }
+            a.Direct |= a.Near;
             return a;
         }
+
+        /// <summary>The same one, on its website.</summary>
+        public Ai Site { get { Ai a = (Ai)MemberwiseClone(); a.Direct = false; return a; } }
+
+        /// <summary>The same one, in the way it is asked now: the user may have signed in since then, or out.</summary>
+        public Ai Now(Standard s) { return Name == Gpt ? Make(Gpt, s) : this; }
 
         /// <summary>The one chosen in the window.</summary>
         public static Ai Chosen(Standard s) { return Make(s.Ai, s); }
@@ -172,6 +180,7 @@ namespace PageSetter
         public int Cursor;                                                      // where the user was in the document
         public Mode Mode;                                                       // what is to become of the answer
         public IntPtr Window;                                                   // the one of Word or Excel it was asked in
+        public List<string> Photos = new List<string>();                        // what the files show, for an AI that is asked directly
         public Turn Turn;                                                       // as it stands in the window beside the page
         public string Order, Draft;                                             // for another version of an answer that is there: what the AI is told, and that answer
         public Made For;                                                        // where it stands, or null

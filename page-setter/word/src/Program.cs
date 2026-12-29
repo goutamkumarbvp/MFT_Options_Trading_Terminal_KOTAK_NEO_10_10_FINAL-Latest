@@ -22,7 +22,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Page Setter")]
 [assembly: AssemblyProduct("Page Setter")]
-[assembly: AssemblyVersion("7.0.0.0")]
+[assembly: AssemblyVersion("8.0.0.0")]
 
 namespace PageSetter
 {
@@ -116,6 +116,7 @@ namespace PageSetter
         {
             if (MessageBox.Show("Page Setter ko is computer se hatayein?\nAapke Word document, template aur purani copies nahi hatengi.", Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             Wait(delegate { return !Signal("Quit", true); });
+            Account.End();
             Always(false);
             Registry.CurrentUser.DeleteSubKey(Apps, false);
             foreach (string link in links) Disk.Delete(link);
@@ -136,7 +137,7 @@ namespace PageSetter
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (how == "word") return OpenWord();
-            if (how == "ai") { if (!Ai.Chosen(Standard.Load()).Direct) OpenAi(); }        // else there is no page: the window tells whether it is running
+            if (how == "ai") { if (!Ai.Chosen(Standard.Load()).Near) OpenAi(); }        // else there is no page: the window tells whether it is running
             else if (how == "remove") Remove();
             else if (how == "quit") Wait(delegate { return !Signal("Quit", true); });
             else if (how == "new") Settle();
@@ -149,22 +150,30 @@ namespace PageSetter
             return 0;
         }
 
-        /// <summary>The window, until the user closes the program. When it is running already, that one shows its window.</summary>
+        /// <summary>The window, until the user closes the program. When it is running already, that one shows its window; one that is just ending no longer hears of it, so this one waits and takes its place.</summary>
         static void Stay(bool quiet)
         {
-            bool first;
             EventWaitHandle show, quit;
-            try
+            for (int i = 0; ; i++)
             {
-                show = new EventWaitHandle(false, EventResetMode.AutoReset, "PageSetter.Show", out first);
-                quit = new EventWaitHandle(false, EventResetMode.AutoReset, "PageSetter.Quit");
+                bool first;
+                try
+                {
+                    show = new EventWaitHandle(false, EventResetMode.AutoReset, "PageSetter.Show", out first);
+                    quit = new EventWaitHandle(false, EventResetMode.AutoReset, "PageSetter.Quit");
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    MessageBox.Show("Page Setter pehle se chalu hai, 'Run as administrator' se. Ghadi ke paas uske icon par right-click karke 'Band karo' chunein, phir dobara kholein.", Name);
+                    return;
+                }
+                if (first) break;
+                show.Set();
+                Thread.Sleep(700);
+                bool heard = !show.WaitOne(0, false);
+                show.Close(); quit.Close();
+                if (heard || i == 20) return;
             }
-            catch (UnauthorizedAccessException)
-            {
-                MessageBox.Show("Page Setter pehle se chalu hai, 'Run as administrator' se. Ghadi ke paas uske icon par right-click karke 'Band karo' chunein, phir dobara kholein.", Name);
-                return;
-            }
-            if (!first) { show.Set(); return; }
             AppDomain.CurrentDomain.UnhandledException += delegate(object o, UnhandledExceptionEventArgs e) { Fall(e.ExceptionObject); };
             using (Panel w = new Panel(show, quit, quiet)) { Application.Run(w); }
         }
@@ -194,7 +203,7 @@ namespace PageSetter
         readonly Findings findings;
         readonly Shelf shelf;
         readonly Box box;
-        readonly Label state = new Label(), name = new Label(), news = new Label(), how = new Label(), mistakes = new Label(), files = new Label(), chip = new Label(), drive = new Label();
+        readonly Label state = new Label(), name = new Label(), news = new Label(), how = new Label(), mistakes = new Label(), files = new Label(), chip = new Label(), drive = new Label(), account = new Label();
         readonly ComboBox forms = new ComboBox();
         readonly Button drop, letter;                                           // take the chosen template away; a new letter with it
         readonly CheckBox auto = new CheckBox(), proof = new CheckBox(), numbers = new CheckBox(), always = new CheckBox(), share = new CheckBox(), popup = new CheckBox();
@@ -202,11 +211,13 @@ namespace PageSetter
         readonly ComboBox ai = new ComboBox();
         readonly TextBox ownName = new TextBox(), ownLink = new TextBox(), file = new TextBox();
         readonly TableLayoutPanel more = Rows(), other = Rows(), own = Rows();       // more: what stands below the news, about the page; other: right of all that, about the AI
+        readonly Button sign, leave;                                            // with ChatGPT, or no longer
+        readonly LinkLabel usage = new LinkLabel();
         readonly Button cancel, turn, none, get, see, back, sheets;                     // get: Google's own app; see: the files; back: from a folder of the user's choice to Google Drive
         readonly NotifyIcon tray = new NotifyIcon();
         readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
         readonly EventWaitHandle show, quit;
-        bool ready, leaving, told, quiet, key, guiding, wasHidden, seeking, late;
+        bool ready, leaving, told, quiet, key, guiding, wasHidden, seeking, late, joining;        // joining: the user is just signing in with ChatGPT
         int later, known;                                                       // known: the mistakes the user has been told about
         string form;                                                            // the template of the document in front, as last heard from the engine
         DateTime warned;
@@ -219,7 +230,7 @@ namespace PageSetter
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
             findings = new Findings(engine);
             shelf = new Shelf(engine, Attach);
-            box = new Box(engine, delegate(string to) { ai.SelectedIndex = Array.IndexOf(Ai.Names, to); if (to == Ai.Own && engine.S.AiLink == "") Open(); if (to == Ai.Computer && engine.Model == "") OpenAi(); return true; }, Pick, delegate(bool on) { return popup.Checked = on; }, Attach);
+            box = new Box(engine, Take, delegate(bool on) { return popup.Checked = on; }, Attach, Sign);
 
             // always in sight: is Word joined, what happened last, what to do next
             TableLayoutPanel both = Rows(), all = Rows();
@@ -233,7 +244,7 @@ namespace PageSetter
             chip.BorderStyle = BorderStyle.FixedSingle; chip.BackColor = Color.FromArgb(255, 249, 230); chip.Padding = Pad(8, 6, 8, 6); chip.Margin = Pad(3, 8, 3, 6); chip.MaximumSize = new Size(Px(350), 0); chip.UseMnemonic = false; chip.Cursor = Cursors.Hand;
             chip.MouseDown += delegate { Drag(); };
             Put(all, chip);
-            Put(all, Line(turn = Push("", delegate { engine.Do(engine.Turn); }), cancel = Push("Intezaar band karo", delegate { engine.Do(engine.Forget); })));
+            Put(all, Line(turn = Push("", delegate { engine.Do(engine.Turn); }), cancel = Push("Intezaar band karo", delegate { if (Account.Busy) Account.Cancel(); else engine.Do(engine.Forget); })));
 
             auto.Text = "Likhte aur paste karte hi apne aap set karo";
             Put(more, auto);
@@ -277,6 +288,10 @@ namespace PageSetter
             Put(other, first);
             ai.DropDownStyle = ComboBoxStyle.DropDownList; ai.Items.AddRange(Ai.Names); ai.Width = Px(170); ai.Margin = Pad(0, 2, 8, 0); ai.AccessibleName = "AI";
             Put(other, Line(ai, Push("AI kholo", delegate { OpenAi(); })));
+            account.UseMnemonic = false; account.MaximumSize = new Size(Px(350), 0); account.Margin = Pad(3, 5, 3, 2);
+            Put(other, account);
+            usage.Text = "Kitna use hua"; usage.AutoSize = true; usage.Margin = Pad(4, 7, 0, 0); usage.LinkClicked += delegate { Ai.Open(Account.Usage); };
+            Put(other, Line(sign = Push("Sign in with ChatGPT", delegate { Sign(true); }), leave = Push("Sign out", delegate { Account.SignOut(engine.Tell); }), usage));
             ownName.MaxLength = 24;
             Put(own, Line(Field("Naam", ownName, 100), Field("Website link ya .exe ka path", ownLink, 226)));
             Put(own, Hint("Website link se hi sawal leti ho to link aise likhein:\nexample.com/?q={sawal}"));
@@ -340,7 +355,7 @@ namespace PageSetter
             tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Open(); };
 
             ThreadStart changed = delegate { try { BeginInvoke(new MethodInvoker(Fresh)); } catch (InvalidOperationException) { } };
-            engine.Changed += changed; Drive.Changed += changed; Local.Changed += changed;
+            engine.Changed += changed; Drive.Changed += changed; Local.Changed += changed; Account.Changed += changed;
             Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e)
             {
                 Disk.Log(e.Exception);
@@ -377,20 +392,45 @@ namespace PageSetter
             ready = true;
         }
 
-        /// <summary>Another model of the AI on this computer is to answer.</summary>
-        bool Pick(string model)
+        /// <summary>Changes settings that have no place in this window.</summary>
+        void Set(Action<Standard> change)
         {
             Standard s = engine.S.Copy();
-            s.Model = model;
+            change(s);
             engine.S = s;
-            return s.Save();
+            Save(s);
+        }
+
+        bool Save(Standard s)
+        {
+            if (s.Save()) return true;
+            engine.Tell("Yeh setting save nahi hui. Disk bhari ho to jagah banayein.");
+            return false;
+        }
+
+        /// <summary>The user has chosen in the small window who is to answer.</summary>
+        /// <param name="model">Which one of that AI, or null: the same as before.</param>
+        void Take(string name, string model)
+        {
+            if (model != null) Set(delegate(Standard s) { if (name == Ai.Gpt) s.GptModel = model; else s.Model = model; });
+            ai.SelectedIndex = Array.IndexOf(Ai.Names, name);
+            if (name == Ai.Own && engine.S.AiLink == "") Open();
+            if (name == Ai.Computer && engine.Model == "") OpenAi();
+        }
+
+        /// <summary>Has the user sign in with ChatGPT, in the browser. With false the small window does not offer it any more.</summary>
+        bool Sign(bool on)
+        {
+            Set(delegate(Standard s) { s.Offer = on; });
+            if (on) { Browser.Place = Rectangle.Empty; Account.SignIn(engine.Tell); } else Fresh();
+            return on;
         }
 
         /// <summary>Opens the page of the chosen AI. The one on this computer has none: there this leads to one that runs.</summary>
         void OpenAi()
         {
             Ai a = Ai.Chosen(engine.S);
-            if (!a.Direct) { if (!Program.OpenAi()) engine.Tell("AI nahi khula. Browser ya uska address dekh lein."); return; }
+            if (!a.Near) { if (!Program.OpenAi()) engine.Tell("AI nahi khula. Browser ya uska address dekh lein."); return; }
             if (Local.Getting) { if (Sure("Model download ho raha hai. Rokna hai?") && Local.Getting) { Local.Drop(); engine.Tell("Download ruk gaya. 'AI kholo' se wahin se aage chalega."); } return; }
             if (seeking) return;
             seeking = true;
@@ -444,8 +484,8 @@ namespace PageSetter
                 later = 3;                                                      // the page follows when the user has stopped clicking
             }
             if (sender == forms) s.Template = Form;
-            if (!s.Save() || !kept) engine.Tell("Yeh setting save nahi hui. Disk bhari ho to jagah banayein.");
             engine.S = s;
+            if (Save(s) && !kept) engine.Tell("Yeh margin save nahi hua. Disk bhari ho to jagah banayein.");
             Local.Own(Ai.Asks(s));
             if (sender == forms) { engine.Choose(Form); Fill(Form); }
             Fresh();
@@ -477,10 +517,8 @@ namespace PageSetter
             string gone = Form;
             if (MessageBox.Show(this, "Template '" + gone + "' hatayein?\nJo letter isse bane hain, woh waise hi rahenge.", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             Template.Remove(gone);
-            Standard s = engine.S.Copy();
-            if (s.Template == gone) s.Template = "";
-            s.Save();
-            engine.S = s; engine.Form = "";
+            Set(delegate(Standard s) { if (s.Template == gone) s.Template = ""; });
+            engine.Form = "";
             Fill();
             engine.Tell("Template '" + gone + "' hata diya. Usse bane letter waise hi rahenge.");
         }
@@ -530,10 +568,7 @@ namespace PageSetter
         /// <param name="chosen">"" for Google Drive itself, wherever that is.</param>
         void Folder(string chosen)
         {
-            Standard s = engine.S.Copy();
-            s.DriveFolder = chosen;
-            s.Save();
-            engine.S = s;
+            Set(delegate(Standard s) { s.DriveFolder = chosen; });
             Drive.Choose(chosen);
             Fresh();
         }
@@ -562,7 +597,7 @@ namespace PageSetter
             name.Text = engine.Name;
             news.Text = engine.News == "" ? "Word kholkar likhna shuru karein." : engine.News;
             Question q = engine.Open;
-            cancel.Visible = q != null;
+            cancel.Visible = q != null || Account.Busy;
             chip.Visible = turn.Visible = q != null && q.Files != null;
             if (chip.Visible)
             {
@@ -587,8 +622,17 @@ namespace PageSetter
             drop.Visible = letter.Visible = Form != "";
             string word = Ai.OwnWord(engine.S);
             how.Text = "Word me likhein:  /ai aapka sawal   aur Enter dabayein.\nSeedha bhi:  /gpt  /claude  /gemini  /copilot  /computer" + (word == "" ? "" : "  /" + word) + "\nExcel ke khane me:  ai: aapka sawal  (gpt: claude: gemini:)\nBina AI, seedha Drive se:  /drive Ram Kumar ka PF No.\nKisi bhi line ya khane par Ctrl+Alt+G bhi chalta hai.";
-            own.Visible = Ai.Names[ai.SelectedIndex] == Ai.Own;
-            if (engine.Guide != guiding) Guide(!guiding);
+            string who = Ai.Names[ai.SelectedIndex];
+            own.Visible = who == Ai.Own;
+            account.Visible = sign.Parent.Visible = who == Ai.Gpt;
+            account.Text = Account.On ? "ChatGPT juda hai" + (Account.Mail == "" ? "" : ": " + Account.Mail) + ". " + (engine.S.GptModel == Account.Site ? "Abhi website chuni hai." : "Jawab bina Copy dabaye seedha file me aata hai.") :
+                "Jawab bina Copy dabaye seedha file me aaye: ek baar sign in karein. ChatGPT ka Plus ya Pro plan chahiye.";
+            account.ForeColor = Account.On ? Green : Gray;
+            sign.Visible = !Account.On; sign.Enabled = !Account.Busy; leave.Visible = usage.Visible = Account.On;
+            if (joining && !Account.Busy && Account.On && Native.OfficeWindow() != IntPtr.Zero) box.Open();        // back to where the user has come from
+            joining = Account.Busy;
+            bool steps = engine.Guide || joining;
+            if (steps != guiding) Guide(steps);
         }
 
         /// <summary>While the user has to press something in the AI, a small window with the steps stays above the browser.</summary>
@@ -649,6 +693,7 @@ namespace PageSetter
             {
                 CreateHandle();
                 Native.Own = Handle;
+                Account.Start();
                 Fresh();
                 Rectangle r = Screen.PrimaryScreen.WorkingArea;
                 Location = new Point(r.Right - PreferredSize.Width - Px(24), r.Top + Px(60));

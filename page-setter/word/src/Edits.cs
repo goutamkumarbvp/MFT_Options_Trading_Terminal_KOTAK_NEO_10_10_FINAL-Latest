@@ -8,7 +8,22 @@ namespace PageSetter
 {
     sealed class Edits
     {
-        sealed class Piece { public int At; public string Text; public bool Cell, Last; public int End { get { return At + Text.Length + 1; } } }
+        sealed class Piece
+        {
+            public int At;
+            public string Text;
+            public bool Cell, Last;
+            public int End { get { return At + Text.Length + 1; } }
+
+            /// <summary>The same paragraph where it stands now that the document is longer or shorter by this much: the user has written above it, or below.</summary>
+            public Piece Now(W doc, int by)
+            {
+                if (by == 0 || At + by < 0 || doc.Obj("Range", At + by, At + by + Text.Length).Str("Text") != Text) return this;
+                Piece p = (Piece)MemberwiseClone();
+                p.At += by;
+                return p;
+            }
+        }
 
         /// <summary>What the AI wants for one paragraph: other words, that it goes, or something new below it, in Markdown.</summary>
         sealed class Wish { public string Now; public bool Gone; public readonly List<string> More = new List<string>(); }
@@ -22,6 +37,7 @@ namespace PageSetter
         const string who = "You change a Word document for me.";
 
         readonly List<Piece> pieces = new List<Piece>();
+        readonly int size;                                                      // of the document when they were read
 
         /// <summary>What was done, a line for each change.</summary>
         public readonly List<string> Done = new List<string>();
@@ -34,7 +50,8 @@ namespace PageSetter
         public Edits(W doc, int from, int to)
         {
             W all = doc.Obj("Content");
-            int size = all.Int("End"), a = 0, z = size;
+            size = all.Int("End");
+            int a = 0, z = size;
             if (to >= from)
             {
                 W part = doc.Obj("Range", from, to).Obj("Paragraphs");
@@ -141,17 +158,22 @@ namespace PageSetter
         {
             Done.Clear(); Left = 0; Low = 0; Tail = int.MaxValue;
             Wish[] all = Read(answer);
+            int by = doc.Obj("Content").Int("End") - size;                      // the user may have gone on writing since then
             for (int n = pieces.Count; n >= 0; n--)
             {
                 if (all[n] == null) continue;
                 Piece p = n == 0 ? null : pieces[n - 1];
                 List<string> says = new List<string>();
-                int size = s == null ? 0 : doc.Obj("Content").Int("End"), to = p == null ? 0 : p.End;
-                try { One(doc, p, all[n], says, s, look, set, ref to); }
+                int last = s == null ? 0 : doc.Obj("Content").Int("End"), to = 0;
+                try
+                {
+                    if (p != null) { p = p.Now(doc, by); to = p.End; }
+                    One(doc, p, all[n], says, s, look, set, ref to);
+                }
                 catch (WordError e) { Disk.Log(e); Left++; }                    // a part of the page that Word does not let anyone change
                 if (says.Count == 0) continue;
                 Done.InsertRange(0, says);
-                Low = p == null ? 0 : p.At; Tail = Math.Min(Tail, size - to);
+                Low = p == null ? 0 : p.At; Tail = Math.Min(Tail, last - to);
             }
         }
 
@@ -252,7 +274,7 @@ namespace PageSetter
                 if (under) doc.Obj("Range", to - 1, to - 1).Do("InsertAfter", "\r"); else doc.Obj("Range", to, to).Do("InsertBefore", "\r");
                 int size = doc.Obj("Content").Int("End");
                 doc.Obj("Range", to, to).Do("InsertFile", file);
-                s.Begin();                                                      // Word has opened that file, which may have ended the step
+                s.Begin(0);                                                     // Word has opened that file, which may have ended the step
                 if (!set) s.Tidy(to, to + 1 + doc.Obj("Content").Int("End") - size, -1);
             }
             finally { Disk.Delete(file); }

@@ -13,7 +13,7 @@ On Windows, double-click `start-windows.cmd` for its own window, or open `index.
 
 Pictures inside text copied from Word do not reach the browser; open the `.docx` itself instead, or use the Image button.
 
-[Page Setter for Word](word/README.md) is an app for the Windows desktop, with a setup. It does the same live in Microsoft Word, from Word 2007 to Microsoft 365, with templates of the user's own. A small window beside each document asks ChatGPT, Claude, Gemini or another AI, and brings the answers into Word and Excel, also about files; an AI that runs on the computer itself (Ollama, LM Studio) answers by itself. Tables are filled with data from the files in Google Drive.
+[Page Setter for Word](word/README.md) is an app for the Windows desktop, with a setup. It does the same live in Microsoft Word, from Word 2007 to Microsoft 365, with templates of the user's own. A small window beside each document asks ChatGPT, Claude, Gemini or another AI, and brings the answers into Word and Excel, also about files; ChatGPT with the user's own Plus or Pro plan (Sign in with ChatGPT), and an AI that runs on the computer itself (Ollama, LM Studio), need no browser and no Copy for that. Tables are filled with data from the files in Google Drive.
 
 [Page Setter for Android](android/README.md) is all of that as an app for phones and tablets, with a Word page and an Excel sheet of its own.
 
