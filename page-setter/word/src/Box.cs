@@ -300,7 +300,8 @@ namespace PageSetter
             int room = r.Height - Px(110) - (rows.PreferredSize.Height - talk.Height) - (Height - ClientSize.Height);
             Size to = new Size(Px(Wide), Math.Max(Px(70), Math.Min(need, Math.Min(Px(420), room))));
             if (talk.Size == to) return;
-            if (AtEnd) { unseen = true; look = 4; }                             // with less room the end would go out of sight
+            unseen |= AtEnd;                                                    // with less room the end would go out of sight
+            if (unseen) look = 4;                                               // also when the last words have come just now and are still to be scrolled to
             talk.Size = to;
         }
 
