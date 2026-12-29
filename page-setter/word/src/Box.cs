@@ -21,7 +21,7 @@ namespace PageSetter
         readonly FlowLayoutPanel who = new FlowLayoutPanel();
         readonly TextBox words = new TextBox();
         readonly Label says = new Label(), ask = new Label();
-        readonly RichTextBox talk = new RichTextBox();
+        readonly TalkText talk = new TalkText();
         readonly FlowLayoutPanel join = new FlowLayoutPanel(), modes = new FlowLayoutPanel(), after = new FlowLayoutPanel(), tips = new FlowLayoutPanel();
         readonly Button chat, none, stop, work, clear;
         readonly CheckBox each = new CheckBox(), page = new CheckBox();
@@ -34,7 +34,7 @@ namespace PageSetter
         Point off;                                                              // how far the user has moved it away from its corner
         bool drive, filling, moving, held, unseen;                              // drive: the answer is to come from the files in Google Drive, without an AI; held: Enter is still down; unseen: what was said last is still to be scrolled to
         string shown, last = "";                                                // the choice of AIs as it stands there; the last question
-        int asked, tall, pieces, look;                                          // when that was; how high the window beside it was when the talk got its size; how many pieces the talk has; for how long it is still looked whether its end is in sight
+        int asked, tall, pieces, look;                                          // when that was; how high the window beside it was when the talk got its size; how many pieces the talk has; how many times its end may still be brought back into sight; 0 when the user scrolls
         readonly Dictionary<Control, int> moved = new Dictionary<Control, int>();       // when each of these has come to where it is
 
         /// <param name="choose">Takes the AI the user has chosen here.</param>
@@ -54,6 +54,7 @@ namespace PageSetter
             talk.LinkClicked += delegate(object o, LinkClickedEventArgs e) { if (e.LinkText.StartsWith("http", StringComparison.OrdinalIgnoreCase)) Ai.Open(e.LinkText); };       // an answer must not open anything else
             talk.ReadOnly = true; talk.BorderStyle = BorderStyle.FixedSingle; talk.BackColor = Color.White; talk.Visible = false; talk.AccessibleName = "Baatcheet"; talk.Margin = Pad(0, 2, 0, 4); talk.TabStop = false;
             talk.Size = new Size(Px(Wide), Px(70));
+            talk.Touched += delegate { look = 0; };
             rows.Controls.Add(talk);
             Put(rows, after); Put(rows, tips);
             ask.Margin = Pad(0, 4, 0, 2);
@@ -251,7 +252,7 @@ namespace PageSetter
             told = now; pieces = all.Count;
             if (more != "")
             {
-                unseen |= AtEnd;
+                unseen |= AtEnd || look > 0;
                 Write(more, Color.Black);
                 return;
             }
@@ -266,7 +267,7 @@ namespace PageSetter
         }
 
         /// <summary>Goes to what was said last. A window that is not there does not scroll, so then it is done when it comes.</summary>
-        void Down() { if (unseen && talk.Visible) { unseen = false; Native.Bottom(talk.Handle); } }
+        void Down() { if (unseen && talk.Visible) { unseen = false; look = 10; Native.Bottom(talk.Handle); } }
 
         /// <summary>Whether the end of the talk is in sight. When the user reads further up, that stays.</summary>
         bool AtEnd { get { return Native.Below(talk.Handle, talk.ClientSize.Height) < talk.Font.Height; } }
@@ -300,8 +301,7 @@ namespace PageSetter
             int room = r.Height - Px(110) - (rows.PreferredSize.Height - talk.Height) - (Height - ClientSize.Height);
             Size to = new Size(Px(Wide), Math.Max(Px(70), Math.Min(need, Math.Min(Px(420), room))));
             if (talk.Size == to) return;
-            unseen |= AtEnd;                                                    // with less room the end would go out of sight
-            if (unseen) look = 4;                                               // also when the last words have come just now and are still to be scrolled to
+            unseen |= AtEnd || look > 0;                                        // with less room the end would go out of sight
             talk.Size = to;
         }
 
@@ -507,7 +507,7 @@ namespace PageSetter
         public void Follow()
         {
             IntPtr f = Native.FrontWindow;
-            if (look > 0) { look--; if (Visible && !AtEnd) { Native.Sized(talk.Handle, talk.ClientSize.Width, talk.ClientSize.Height); Native.Bottom(talk.Handle); } }
+            if (look > 0 && Visible && talk.Visible && !AtEnd) { look--; Native.Sized(talk.Handle, talk.ClientSize.Width, talk.ClientSize.Height); Native.Bottom(talk.Handle); }
             if (Visible && f == Handle) { dot.Hide(); return; }
             if (Native.InFront && !engine.Guide && !shut.Contains(f) && (f == wanted || engine.S.Popup && (Visible && f == host || Native.Paper(f)))) Stand(f);
             else if (Visible) Hide();
@@ -593,6 +593,18 @@ namespace PageSetter
             if (p.X < r.Left) { if (Visible) Hide(); return; }
             if (Location != p) Location = p;
             if (!Visible) Show();
+        }
+    }
+
+    /// <summary>The text of a talk, which tells when the user scrolls, clicks or presses a key in it.</summary>
+    class TalkText : RichTextBox
+    {
+        public event EventHandler Touched;
+
+        protected override void WndProc(ref Message m)
+        {
+            if ((m.Msg == 0x20A || m.Msg == 0xA1 || m.Msg == 0x201 || m.Msg == 0x100) && Touched != null) Touched(this, EventArgs.Empty);       // the wheel, the bar beside it, the text, a key
+            base.WndProc(ref m);
         }
     }
 }
