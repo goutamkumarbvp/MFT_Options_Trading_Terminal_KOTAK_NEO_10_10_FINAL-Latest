@@ -140,12 +140,15 @@ def controls(of=None, up=False):
         except win32gui.error: pass                                             # it has just gone
         return True
     win32gui.EnumChildWindows(of or panel(), one, None); return out
+def written(h):
+    """What stands in a field: a window of another program tells that only when it is asked."""
+    n = send(h, 14, 0, 0) + 1; b = win32gui.PyMakeBuffer(2 * n + 2); k = send(h, 13, n, b); return bytes(b[:2 * k]).decode('utf-16-le').replace('\r\n', '\n').replace('\r', '\n')
 def talk(of):
-    """What stands in a field with several lines: a window of another program tells that only when it is asked."""
+    """What stands in the fields with several lines."""
     out = ''
     for t, h, r, v in controls(of):
         try:
-            if v and 'RICHEDIT' in cls(h).upper(): n = send(h, 14, 0, 0) + 1; b = win32gui.PyMakeBuffer(2 * n + 2); k = send(h, 13, n, b); out += bytes(b[:2 * k]).decode('utf-16-le').replace('\r\n', '\n').replace('\r', '\n')
+            if v and 'RICHEDIT' in cls(h).upper(): out += written(h)
         except win32gui.error: pass                                              # it went away just now
     return out
 def seen(text, of=None): return any(v and text in t for t, h, r, v in controls(of))
@@ -205,6 +208,16 @@ def news():
     """What the window says: the second text below the state, which begins with a dot."""
     c = [t for t, h, r, v in controls() if v]; return next((c[i + 2] for i, t in enumerate(c[:-2]) if t[:1] == '●'), '')
 
+def opened(title, name):
+    """Writes the name of a file into Windows' own dialog, and opens it. A dialog that is still being filled can lose the name again, and stays: then once more."""
+    there = lambda: find('#32770', title); field = lambda: next((h for t, h, r, v in controls(there() or -1) if cls(h) == 'Edit'), 0)       # it comes after the window
+    yield from until(lambda: field() and any(t == '&Open' and v for t, h, r, v in controls(there() or -1))); assert field(), ('no dialog', title); yield 0.8
+    for i in range(4):
+        send(field(), win32con.WM_SETTEXT, 0, name); click('&Open', of=there()); yield from until(lambda: not there(), 4)
+        if not there(): break
+        print('still open, with this name:', written(field()), flush=True)
+    yield 0.5
+
 # ---------- the list of mistakes ----------
 def found():
     """Its window, 0 while it is closed."""
@@ -261,12 +274,7 @@ def fill(label, text):
 # ---------- a table that gets its data from Google Drive through the AI ----------
 BUTTON = 'Table me data bharo'; FILE = 'Drive ki file ka naam (zaroori nahi)'
 TITLE = 'AI ke liye file chunein'
-def pick(*files):
-    """Files, in Windows' own dialog."""
-    field = lambda: next((c[1] for c in controls(find('#32770', TITLE) or -1) if cls(c[1]) == 'Edit'), 0)       # it comes after the window
-    click('File jodo'); yield from until(field); yield 0.8
-    h = find('#32770', TITLE); send(field(), win32con.WM_SETTEXT, 0, ' '.join('"%s"' % f for f in files) if len(files) > 1 else files[0]); click('&Open', of=h)
-    yield from until(lambda: not find('#32770', TITLE)); yield 0.5
+def pick(*files): click('File jodo'); yield from opened(TITLE, ' '.join('"%s"' % f for f in files) if len(files) > 1 else files[0])
 def md(rows): return '\n'.join('| ' + ' | '.join(r) + ' |' for r in [rows[0], ['---'] * len(rows[0]), *rows[1:]])
 def html(rows): return '<table><thead><tr>' + ''.join(f'<th>{c}</th>' for c in rows[0]) + '</tr></thead><tbody>' + ''.join('<tr>' + ''.join(f'<td>{c}</td>' for c in r) + '</tr>' for r in rows[1:]) + '</tbody></table>'
 def copy(text, wait=1.0, **more): return dict(do='copy', text=text, wait=wait, **more)
