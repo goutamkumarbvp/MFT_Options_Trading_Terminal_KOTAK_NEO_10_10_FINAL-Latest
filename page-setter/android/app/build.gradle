@@ -20,12 +20,15 @@ android {
         applicationId 'app.pagesetter'
         minSdk 24
         targetSdk 36
-        versionCode 3
-        versionName '1.2'
+        versionCode 4
+        versionName '2.0'
         resourceConfigurations += ['en']
     }
     signingConfigs { if (key) own { storeFile file(key); storePassword System.getenv('PAGE_SETTER_PASSWORD'); keyAlias 'pagesetter'; keyPassword System.getenv('PAGE_SETTER_PASSWORD') } }
-    buildTypes { release { signingConfig key ? signingConfigs.own : signingConfigs.debug; minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }
+    buildTypes {
+        release { signingConfig key ? signingConfigs.own : signingConfigs.debug; minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') }
+        trial { initWith release }                                              // see src/trial
+    }
     compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
     sourceSets.main.assets.srcDir web
     lint { checkReleaseBuilds false }
