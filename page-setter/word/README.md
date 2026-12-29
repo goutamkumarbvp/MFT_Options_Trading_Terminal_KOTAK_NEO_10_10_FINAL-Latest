@@ -22,7 +22,7 @@ Windows computer (Windows 7 ya naya) ke har Word aur Excel ke liye: **2007, 2010
 2. **"Install karo"** dabayein, phir **"Theek hai"**. Page Setter, aapka AI aur Word teeno ek saath khulte hain.
 3. Page Setter ki chhoti window par **"Word se juda hai"** hara dikhega.
 4. Usi window me **"AI: jawab kaun de"** ke neeche apna AI chunein. Pehle se ChatGPT chuna hota hai.
-5. **ChatGPT ka Plus ya Pro plan ho** to **"Sign in with ChatGPT"** dabayein aur browser me ijazat dein. Uske baad jawab bina Copy dabaye aata hai ([poori baat](#chatgpt-se-seedha-jawab-bina-copy-bina-browser)). Free plan ho, ya koi aur AI chuna ho, to **"AI kholo"** dabakar browser me apne account se login kar lein.
+5. **ChatGPT ka Plus ya Pro plan ho** to **"Sign in with ChatGPT"** dabayein aur browser me ijazat dein. Uske baad jawab bina Copy dabaye aata hai (poori baat neeche "ChatGPT se seedha jawab" me). Free plan ho, ya koi aur AI chuna ho, to **"AI kholo"** dabakar browser me apne account se login kar lein.
 
 Page Setter computer ke saath apne aap chalu hota hai. Na chahiye to uski window me **"Computer ke saath chalu ho"** se tick hatayein, phir desktop ya Start menu ke **Page Setter** icon se kholein. Admin password nahi lagta, aur kuch download nahi hota.
 
