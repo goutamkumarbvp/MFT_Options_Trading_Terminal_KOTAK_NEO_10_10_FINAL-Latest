@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zip, unzip } from '../web/zip.js';
 import { letter, rich, sample } from './fixture.mjs';
+import { Gpt } from './gpt.mjs';
 import { workbook } from './workbook.mjs';
 
 const OUT = process.argv[2], ONLY = process.argv[3] && new RegExp(process.argv[3]), APP = 'app.pagesetter', AI = 'app.testai', PORT = 9333;
@@ -137,7 +138,7 @@ step('start', async () => {
   if (await wait('the app is ready', () => document.body && (!document.getElementById('old').hidden ? 'old' : document.body.classList.contains('ready') && 'new')) === 'old') { await rest(500); shot('too-old'); note(await page(() => navigator.userAgent)); await tap('#old .button'); await rest(1500); shot('too-old-tapped'); done = true; return; }
   await rest(500); await place(); shot('start'); note('fonts:', fonts());
   note(await page(() => navigator.userAgent), 'letters', await page(() => `${innerWidth}x${innerHeight} @${devicePixelRatio}`), 'ready after', await page(() => Math.round(performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd)), 'ms');
-  assert.equal(await page(() => document.getElementById('old').hidden), true); assert.doesNotMatch(sh(`dumpsys package ${APP}`), /android\.permission\.INTERNET/);
+  assert.equal(await page(() => document.getElementById('old').hidden), true);
 });
 
 step('writing with the keys of the keyboard on the screen', async () => {
@@ -268,6 +269,22 @@ const fonts = () => sh("dumpsys activity providers | grep -A 14 'FontsProvider}'
 step('Google Play services begin again, and the app stays', async () => {
   await home(); const own = () => sh(`pidof ${APP} || true`), was = own(), play = sh('pidof com.google.android.gms.persistent || true'); note('the app is', was, 'and Play services', play, 'fonts:', fonts());
   if (play) sh(`su 0 kill -9 ${play}`); await rest(5000); assert.equal(own(), was); assert.equal(await page(() => document.getElementById('home').hidden), false);
+});
+
+step('signed in with ChatGPT: answers without Copy', async () => {
+  const gpt = await new Gpt().open(8124, 'http://10.0.2.2:8124'); gpt.page = true;
+  try {
+    // the same app, but for the address of OpenAI: the test page above stands there
+    await home(); adb('install', '-r', '-g', built('app/build/outputs/apk/trial/app-trial.apk')); await open(); await home(); await tap('#settings'); await tap(['dialog[open] .choice button', 'ChatGPT']); await rest(300); shot('sign-in-offer'); await tap(['dialog[open] .button', 'Sign in with ChatGPT']);
+    await press(/^Allow Page Setter$/, '', 40000); await until('back in the app', front, 20000); await rest(900); if (!line) await join_(); await wait('signed in', () => /Sign in hai: asha@example\.com/.test(document.querySelector('dialog[open]')?.textContent)); shot('signed-in'); key(BACK); await rest(500);
+    gpt.says = { 'do line likho': ['Holi rangon ka ', 1500, 'tyohar hai.\n\nYeh Phalgun me aata hai.'], 'What I want: rangon ko': ['[1] Holi **khushi** ka tyohar hai.'], 'kya likha': ['Isme ek page hai.'], 'naam jodo': ['COLUMN | Double | =C2*2 | do guna'] };
+    await fresh(); await none(); await tap('#doc'); type('/gpt Holi par do line likho'); key(ENTER); await wait('it is being written', () => /likh raha hai|soch raha hai/.test(document.getElementById('waiting').textContent)); shot('direct-writing'); await wait('the answer', () => /Phalgun me aata hai/.test(document.getElementById('doc').textContent)); await rest(500); shot('direct-answer'); note(JSON.stringify(await text())); assert.ok(front());
+    if (await page(() => document.body.classList.contains('keys'))) { key(BACK); await rest(900); } await tap('#ask'); await rest(500); shot('ai-box'); await tap(['dialog[open] .choice button', 'Page badlo']); await tap('dialog[open] textarea'); type('rangon ko khushi karo'); key(BACK); await rest(600); await tap(['dialog[open] .button.main', 'Poochho']); await wait('the page has changed', () => /Holi khushi ka tyohar/.test(document.getElementById('doc').textContent)); await rest(400); shot('page-changed'); note(await news());
+    await tap('#ask'); await tap(['dialog[open] .button', 'File jodo']); await rest(1500); await choose('scan.pdf'); await wait('it is there', () => /scan\.pdf/.test(document.querySelector('dialog[open] .files')?.textContent)); await tap(['dialog[open] .choice button', 'Baat karo']); await tap('dialog[open] textarea'); type('isme kya likha hai'); key(BACK); await rest(600); await tap(['dialog[open] .button.main', 'Poochho']); await wait('the answer in the box', () => /Isme ek page hai/.test(document.querySelector('dialog[open] .turns')?.textContent)); await rest(400); shot('talk');
+    const q = gpt.got.at(-1); assert.equal(q.photos.length, 1, 'the page of the PDF'); assert.match(q.text, /Its page is picture 1/); key(BACK); await rest(500); await none();
+    await home(); await tap(['.door', 'File kholo']); await rest(1500); await choose('Staff.xlsx'); await wait('the sheet', () => /IW1001/.test(document.getElementById('table').textContent)); await tap('#ask'); await tap(['dialog[open] .choice button', 'Sheet par kaam']); await tap('dialog[open] textarea'); type('naam jodo'); key(BACK); await rest(600); await tap(['dialog[open] .button.main', 'Poochho']); await wait('the new column', () => /70,?800/.test(document.getElementById('table').textContent)); await rest(400); shot('sheet-column');
+    await home(); await tap('#settings'); await tap(['dialog[open] .button', 'Sign out']); await tap(['dialog[open] .button', 'Haan, sign out']); await wait('signed out', () => /Sign in with ChatGPT/.test(document.querySelector('dialog[open]')?.textContent)); key(BACK); assert.ok(gpt.calls.some((c) => /revoke/.test(c))); assert.deepEqual(gpt.wrong, []);
+  } finally { note(gpt.calls.join(' '), JSON.stringify(gpt.wrong)); gpt.close(); }
 });
 
 // ---------- one after the other ----------

@@ -17,6 +17,7 @@ export class Phone {
   last(name) { return this.log.filter(([n]) => n === name).at(-1)?.[1]; }
 
   async install(context) {
+    context.on('page', (p) => { this.p = p; }); [this.p] = context.pages();
     await context.exposeBinding('phoneCall', async (_, name, json) => { try { return ['', await this[name + '_'](JSON.parse(json)) ?? null]; } catch (e) { return [e.message, null]; } });
     await context.exposeBinding('phonePiece', (_, id, text) => { this.pieces.get(id).push(Buffer.from(text, 'base64')); });
     await context.addInitScript(() => { window.Phone = { call: (id, name, json) => { window.phoneCall(name, json).then(([problem, value]) => window.phoneDone(id, problem, value)); }, piece: (id, text) => { window.phonePiece(id, text); } }; });
@@ -32,7 +33,26 @@ export class Phone {
     return all;
   }
 
-  start_() { const { given } = this; this.given = undefined; return { version: '1.0', texts: Object.fromEntries([...this.my].filter(([n]) => /^[^/]+\.json$/.test(n)).map(([n, f]) => [n, f.bytes.toString()])), given, again: this.again, gone: this.gone, letters: this.letters }; }
+  start_() { const { given } = this; this.given = undefined; return { version: '2.0', texts: Object.fromEntries([...this.my].filter(([n]) => /^[^/]+\.json$/.test(n)).map(([n, f]) => [n, f.bytes.toString()])), given, again: this.again, gone: this.gone, letters: this.letters }; }
+  // the user's ChatGPT account, which Account.java looks after
+  account = { on: false, busy: false, barred: false, mail: '', models: [] };
+  answers = [];                                                                 // what comes to the next questions: a list of texts, numbers of ms and at last { problem, code, status }, or a function of the question that gives one
+  account_() { return this.account; }
+  async signin_() { this.log.push(['signin']); if (this.refuses) throw new Error(this.refuses); this.account = { ...this.account, on: true, mail: 'asha@example.com', models: [['gpt-5.5', 'GPT-5.5'], ['gpt-5.5-mini', 'GPT-5.5 mini']] }; return this.account; }
+  stop_() { this.log.push(['stop']); }
+  signout_() { this.account = { on: false, busy: false, barred: false, mail: '', models: [] }; return !this.offline; }
+  hush_({ n }) { this.log.push(['hush', n]); this.quiet = n; }
+  pages_() { return this.pdf ?? 3; }
+  async hear_(a) {
+    this.log.push(['hear', a]);
+    let next = this.answers.shift() ?? ['?'], text = '';
+    if (typeof next === 'function') next = next(a);
+    for (const x of [next].flat()) {
+      if (typeof x === 'number') await new Promise((r) => setTimeout(r, x)); else if (typeof x === 'object') return x; else { text += x; await this.p.evaluate((v) => window.phoneSays('heard', v), [a.n, text]).catch(() => {}); }
+      if (this.quiet === a.n) return { problem: 'Aapne rok diya.', code: '', status: -1 };
+    }
+    return { text };
+  }
   begin_() { this.pieces.set(++this.count, []); return this.count; }
   put_(a) { this.my.set(a.name, { bytes: this.whole(a), time: Date.now() }); }
   take_({ uri, name }) { this.my.set(name, { bytes: this.uris.get(uri).bytes, time: Date.now() }); }

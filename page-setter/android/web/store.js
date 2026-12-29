@@ -5,7 +5,7 @@ import { load, phone, put, remove } from './phone.js';
 import { Standard } from './plan.js';
 import { Template } from './template.js';
 
-const USUAL = { auto: true, proof: true, numbers: true, top: 2.54, bottom: 2.54, left: 2.54, right: 2.54, template: '', ai: 'ChatGPT', aiName: '', aiLink: '', way: 'auto', driveFile: '', skipped: [], fluid: false, open: '' };          // open: the document on the screen
+const USUAL = { auto: true, proof: true, numbers: true, top: 2.54, bottom: 2.54, left: 2.54, right: 2.54, template: '', ai: 'ChatGPT', aiName: '', aiLink: '', way: 'auto', model: '', later: false, sees: true, driveFile: '', skipped: [], fluid: false, open: '' };          // open: the document on the screen
 const COPIES = 20;                                                              // that are kept of all documents together
 const parsed = (text, usual) => { try { return text ? JSON.parse(text) : usual; } catch (e) { console.error(e); return usual; } };
 

@@ -6,10 +6,12 @@ import { Checker } from './checker.js';
 import { write } from './docx-write.js';
 import { blockOf, textOf } from './dom.js';
 import { NOTABLE, filled, wanted } from './filling.js';
+import { all as paragraphs, change, pieces as numbered } from './changing.js';
 import { Grid, cell, tables } from './grid.js';
 import { isEmpty } from './page.js';
 import { empty, inside, say } from './paras.js';
 import { elements } from './paste.js';
+import { order } from './edits.js';
 import { CM, isForeign, isOldHindi } from './plan.js';
 import { PLAIN, fill, lookAt, pieces, read } from './runs.js';
 import { MARK, Setter, USUAL } from './setter.js';
@@ -254,6 +256,38 @@ export class Paper {
     return all;
   }
 
+  /** Asks the AI to change the page: what is selected, else all of it. */
+  askChange(wish, to) {
+    const { ed, host, file } = this, { place } = ed, chosen = place && !place.one ? ed.between(place.a.p, place.z.p) : undefined;
+    if (file.locked) { host.tell('Yeh document protected hai, isliye isme kuch nahi badal sakte.'); return; }
+    if (file.tracked || ed.doc.querySelector('ins,del')) { host.tell('Track Changes chalu hai, isliye AI page nahi badal sakti. Pehle use Word me band karein.'); return; }
+    const these = numbered(ed.doc, chosen);
+    if (!these.length) { host.tell('Yahan badalne ke liye kuch likha nahi hai.'); return; }
+    if (these.some(([i]) => isOldHindi(this.font(paragraphs(ed.doc)[i], 0)))) { host.tell(`Yahan Kruti Dev jaisa purana font hai, ${to.name} ise nahi padh sakta.`); return; }
+    const prompt = order(these, wish);
+    if (prompt.length > 250000) { host.tell('Page bahut lamba hai. Ek hissa chunkar poochhein.'); return; }
+    host.send(new Question(wish, to, { prompt, edits: { these, count: paragraphs(ed.doc).length } }));
+  }
+
+  /** Makes the changes that the AI wants. */
+  async changed(q, text) {
+    const { ed, host } = this, set = host.settings.auto && this.ours && !this.barred, copy = this.ours ? undefined : await this.save();
+    if (copy) host.keep(copy);
+    const place = ed.place && ed.mark();
+    let out;
+    ed.act(() => {
+      out = change(ed, q.edits, text, this.room());
+      for (const [from, to] of out.fresh) if (set) this.setter().part(from, to, false); else this.setter().tidy(from, to);
+      if (place) ed.restore(place);
+    }, 'answer');
+    const seen = out.touched.filter((e) => e.isConnected), { done, left } = out;
+    if (seen.length) { ed.show(seen.at(-1)); ed.flash(seen); }
+    q.did = done;
+    host.tell(!done.length ? left ? `${q.to.name} jo badalna chahta tha, woh text ab page me nahi hai.` : `${q.to.name} ko badalne layak kuch nahi mila.` : `${done.length} badlav ho gaye.` + (left ? ` ${left} nahi ho sake, kyunki woh text badal chuka hai.` : '') + ' Wapas chahiye to Undo dabayein.');
+    this.check();
+    return true;
+  }
+
   // ---------- answers ----------
   /** Where the answer to a question goes: its line, also when the document was opened anew meanwhile; else where the user is. */
   place(q) {
@@ -268,9 +302,10 @@ export class Paper {
   async answer(q, text, page) {
     const { host, ed, file } = this, { name } = q.to;
     if (q.read) { const n = this.checker.advise(q.read, text); this.check(); host.tell(n === 0 ? name + ' ko koi galti nahi mili.' : `${name} ke ${n} sujhaav galtiyon ki list me aa gaye.`); return true; }
+    if (q.edits) return this.changed(q, text);
     if (q.rows) {
       const all = tables(text, page);
-      if (!all.length) { host.tell(NOTABLE(name)); return false; }
+      if (!all.length) { host.tell(NOTABLE(q)); return false; }
       const t = this.place(q);
       if (t) { this.data(t, q, all); return true; }
     }

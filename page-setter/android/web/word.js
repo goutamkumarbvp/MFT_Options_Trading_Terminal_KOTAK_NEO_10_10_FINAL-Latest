@@ -11,6 +11,7 @@ import { Paper } from './paper.js';
 import { phone } from './phone.js';
 import { photo } from './picture.js';
 import { print } from './print.js';
+import { textIn } from './matter.js';
 import { button, field, fingers, h, icon, line, menu, row, sheet, tool } from './ui.js';
 
 const ROLES = [['title', 'Title'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3'], ['body', 'Text']], SIDES = ['left', 'center', 'right', 'both'];
@@ -61,6 +62,14 @@ export class Word {
   ask(q) { this.there(() => { const { place } = this.ed; this.paper.ask(q, place?.z.p ?? this.ed.doc.lastElementChild); }); }
   askHere() { this.paper.askHere(); }
   fillTable() { this.paper.fillTable(); }
+  /** Asks the AI to change the page itself. */
+  wish(text, to) { this.there(() => this.paper.askChange(text, to)); }
+  /** Where the user is, for the box of the AI. */
+  get where() { const { ed, paper } = this, { place } = ed; return { kind: 'docx', bare: paper.bare, chosen: place && !place.one ? ed.parts(place).map(([p, a, z]) => textOf(p).slice(a, z)).join('\n').replaceAll('\uFFFC', '').trim() : '', table: Boolean(place && ed.cell) }; }
+  /** What the document says. */
+  get text() { return textIn(this.ed.doc); }
+  /** What was done, for taking it back. */
+  get past() { this.ed.commit(); return this.ed; }
   answer(q, text, page) { return this.paper.answer(q, text, page); }
   leave() { this.shut(); clearTimeout(this.paper.pause); document.activeElement?.blur(); }
 

@@ -1,4 +1,5 @@
 // The screen with an Excel file: its cells, the line above them to write in, its bars and its sheets. What happens to the cells is the work of cells.js and excel.js.
+import { act, order, rowed } from './acts.js';
 import { Question, ai } from './ai.js';
 import { blocks } from './answer.js';
 import { HIGH, WIDE, barred, clear, copy, down, dress, entry, join, movable, part, paste, room, sums, tabled, taken, type, used, whole } from './cells.js';
@@ -10,6 +11,7 @@ import { tables } from './grid.js';
 import { GridView } from './gridview.js';
 import { wordAndEnter } from './keyboard.js';
 import { colors, letters } from './letters.js';
+import { rowsOf } from './matter.js';
 import { show } from './numbers.js';
 import { copied, phone } from './phone.js';
 import { button, h, icon, line, menu, row, sheet as drawer, sure, tool } from './ui.js';
@@ -514,6 +516,38 @@ export class Excel {
     this.send(wanted(t.grid, this.asked, { settings: store.settings, files: store.files.map((f) => f.name) }));
   }
 
+  /** Asks the AI to do something with the table around the chosen cell. */
+  wish(text, to) {
+    if (!this.done()) return;
+    const { sheet, app } = this, [r, c] = this.here, t = rowed(sheet, r, c);
+    if (t.why || sheet.locked) { app.tell(t.why ?? SHUT); return; }
+    app.asking.send(new Question(text, to, { prompt: order(sheet, t, text), acts: true, at: { r, c }, on: sheet.name }));
+  }
+
+  /** Does what the AI has said, in one step. */
+  acted(q, text, sheet) {
+    const { app, view } = this;
+    let out;
+    if (sheet !== this.sheet) this.go(sheet);
+    const did = this.change(undefined, () => { out = act(sheet, q.at.r, q.at.c, text); if (!out.done.length) throw new No(''); return out.sheet ? undefined : out.box; }, () => {
+      const on = out.sheet ?? sheet, [top, left, bottom, right] = out.box;
+      if (left === right || out.sheet) for (let c = left; c <= right; c++) { const need = Math.min(50, view.needs(on, c, top, Math.min(bottom, top + MANY))); if (need > on.width(c)) on.spread(c, { width: need, best: true }); }
+    });
+    if (!out || !did && out.done.length) return false;
+    if (out.sheet) this.go(out.sheet);
+    q.did = out.done; q.says = out.text.join('\n');
+    const not = [...new Set(out.not)].join('. ');
+    app.tell([out.done.length ? out.done.length + (out.done.length === 1 ? ' kaam ho gaya.' : ' kaam ho gaye.') + ' Wapas chahiye to Undo dabayein.' : '', not && `Nahi hua: ${not}.`].filter(Boolean).join(' '));
+    return true;
+  }
+
+  /** Where the user is, for the box of the AI. */
+  get where() { return { kind: 'xlsx', bare: this.sheet.last < 2 && this.sheet.wide < 2 && this.sheet.empty(1, 1), chosen: '' }; }
+  /** What the sheet says. */
+  get text() { return rowsOf(this.sheet).text; }
+  /** What was done, for taking it back. */
+  get past() { return this.book; }
+
   /** The table that a question was about; rows may have been put in above it since then. */
   tableOf(q, sheet) {
     const { at: { r, c }, rows } = q, fits = (t) => t.grid.lines.some((l) => rows.includes(t.grid.name(l))), t = table(sheet, r, c), key = rows[0].split('\n')[1];
@@ -526,9 +560,10 @@ export class Excel {
   async answer(q, text, html) {
     const { app, book, view } = this, { name } = q.to, sheet = book.sheet(q.on) ?? this.sheet, needs = view.needs.bind(view), again = this.late?.text === text;
     this.stop();
+    if (q.acts) return this.acted(q, text, sheet);
     if (q.rows) {
       const all = tables(text, html);
-      if (!all.length) { app.tell(NOTABLE(name)); return false; }
+      if (!all.length) { app.tell(NOTABLE(q)); return false; }
       if (sheet !== this.sheet) this.go(sheet);
       const t = this.tableOf(q, sheet);
       let got = [];
