@@ -335,11 +335,14 @@ namespace PageSetter
 
         [DllImport("user32.dll")] static extern bool GetScrollInfo(IntPtr h, int bar, int[] info);
 
-        /// <summary>How far below what is in sight a text still goes, as its scroll bar has it. 0: its end is in sight.</summary>
-        public static int Below(IntPtr h)
+        /// <summary>Tells a text how high it is. After it got lower Windows may go on scrolling it for the height it had before.</summary>
+        public static void Sized(IntPtr h, int width, int height) { PostMessage(h, 5, IntPtr.Zero, new IntPtr(height << 16 | width)); }
+
+        /// <summary>How far a text goes below what is in sight, when that is so high. 0: its end is in sight.</summary>
+        public static int Below(IntPtr h, int height)
         {
-            int[] all = { 28, 7, 0, 0, 0, 0, 0 };                               // SCROLLINFO: its size, what is asked for, the lowest, the highest, the page, the place
-            return GetScrollInfo(h, 1, all) ? Math.Max(0, all[3] - all[4] - all[5]) : 0;
+            int[] all = { 28, 7, 0, 0, 0, 0, 0 };                               // SCROLLINFO: its size, what is asked for, the lowest, the highest, the page (it may be that of before), the place
+            return GetScrollInfo(h, 1, all) ? Math.Max(0, all[3] - height - all[5]) : 0;
         }
 
         /// <summary>The program a window belongs to, as "chrome".</summary>

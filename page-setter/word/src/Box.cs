@@ -269,7 +269,7 @@ namespace PageSetter
         void Down() { if (unseen && talk.Visible) { unseen = false; Native.Bottom(talk.Handle); } }
 
         /// <summary>Whether the end of the talk is in sight. When the user reads further up, that stays.</summary>
-        bool AtEnd { get { return Native.Below(talk.Handle) < talk.Font.Height; } }
+        bool AtEnd { get { return Native.Below(talk.Handle, talk.ClientSize.Height) < talk.Font.Height; } }
 
         void Write(string text, Color colour) { talk.SelectionStart = talk.TextLength; talk.SelectionColor = colour; talk.AppendText(text); }
 
@@ -507,6 +507,7 @@ namespace PageSetter
         public void Follow()
         {
             IntPtr f = Native.FrontWindow;
+            if (look > 0) { look--; if (Visible && !AtEnd) { Native.Sized(talk.Handle, talk.ClientSize.Width, talk.ClientSize.Height); Native.Bottom(talk.Handle); } }
             if (Visible && f == Handle) { dot.Hide(); return; }
             if (Native.InFront && !engine.Guide && !shut.Contains(f) && (f == wanted || engine.S.Popup && (Visible && f == host || Native.Paper(f)))) Stand(f);
             else if (Visible) Hide();
@@ -520,7 +521,6 @@ namespace PageSetter
             if (!Visible) Fresh();
             Rectangle r = Native.Bounds(h), all = Screen.FromHandle(h).WorkingArea;
             if (r.Height != tall) { Grow(); Down(); }
-            if (look > 0 && --look % 2 == 0 && Visible && !AtEnd) Native.Bottom(talk.Handle);        // Windows may still have scrolled for the size it had before
             r.Intersect(all);
             Point p = new Point(r.Right - Width - Px(24) + off.X, r.Bottom - Height - Px(52) + off.Y);
             p = new Point(Math.Max(all.Left, Math.Min(p.X, all.Right - Width)), Math.Max(all.Top, Math.Min(p.Y, all.Bottom - Height)));
