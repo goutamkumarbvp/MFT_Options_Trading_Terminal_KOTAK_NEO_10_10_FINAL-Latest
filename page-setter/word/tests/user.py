@@ -3,7 +3,7 @@ import glob, os, random, site, sys, time
 site.addsitedir(r'C:\ps\env\Lib\site-packages')
 sys.stdout = sys.stderr = open(os.path.join(os.environ['PS_OUT'], 'out-' + os.environ['PS_TEST'] + '.txt'), 'w', encoding='utf-8', buffering=1)
 from fakeword import *
-import win32clipboard
+import fakeai, win32clipboard
 
 class User:
     def __init__(s, doc): s.d = doc; s.m = doc.main
@@ -87,12 +87,12 @@ def page(doc, t=72.0, b=72.0, l=72.0, r=72.0):
     return all(abs(x - y) < 0.1 for x, y in [(g['TopMargin'], t), (g['BottomMargin'], b), (g['LeftMargin'], l), (g['RightMargin'], r)]) and abs(g['PageWidth'] - 595.3) < 0.1 and abs(g['PageHeight'] - 841.9) < 0.1
 
 def finish():
-    win32gui.EnumWindows(lambda h, l: win32gui.GetClassName(h) != 'Chrome_WidgetWin_1' or win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0) or True, None)        # a page that is still open must not disturb the next test
+    win32gui.EnumWindows(lambda h, l: cls(h) != 'Chrome_WidgetWin_1' or win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0) or True, None)        # a page that is still open must not disturb the next test
     print(f'{len(good)} ok, {len(bad)} FAIL', bad, flush=True)
 
 def asked():
-    """The questions that reached the browser."""
-    return [json.load(open(f)) for f in sorted(glob.glob(os.path.join(OUT, 'browser-%s-[0-9]*.json' % os.environ['PS_TEST'])))]
+    """The questions that reached the browser, or the AI on this computer."""
+    return [dict(q=x['q'], url='', files=[]) for x in fakeai.got] if LOCAL else [json.load(open(f)) for f in sorted(glob.glob(os.path.join(OUT, 'browser-%s-[0-9]*.json' % os.environ['PS_TEST'])))]
 
 def ready(n=12):
     """Waits until Page Setter has looked at the document a few times."""
@@ -104,10 +104,13 @@ def settled(looks=2):
     n = calls.get('Window.Selection get 0', 0) + looks; t = time.time(); yield 0.9
     while (calls.get('Window.Selection get 0', 0) < n or time.time() - wrote[0] < 0.5) and time.time() - t < 9: yield 0.05
 
+def cls(h):
+    """The class of a window, "" when it has just gone."""
+    try: return win32gui.GetClassName(h)
+    except win32gui.error: return ''
 def front():
     """The class of the window in front, "" at the moment when one closes and the next comes."""
-    try: return win32gui.GetClassName(win32gui.GetForegroundWindow())
-    except win32gui.error: return ''
+    return cls(win32gui.GetForegroundWindow())
 
 def until(cond, most=9):
     """Waits for something, as long as a slow computer needs."""
@@ -137,7 +140,42 @@ def controls(of=None, up=False):
         except win32gui.error: pass                                             # it has just gone
         return True
     win32gui.EnumChildWindows(of or panel(), one, None); return out
+def written(h):
+    """What stands in a field: a window of another program tells that only when it is asked."""
+    n = send(h, 14, 0, 0) + 1; b = win32gui.PyMakeBuffer(2 * n + 2); k = send(h, 13, n, b); return bytes(b[:2 * k]).decode('utf-16-le').replace('\r\n', '\n').replace('\r', '\n')
+def talk(of):
+    """What stands in the fields with several lines."""
+    out = ''
+    for t, h, r, v in controls(of):
+        try:
+            if v and 'RICHEDIT' in cls(h).upper(): out += written(h)
+        except win32gui.error: pass                                              # it went away just now
+    return out
 def seen(text, of=None): return any(v and text in t for t, h, r, v in controls(of))
+
+# the window beside the page
+def window_(): h = find(None, 'AI se poochho'); return h if h and win32gui.IsWindowVisible(h) else 0
+def dot(): return next((h for h in tops() if win32gui.GetWindowText(h) == 'Page Setter AI'), 0)     # the round button that brings it
+def said(text): return bool(window_()) and (seen(text, window_()) or text in talk(window_()))
+def there(text): return bool(window_()) and any(v and t == text for t, h, r, v in controls(window_()))
+def press_(text):
+    for i in range(6):                                                          # it takes no click right after something has moved, and goes and comes again while another window comes to the front
+        yield from until(lambda: there(text), 12); yield 0.6
+        if there(text): break
+    click(text, of=window_())
+def say(): return [t for t, h, r, v in controls(window_()) if v] + [talk(window_())]
+def field_(): return next((h for t, h, r, v in controls(window_()) if v and cls(h).upper().startswith('WINDOWSFORMS10.EDIT')), 0)
+def write(text):
+    """Clicks into its field when that has come to rest, writes there and presses Enter."""
+    r = None
+    while True:
+        yield from until(window_); f = field_(); now = f and win32gui.GetWindowRect(f)
+        if now and now == r: break
+        r = now; yield 0.4
+    at(r[0] + 20, r[1] + 12, f); yield 0.4
+    for k, up in ((0x11, 0), (0x41, 0), (0x41, 2), (0x11, 2)): win32api.keybd_event(k, 0, up, 0)       # a question that was not taken still stands there
+    for c in text: keys(c.upper())
+    yield 0.2; keys('\r')
 def still(x, y):
     """Brings the mouse there. While a window is being opened, Wine can put it back to where it was before."""
     n = 0; t = time.time()
@@ -158,12 +196,27 @@ def into(label, x):
     """Clicks into the field under its label, and waits until its window has the keyboard."""
     t, h, r, v = next(c for c in controls(up=True) if c[0] == label and c[3]); at(r[0] + x, r[3] + 12, h); yield from until(lambda: win32gui.GetForegroundWindow() == panel(), 3); yield 0.2
 def click(text, dx=None, of=None):
-    t, h, r, v = next(c for c in controls(of, True) if c[0] == text and c[3]); at(r[0] + (dx or (r[2] - r[0]) // 2), (r[1] + r[3]) // 2, h)
+    """Clicks on what has this text. A window of Windows itself is there before all that belongs in it."""
+    end = time.time() + 5
+    while not (it := next((c for c in controls(of, True) if c[0] == text and c[3]), None)):
+        assert time.time() < end, ('nothing to click on', text, [c[0] for c in controls(of) if c[3]])
+        aside(lambda: time.sleep(0.1))
+    t, h, r, v = it; at(r[0] + (dx or (r[2] - r[0]) // 2), (r[1] + r[3]) // 2, h)
 def keys(s):
-    for c in s: k = 0xBE if c == '.' else 9 if c == '\t' else ord(c); win32api.keybd_event(k, 0, 0, 0); win32api.keybd_event(k, 0, 2, 0)
+    for c in s: k = {'.': 0xBE, ',': 0xBC}.get(c, ord(c)); win32api.keybd_event(k, 0, 0, 0); win32api.keybd_event(k, 0, 2, 0)
 def news():
     """What the window says: the second text below the state, which begins with a dot."""
     c = [t for t, h, r, v in controls() if v]; return next((c[i + 2] for i, t in enumerate(c[:-2]) if t[:1] == '●'), '')
+
+def opened(title, name):
+    """Writes the name of a file into Windows' own dialog, and opens it. A dialog that is still being filled can lose the name again, and stays: then once more."""
+    there = lambda: find('#32770', title); field = lambda: next((h for t, h, r, v in controls(there() or -1) if cls(h) == 'Edit'), 0)       # it comes after the window
+    yield from until(lambda: field() and any(t == '&Open' and v for t, h, r, v in controls(there() or -1))); assert field(), ('no dialog', title); yield 0.8
+    for i in range(4):
+        send(field(), win32con.WM_SETTEXT, 0, name); click('&Open', of=there()); yield from until(lambda: not there(), 4)
+        if not there(): break
+        print('still open, with this name:', written(field()), flush=True)
+    yield 0.5
 
 # ---------- the list of mistakes ----------
 def found():
@@ -173,7 +226,7 @@ def found():
 def rows():
     """[ticked, wrong, right, why] of every row. The texts are in the memory of Page Setter."""
     k = ctypes.WinDLL('kernel32'); k.OpenProcess.restype = k.VirtualAllocEx.restype = ctypes.c_void_p
-    lv = next((h for t, h, r, v in controls(found()) if 'SYSLISTVIEW32' in win32gui.GetClassName(h).upper()), 0)
+    lv = next((h for t, h, r, v in controls(found()) if 'SYSLISTVIEW32' in cls(h).upper()), 0)
     if not lv: return []                                                        # the window is just being opened
     import win32process
     p = ctypes.c_void_p(k.OpenProcess(0x38, 0, win32process.GetWindowThreadProcessId(lv)[1])); there = k.VirtualAllocEx(p, None, 4096, 0x1000, 4); out = []
@@ -191,10 +244,10 @@ def wrong(): return [r[1] for r in rows()] if found() else []
 def press(text): click(next(t for t, h, r, v in controls(found()) if v and t.startswith(text)), of=found())
 def row(i, x=60):
     """Clicks on a row of the list, or with x = 10 on its box."""
-    r = win32gui.GetWindowRect(next(h for t, h, r, v in controls(found(), True) if 'SysHeader32' in win32gui.GetClassName(h))); at(r[0] + x, r[3] + 8 + 16 * i, found())
+    r = win32gui.GetWindowRect(next(h for t, h, r, v in controls(found(), True) if 'SysHeader32' in cls(h))); at(r[0] + x, r[3] + 8 + 16 * i, found())
 
 # ---------- its lists: of the templates (0), and of the AIs (1) ----------
-def box(n=1, up=False): return sorted((r[0], h) for t, h, r, v in controls(up=up) if v and 'COMBOBOX' in win32gui.GetClassName(h).upper())[n][1]
+def box(n=1, up=False): return sorted((r[0], h) for t, h, r, v in controls(up=up) if v and 'COMBOBOX' in cls(h).upper())[n][1]
 def lines(n=1):
     """What is in a list."""
     b = box(n); out = []
@@ -221,13 +274,17 @@ def fill(label, text):
 # ---------- a table that gets its data from Google Drive through the AI ----------
 BUTTON = 'Table me data bharo'; FILE = 'Drive ki file ka naam (zaroori nahi)'
 TITLE = 'AI ke liye file chunein'
-def pick(*files):
-    """Files, in Windows' own dialog."""
-    click('File jodo'); yield from until(lambda: find('#32770', TITLE)); yield 0.8
-    h = find('#32770', TITLE); send(next(c[1] for c in controls(h) if win32gui.GetClassName(c[1]) == 'Edit'), win32con.WM_SETTEXT, 0, ' '.join('"%s"' % f for f in files) if len(files) > 1 else files[0]); click('&Open', of=h)
-    yield from until(lambda: not find('#32770', TITLE)); yield 0.5
+def pick(*files): click('File jodo'); yield from opened(TITLE, ' '.join('"%s"' % f for f in files) if len(files) > 1 else files[0])
 def md(rows): return '\n'.join('| ' + ' | '.join(r) + ' |' for r in [rows[0], ['---'] * len(rows[0]), *rows[1:]])
 def html(rows): return '<table><thead><tr>' + ''.join(f'<th>{c}</th>' for c in rows[0]) + '</tr></thead><tbody>' + ''.join('<tr>' + ''.join(f'<td>{c}</td>' for c in r) + '</tr>' for r in rows[1:]) + '</tbody></table>'
 def copy(text, wait=1.0, **more): return dict(do='copy', text=text, wait=wait, **more)
-def answers(says): json.dump(says, open(os.path.join(OUT, 'answers-%s.json' % os.environ['PS_TEST']), 'w', encoding='utf-8'))              # for browser.py: {what is in the question: what the person does}
+LOCAL = 'local' in os.environ.get('PS_DATA', '')                                # the answers come from an AI on this computer: for a Windows without the browser that browser.py plays
+def answers(says):
+    """{what is in the question: what the person does}, for browser.py."""
+    if not LOCAL: json.dump(says, open(os.path.join(OUT, 'answers-%s.json' % os.environ['PS_TEST']), 'w', encoding='utf-8')); return
+    if not fakeai.SAYS: fakeai.serve(fakeai.Ollama, 11434)
+    fakeai.SAYS.update({k: [x['text'] for x in v] for k, v in says.items()})
+def ai(joined='Word se juda hai'):
+    """Chooses that one."""
+    if LOCAL: yield from window(joined); yield from choose('Computer ka AI'); yield 1; win32gui.PostMessage(panel(), win32con.WM_CLOSE, 0, 0); yield 0.6
 def waiting(n): return until(lambda: len(asked()) > n, 12)

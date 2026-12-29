@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace PageSetter
 {
     /// <summary>One cell, and what is around it.</summary>
-    sealed class Excel
+    sealed partial class Excel
     {
         static readonly Regex number = new Regex(@"^-?(?:0|[1-9][0-9]{0,10}|[1-9][0-9]{0,2}(?:,[0-9]{2,3})+)(?:\.[0-9]+)?$");       // a longer one, or one with zeros in front, is an ID: Excel would change it
         static readonly Regex words = new Regex(@"^(?!(?:true|false)$)[\p{L}\p{M}][\p{L}\p{M} .,()&/-]*$", RegexOptions.IgnoreCase);
@@ -190,7 +190,7 @@ namespace PageSetter
         }
 
         // ---------- a question ----------
-        /// <summary>The cell with a question that the user has just finished: above the one he is in now, left of it, that one itself, right of it or below it. Null when there is none, or only one that was asked before.</summary>
+        /// <summary>The cell with a question that the user has just finished: above the one they are in now, left of it, that one itself, right of it or below it. Null when there is none, or only one that was asked before.</summary>
         public static Excel Finished(Standard s, List<string> asked)
         {
             W at = Chosen();

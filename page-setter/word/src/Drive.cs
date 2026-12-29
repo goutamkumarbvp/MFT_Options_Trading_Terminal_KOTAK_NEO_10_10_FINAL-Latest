@@ -18,12 +18,21 @@ namespace PageSetter
     sealed class Paper
     {
         public readonly string Place, Name;                                     // Place: the whole path
-        public readonly long Size, Time;
+        public readonly long Size, Time, Brought;                               // Brought: when the data of a Google Sheet came, 0 for one without
         public volatile Page[] Pages;                                           // null as long as it has not been read; none when it has no text
 
-        public Paper(string place, long size, long time) { Place = place; Name = Path.GetFileName(place); Size = size; Time = time; }
+        public Paper(string place, long size, long time, long brought) { Place = place; Name = Path.GetFileName(place); Size = size; Time = time; Brought = brought; }
         public Paper(string place) : this(new FileInfo(place)) { }
-        public Paper(FileInfo f) : this(f.FullName, f.Length, f.LastWriteTimeUtc.Ticks) { }
+        public Paper(FileInfo f) : this(f.FullName, f.Length, f.LastWriteTimeUtc.Ticks, Cloud.Is(f.Name) && File.Exists(Cloud.Copy(f.FullName)) ? File.GetLastWriteTimeUtc(Cloud.Copy(f.FullName)).Ticks : 0) { }
+
+        /// <summary>The file with the data: this one itself, or what was brought of a Google Sheet.</summary>
+        public string Data { get { return Brought > 0 ? Cloud.Copy(Place) : Place; } }
+
+        /// <summary>Its name for the user, with the time of the data where that is not the newest by itself.</summary>
+        public string Told { get { return Brought > 0 ? Name + " (" + new DateTime(Brought, DateTimeKind.Utc).ToLocalTime().ToString("dd-MM HH:mm") + " ka)" : Name; } }
+
+        /// <summary>Whether nothing has changed since then.</summary>
+        public bool Like(Paper old) { return old.Size == Size && old.Time == Time && old.Brought == Brought; }
 
         /// <summary>This file as it is now: the same when nothing has changed, else read again. Null when it is gone.</summary>
         public Paper Now()
@@ -32,14 +41,14 @@ namespace PageSetter
             {
                 if (!File.Exists(Place)) return null;
                 Paper p = new Paper(Place);
-                if (p.Size == Size && p.Time == Time && Pages != null) return this;
+                if (p.Like(this) && Pages != null) return this;
                 p.Read();
                 return p;
             }
             catch (Exception e) { if (!Disk.Wrong(e)) throw; Disk.Log(e); return Pages == null ? null : this; }
         }
 
-        public void Read() { Pages = Office.Can(Place) && Size <= Drive.Large ? Office.Read(Place, false).ToArray() : new Page[0]; }
+        public void Read() { Pages = Office.Can(Data) && Size <= Drive.Large ? Office.Read(Data, false).ToArray() : new Page[0]; }
     }
 
     static class Drive
@@ -53,7 +62,7 @@ namespace PageSetter
         static readonly Regex mine = new Regex(@"^(?:My Drive|मेरी ड्राइव|Shared drives|\.shortcut-targets-by-id)$", RegexOptions.IgnoreCase);
         static readonly Regex sheets = new Regex(@"\.(?:xls\w?|xlt\w?|csv|tsv)$", RegexOptions.IgnoreCase), others = new Regex(@"\.(?:pdf|rtf|pptx?|od[ts])$", RegexOptions.IgnoreCase);
         static readonly string cache = Path.Combine(Disk.Home, "drive.dat");
-        const string mark = "Page Setter Drive 1";
+        const string mark = "Page Setter Drive 2";
 
         static volatile Paper[] all = new Paper[0];
         static volatile string folder = "";                                     // the one the user has chosen
@@ -88,7 +97,7 @@ namespace PageSetter
         public static void Choose(string chosen) { folder = chosen; all = new Paper[0]; Places = new string[0]; Looked = false; Look(); }
 
         /// <summary>Looks for what is new.</summary>
-        static void Look() { done.Reset(); turn++; wake.Set(); }
+        public static void Look() { done.Reset(); turn++; wake.Set(); }
 
         /// <summary>Looks for what is new, and waits for it, but not longer than this many milliseconds. False when that is of no use: it was done just now, or is being done.</summary>
         public static bool Fresh(int wait)
@@ -98,7 +107,7 @@ namespace PageSetter
             return done.WaitOne(wait, false);
         }
 
-        static void Raise() { ThreadStart c = Changed; if (c != null) c(); }
+        public static void Raise() { ThreadStart c = Changed; if (c != null) c(); }
 
         static void Stay()
         {
@@ -133,7 +142,7 @@ namespace PageSetter
             for (int i = 0; i < found.Count; i++)
             {
                 Paper old;
-                if (known.TryGetValue(found[i].Place, out old) && old.Size == found[i].Size && old.Time == found[i].Time) found[i] = old; else other = true;
+                if (known.TryGetValue(found[i].Place, out old) && found[i].Like(old)) found[i] = old; else other = true;
                 if (found[i].Pages == null) kinds[Kind(found[i])].Add(found[i]);
             }
             Places = places; all = found.ToArray();
@@ -149,7 +158,7 @@ namespace PageSetter
             foreach (Paper p in todo)
             {
                 if (now != turn) break;
-                bool can = Office.Can(p.Place) && p.Size <= Large && letters < Letters;
+                bool can = Office.Can(p.Data) && p.Size <= Large && letters < Letters;
                 if (can && far && brought > Daily) late++;
                 else
                 {
@@ -168,7 +177,7 @@ namespace PageSetter
         }
 
         /// <summary>What is read first: lists, then documents, then the rest.</summary>
-        static int Kind(Paper p) { return !Office.Can(p.Place) ? 3 : sheets.IsMatch(p.Name) ? 0 : others.IsMatch(p.Name) ? 2 : 1; }
+        static int Kind(Paper p) { return !Office.Can(p.Data) ? 3 : sheets.IsMatch(p.Data) ? 0 : others.IsMatch(p.Name) ? 2 : 1; }
 
         // ---------- where it is ----------
         static List<string> Find()
@@ -253,7 +262,7 @@ namespace PageSetter
                     foreach (Paper p in papers)
                     {
                         Page[] pages = p.Pages;
-                        w.Write(p.Place); w.Write(p.Size); w.Write(p.Time); w.Write(pages == null ? -1 : pages.Length);
+                        w.Write(p.Place); w.Write(p.Size); w.Write(p.Time); w.Write(p.Brought); w.Write(pages == null ? -1 : pages.Length);
                         if (pages != null) foreach (Page x in pages) { w.Write(x.Name); w.Write(x.Table); w.Write(x.Text); }
                     }
                 }
@@ -267,11 +276,13 @@ namespace PageSetter
                 if (!File.Exists(cache)) return;
                 using (BinaryReader r = new BinaryReader(new BufferedStream(new DeflateStream(new FileStream(cache, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16), CompressionMode.Decompress), 1 << 16)))
                 {
-                    if (r.ReadString() != mark) return;
+                    string kind = r.ReadString();
+                    bool first = kind == "Page Setter Drive 1";                 // from before there were Google Sheets
+                    if (!first && kind != mark) return;
                     Paper[] papers = new Paper[r.ReadInt32()];
                     for (int i = 0; i < papers.Length; i++)
                     {
-                        Paper p = papers[i] = new Paper(r.ReadString(), r.ReadInt64(), r.ReadInt64());
+                        Paper p = papers[i] = new Paper(r.ReadString(), r.ReadInt64(), r.ReadInt64(), first ? 0 : r.ReadInt64());
                         int n = r.ReadInt32();
                         if (n < 0) continue;
                         Page[] pages = new Page[n];

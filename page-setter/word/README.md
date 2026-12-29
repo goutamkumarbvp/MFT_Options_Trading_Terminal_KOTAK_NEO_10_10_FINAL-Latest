@@ -2,12 +2,12 @@
 
 - **Word + Page Setter:** Word me kuch bhi likhein ya paste karein, page apne aap set ho jata hai.
 - **Word + AI:** Word me `/ai aapka sawal` likhkar Enter dabayein. Jawab usi jagah Word me aata hai aur apne aap set hota hai.
-- **AI ka box har file ke saath:** Word ya Excel ki file khulte hi page ke paas ek chhota box aata hai. AI chunein, wahin sawal likhein, jawab usi file me aata hai.
+- **Word 365 ke Copilot jaisa AI box, har file ke saath:** Word ya Excel ki file khulte hi page ke paas box aata hai. AI se page me likhwayein, khuli file ke baare me baat karein, ya kahein ki page ya sheet khud badal de. Pasand na aaye to ek click me wapas.
 - **AI aap chunte hain:** ChatGPT, Claude, Google Gemini, Microsoft Copilot, Perplexity, Grok, DeepSeek, Meta AI ya aapka apna AI app.
 - **Computer ka AI:** AI aapke computer par hi ho (muft Ollama ya LM Studio), to jawab bina Copy dabaye, bina internet ke seedha page me aata hai.
 - **Likhe hue text par ek click me kaam:** galtiyan theek, behtar, chhota, sarkari bhasha, Hindi ya English. Naya text purane ki jagah aa jata hai.
 - **Apna template:** apne office ke letter ki Word file jodein. Har naya letter usi ke letterhead aur format me apne aap set hota hai. Koi template na chunein to default format chalta hai.
-- **Google Drive ki sari files judi:** Page Setter aapki Drive ki Excel, Word, PDF aur doosri files khud padhta hai. Sawal ke saath sahi file ka data har AI ko milta hai, aur jawab usi Word ya Excel page me aata hai.
+- **Google Drive ki sari files judi:** Page Setter aapki Drive ki Excel, Word, PDF, Google Sheets aur doosri files khud padhta hai. Sawal ke saath sahi file ka data har AI ko milta hai, aur jawab usi Word ya Excel page me aata hai.
 - **Table me data bharna:** Word ya Excel ki table me HRMS ID ya PF No. likhein. Naam, pad, vetan jaisa baaki data seedha aapki Drive ki file se turant bhar jata hai.
 - **PDF, photo aur doosri files:** file jodein aur us par sawal poochein. Jawab Word ya Excel me aata hai.
 - **Excel me bhi sawal:** khane me `ai: aapka sawal` likhkar Enter dabayein.
@@ -84,12 +84,26 @@ Page Setter Drive ki files ko khud padh kar yaad rakhta hai. Nayi ya badli hui f
 | PDF | Text aur tables. Scan ki hui PDF (photo) nahi |
 | PowerPoint (`pptx`), text, web page (`html`) | Text aur tables |
 | RTF, purana PowerPoint (`ppt`), OpenDocument | Text, jab Windows me uska reader ho |
-| Google Docs, Google Sheets, photo, password wali file | Sirf naam. Google Sheet ka data chahiye to Drive me **File > Download > Microsoft Excel** se `xlsx` banakar Drive me rakhein |
+| Google Sheets | Har sheet, khana dar khana, jab aap uska data laate hain (neeche dekhein) |
+| Google Docs, photo, password wali file | Sirf naam |
 
 - **Files sirf padhi jati hain.** Drive ki koi file na badalti hai, na hatati hai.
 - Padha hua text isi computer par rehta hai (`%LOCALAPPDATA%\PageSetter\drive.dat`) aur Page Setter hatane par hat jata hai.
 - **AI ko kya jata hai:** poori Drive nahi, sirf sawal se milti-julti rows ya lines. Aam sawal ("Diwali par nibandh likho") ke saath kuch nahi jata. Bilkul na bhejna ho to **"Sawal ke saath inka data AI ko do"** se tick hatayein.
 - 30 MB se badi file sirf naam se jani jati hai. Drive files ko internet se laati ho to ek din me 500 MB tak padha jata hai, baaki agle din.
+
+### Google Sheets ka data
+
+Google Sheet ki file computer par nahi hoti, sirf uska link hota hai. Isliye uska data aapke browser se aata hai, jahan aap apne Google account se login hain:
+
+1. Window me **"Google Sheets ka data lao"** dabayein. Bracket me likha hota hai ki kitni sheets baaki hain.
+2. Browser khulta hai aur sheet apne aap download hoti hai. Page Setter use padh kar **Downloads** se Recycle Bin me daal deta hai. Ek baar me 25 sheets tak aati hain.
+3. Login maange to usi Google account se login karein jisme woh sheet hai.
+
+- Uske baad Google Sheet baaki files jaisi hi hai: sawal me, `/drive` me aur table bharne me.
+- **Sheet me kuch badle** to button par phir se ginti aati hai: ek baar aur dabayein. Tab tak pichhla laya hua data hi chalta hai.
+- Sirf ek sheet chahiye to **"Files dekho"** me use chunkar **"Google Sheet ka data lao"** dabayein.
+- Laya hua data isi computer par rehta hai aur Page Setter hatane par hat jata hai. Page Setter aapka Google password na maangta hai, na dekhta hai.
 
 ## Table me data bharna: Google Drive ya file se
 
@@ -130,24 +144,81 @@ Kuch dabana nahi hai: likhna rukte hi Page Setter poore document ko jaanch leta 
 
 ## AI se poochna
 
-### AI ka box: sabse aasan
+### AI ka box: Word 365 ke Copilot jaisa
 
-Word ya Excel ki koi bhi file kholte hi page ke daayein kone me **"AI se poochho"** ka chhota box aata hai.
+Word ya Excel ki koi bhi file kholte hi page ke daayein kone me **"AI se poochho"** ka box aata hai.
 
-1. Page me wahan click karein jahan jawab chahiye. Excel me khali khane par.
-2. Box me AI chunein: **ChatGPT, Claude, Gemini, Drive**. Baaki sab **"Aur AI ▼"** me hain.
+1. Upar AI chunein: **ChatGPT, Claude, Gemini, Drive**. Baaki sab **"Aur AI ▼"** me hain.
+2. Uske neeche chunein ki AI kya kare:
+
+   | Button | Kya hota hai |
+   |---|---|
+   | **Page me likho** (Excel me **Sheet me likho**) | Jawab file me aata hai, jahan cursor hai. Word me page set bhi ho jata hai |
+   | **Baat karo** | AI khuli hui file padhkar box me hi jawab deta hai. File me kuch nahi badalta |
+   | **Page badlo** (Excel me **Sheet par kaam**) | AI file me khud badlaav karta hai |
+
 3. Sawal likhkar **Enter** dabayein. AI Word ke daayein, chhoti window me khulta hai (Chrome, Edge aur Brave me; doosre browser me naye tab me).
-4. Jawab poora hone par uske neeche **Copy** dabayein. Jawab usi file me aa jata hai, aur Word me page set bhi ho jata hai.
+4. Jawab poora hone par uske neeche **Copy** dabayein. Baaki Page Setter khud karta hai. "Computer ka AI" me Copy bhi nahi dabana padta.
 
-- **Usi chat me aage poochhein:** box me **"Wahi chat kholo"** dabayein, AI ki window me hi agla sawal likhein aur jawab par Copy dabayein. Har jawab wahan aata hai jahan cursor hai.
+**Kya poochhein, yeh box khud sujhata hai.** Khali page par "Application, Letter, Nibandh", likhe hue page par "Saaransh, Khaas baatein, Page sudhaaro", Excel me "Khaas baatein, Chart, Naya column, Hisaab". Bas us button ko dabayein.
+
+#### Page me likho
+
+Jawab page me aane ke baad box me yeh button aate hain:
+
+- **Rakho:** jawab theek hai.
+- **Dobara likho:** AI wahi baat naye dhang se likhta hai, purane ki jagah.
+- **Aise badlo ▼:** chhota, vistar se, aasan bhasha, sarkari bhasha, Hindi, English ya table. Apni baat likhni ho to pehle box me likhein, phir list me sabse upar "Jaisa box me likha hai" chunein.
+- **<** aur **>:** sabhi likhe hue version ek-ek karke page me dekhein. Jo pasand aaye use rakhein.
+- **Hatao:** jawab hat jata hai, page pehle jaisa ho jata hai.
+
+Aapne jawab ke baad page me kuch likh diya ho to Page Setter use nahi chhedta: naya jawab box me aata hai, aur aap **"Page me daalo"** se use jahan chahein daal sakte hain.
+
+#### Baat karo
+
+"Is page me kya likha hai", "kaun sa kaam kisko karna hai", "sabse zyada bikri kis shahar ki hai" jaise sawal poochhein. Agla sawal usi baat ko aage badhata hai. Jawab file me chahiye ho to **"Page me daalo"**, warna **"Copy"**. **"Nayi baat"** se baatcheet shuru se hoti hai.
+
+- Khuli hui file na bhejni ho to **"Khuli hui file bhi padhe"** se tick hatayein.
+- Bahut lambi file ka sirf pehla hissa jata hai, aur box yeh bata deta hai.
+
+#### Page badlo
+
+Likhein ki kya badalna hai: "sab galtiyan theek karo", "har hisse par heading lagao", "teesra paragraph chhota karo". AI poora page dekhkar badlaav karta hai, aur box me likha aata hai ki kya kya badla. Sirf ek hissa badalna ho to pehle use chun lein.
+
+- **"Hatao"** se sab badlaav ek saath wapas hote hain. Track Changes chalu ho to har badlaav Word me nishan ke saath dikhta hai.
+- File kisi aur ke paas bhi khuli ho to pehle sirf list aati hai. Page tabhi badalta hai jab aap **"Badlaav karo"** dabate hain.
+- Jis paragraph me photo, link ya footnote ho woh waisa hi rehta hai. Text box, header aur footer bhi nahi badalte.
+
+#### Excel me: Sheet par kaam
+
+Apni table me click karein (upar heading honi chahiye), phir likhein kya chahiye. AI kaam ki list deta hai, aur sheet me tabhi kuch hota hai jab aap **"Sheet me karo"** dabate hain.
+
+| Kaam | Jaise |
+|---|---|
+| Naya column | "daam aur nag ka total ka column jodo": har row me asli Excel formula aata hai |
+| Chart | "shahar ke hisaab se bikri ka chart banao" |
+| Kram | "daam ke hisaab se bade se chhota karo" |
+| Filter | "sirf Patna wali row dikhao" |
+| Rang | "jinka stock 10 se kam hai unhe rang do" |
+| Hisaab | "har shahar ka jod nayi sheet me banao" |
+
+- **"Hatao"** se yeh sab wapas ho jata hai. Excel ka apna Ctrl+Z kisi program ka kaam wapas nahi leta.
+- Uske baad aapne wahan kuch badal diya ho, to us kaam ko Page Setter nahi chhedta aur bata deta hai.
+- Sheet me pehle se filter laga ho to pehle use hata dein: Excel chhupi hui rows me na formula likhta hai, na unka kram badalta hai.
+- Aisa formula nahi likha jata jo file ke bahar ya internet par jata ho.
+- AI ko table ki heading aur pehli 20 row jati hain. Formula sahi hai ya nahi, ek-do row me khud dekh lein.
+
+#### Box ke baare me
+
 - **Kuch chun kar poochhein:** Word me paragraph, ya Excel me kai khane chun lein, phir box me likhein "ise chhota karo" ya "inka total batao". Chuna hua hissa sawal ke saath jata hai.
+- **Wahi chat kholo:** AI ki khuli hui window saamne aati hai. Wahin agla sawal likhkar jawab par Copy dabayein, woh bhi file me aata hai.
 - Khali khane me **teer upar (↑)** dabane se pichhla sawal wapas aata hai.
 - **Drive** chunne par koi AI nahi khulta: jawab seedha aapki Drive ki files se, bina Copy dabaye aata hai.
-- Box ko mouse se kahin bhi khiska sakte hain. **X** se woh us file ke liye band hota hai. Phir chahiye to khali line par **Ctrl+Alt+G**, ya window me **"AI ka box"**.
-- Har file ke saath na chahiye to **"Har file ke saath khulo"** se tick hatayein.
+- Box ko mouse se kahin bhi khiska sakte hain. **X** se woh us file ke liye band hota hai, aur uski jagah chhota gol **"AI"** button rehta hai. Us par click karein to box wapas aata hai, right-click karein to button us file se hat jata hai. **Ctrl+Alt+G** (khali line par) aur window ka **"AI ka box"** bhi use kholte hain.
+- Box har file ke saath na chahiye to **"Har file ke saath khulo"** se tick hatayein.
 - Nayi AI window khulne par pichhli chhoti window band ho jati hai. Woh chat aapke AI account ki list me rehti hai.
 
-**Copy kyun dabana padta hai:** ChatGPT, Claude aur Gemini ki website se jawab apne aap uthana unke niyamon ke khilaaf hai. API key bhi nahi lagti, isliye yeh ek click aapka hai. Yeh click bhi na karna ho to neeche "Computer ka AI" dekhein.
+**Copy kyun dabana padta hai:** Microsoft ka Copilot Word ke andar hi bana hai. ChatGPT, Claude aur Gemini ki website se jawab apne aap uthana unke niyamon ke khilaaf hai. API key bhi nahi lagti, isliye yeh ek click aapka hai. Yeh click bhi na karna ho to neeche "Computer ka AI" dekhein.
 
 ### Likhe hue text par kaam
 
@@ -246,7 +317,7 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 - **Saath me likhne wale:** OneDrive ya SharePoint ka document kisi aur ke paas bhi khula ho to apne aap kuch nahi badalta. "Abhi set karo" tab bhi chalta hai.
 - Kruti Dev jaise purane Hindi font nahi badle jate, warna akshar bigad jate.
 - Track Changes chalu ho ya document protected ho, to apne aap kuch nahi badalta.
-- Program khud internet par nahi jata aur koi file upload nahi karta. "Computer ka AI" se baat isi computer ke andar hoti hai. AI ko sirf woh jata hai jo aapke sawal ka hai: sawal, usse milta Drive ka data (tick hata kar band kar sakte hain), aapki jodi hui files, table ki heading aur row, ya woh paragraph jinki jaanch aap AI se karate hain.
+- Program khud internet par nahi jata aur koi file upload nahi karta. Google Sheets ka data bhi aapka browser laata hai, aapke dabane par. "Computer ka AI" se baat isi computer ke andar hoti hai. AI ko sirf woh jata hai jo aapke sawal ka hai: sawal, khuli hui file (sirf "Baat karo" aur "Page badlo" me), Excel me table ki heading aur kuch row, sawal se milta Drive ka data (tick hata kar band kar sakte hain), aapki jodi hui files, table ki heading aur row, ya woh paragraph jinki jaanch aap AI se karate hain.
 - Claude, Gemini aur apne app ke liye, aur Drive ke data wale har sawal ke liye, sawal clipboard par rakha jata hai (taaki Ctrl+V se lag sake), aur file wale sawal me file bhi. Pehle se copy ki hui cheez usse hat jati hai.
 
 ## Dikkat ho to
@@ -257,7 +328,8 @@ App me Copy button na ho to jawab ko mouse se chunkar **Ctrl+C** dabayein. Woh b
 - **Excel me kuch nahi hota:** khane me likhna Enter se poora karein, khula dialog band karein. Sheet protected ho to Review > Unprotect Sheet.
 - **Google Drive nahi mila:** Google Drive app chalu karke sign in karein (ghadi ke paas uska icon), phir ek minute rukein. Files kisi aur jagah hon to "Folder chuno".
 - **"Is computer par chalta hua AI nahi mila":** Ollama ya LM Studio kholein, usme kam se kam ek model ho, phir dobara poochein.
-- **Drive ki file ka data nahi aata:** "Files dekho" me file ko dhoondhein. **"Andar"** me "sirf naam" likha ho to us file ka text padha nahi ja sakta (scan, password ya Google Sheet).
+- **Drive ki file ka data nahi aata:** "Files dekho" me file ko dhoondhein. **"Andar"** me "sirf naam" likha ho to us file ka text padha nahi ja sakta (scan ya password). Google Sheet par "data lana baaki hai" likha ho to "Google Sheets ka data lao" dabayein.
+- **Google Sheet ka data nahi aaya:** browser me usi Google account se login karein, phir dobara dabayein. Browser har download par jagah poochhta ho to "Downloads" me save karein.
 - **Table nahi bhari:** upar wali row me heading aur har row me ID honi chahiye. AI ne table ki jagah kuch aur likha ho to usse kahein ki file dekhkar wahi table bhar kar de, phir us jawab ke neeche Copy dabayein.
 - **Page Setter achanak band ho jaye:** woh kuch pal me khud dobara chalu ho jata hai aur Word se jud jata hai.
 - **Kuch aur:** `%LOCALAPPDATA%\PageSetter\log.txt` bhej dein, aur window ke neeche likha version bata dein.

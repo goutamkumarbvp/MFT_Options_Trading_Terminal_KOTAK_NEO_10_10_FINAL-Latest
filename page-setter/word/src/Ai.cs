@@ -170,6 +170,15 @@ namespace PageSetter
         public string Old;                                                      // that text, a line for each paragraph, or for each row of cells
         public bool Cells;                                                      // it is from more than one cell of Excel
         public int Cursor;                                                      // where the user was in the document
+        public Mode Mode;                                                       // what is to become of the answer
+        public IntPtr Window;                                                   // the one of Word or Excel it was asked in
+        public Turn Turn;                                                       // as it stands in the window beside the page
+        public string Order, Draft;                                             // for another version of an answer that is there: what the AI is told, and that answer
+        public Made For;                                                        // where it stands, or null
+        public int Version = -1;                                                // which of its versions this is, -1 for a new one
+        public string Past = "", Note = "";                                     // what was said before; what the user has to know about the answer
+        public Edits Edits;                                                     // the paragraphs that the AI may change
+        public string Table, Frame;                                             // the table in Excel it may work on, as the AI gets to see it; where it begins, and its headings
         public string Wrong;                                                    // why there will be no answer
         public bool Given;                                                      // they are there: the question itself is what the user has to paste now
         public Ai To;
@@ -179,7 +188,7 @@ namespace PageSetter
 
         static readonly Regex colon = new Regex(@"^\s*(?!(?:ask|search|meta|computer)\s*:)([\p{L}\p{M}\p{N}]+)\s*[:：]\s*(\S[\s\S]*)$", RegexOptions.IgnoreCase);
 
-        const string proof = "Correct the spelling and grammar in the numbered paragraphs below.";
+        const string proof = "Correct the spelling and grammar in the numbered paragraphs below.", sheet = "You work on a table in Excel for me.";
 
         public Question(string text, Ai to) { Text = text; To = to; }
 
@@ -210,8 +219,11 @@ namespace PageSetter
         {
             get
             {
-                if (Work != null && Work.Order != null) return Work.Order + " Write only the answer itself, right here in the chat, not in a file, canvas or artifact. No explanations.\n\n" + Old;
-                return Read != null || Rows != null ? Text : Text + "\n\n(" + (Files == null ? "" : "Use the attached " + Named(Files) + " If you cannot read one of them, say so. ") +
+                if (Edits != null) return Edits.Ask(Text);
+                if (Table != null) return sheet + " " + Table + "\n\nWhat I want: " + Text + "\n\n" + Act.Order;
+                string order = Order ?? (Work == null ? null : Work.Order);
+                if (order != null) return order + " Write only the answer itself, right here in the chat, not in a file, canvas or artifact. No explanations.\n\n" + (Draft ?? Old);
+                return Read != null || Rows != null ? Text : Text + (Past == "" ? "" : "\n\nWhat we have said before:" + Past) + "\n\n(" + (Files == null ? "" : "Use the attached " + Named(Files) + " If you cannot read one of them, say so. ") +
                     (Data == null ? "" : "Below is what my own files have about this. Copy names, numbers and dates exactly as they stand there, and never guess one that is missing. ") + "Reply in the language of the question. Write only the answer itself, right here in the chat, not in a file, canvas or artifact." +
                     (Sheet == null ? "" : " It goes into an Excel sheet: give lists and figures as a table with headings, anything else in short lines.") + ")";
             }
@@ -231,6 +243,8 @@ namespace PageSetter
             if (!own && from.Success && !To.Owns(from.Groups[1].Value)) return false;       // copied from another page
             if (Read != null) return !text.Contains(proof) && Checker.IsOpinion(text);
             if (Rows != null) return text.Trim() != "" && !text.Contains(Grid.Begin);
+            if (Edits != null) return Edits.Is(text);
+            if (Table != null) return !text.Contains(sheet) && Act.Is(text);
             string t = Flat(text), q = Flat(Asked);
             if (Work != null && Work.Instead && t == Flat(Old)) return true;    // nothing to put right
             return t != "" && t != Flat(Text) && t != Flat(Full) && (t.Split(' ').Length < 4 || !q.Contains(t)) && !Regex.IsMatch(t, @"^https?://\S+$");       // a short answer can stand in the question: "Patna ya Delhi?"

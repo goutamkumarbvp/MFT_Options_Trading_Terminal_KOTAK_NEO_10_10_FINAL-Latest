@@ -22,7 +22,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Page Setter")]
 [assembly: AssemblyProduct("Page Setter")]
-[assembly: AssemblyVersion("6.2.0.0")]
+[assembly: AssemblyVersion("7.0.0.0")]
 
 namespace PageSetter
 {
@@ -121,7 +121,7 @@ namespace PageSetter
             foreach (string link in links) Disk.Delete(link);
             if (Directory.Exists(Disk.Home)) foreach (string f in Directory.GetFiles(Disk.Home)) if (!f.EndsWith("\\" + Path.GetFileName(Exe), StringComparison.OrdinalIgnoreCase)) Disk.Delete(f);
             // it cannot delete itself while it runs, so that is done as soon as it has ended; the folder goes when nothing is left in it
-            ProcessStartInfo i = new ProcessStartInfo("cmd.exe", "/c (for /l %i in (1,1,20) do if exist \"" + Exe + "\" (ping -n 2 127.0.0.1 >nul & del \"" + Exe + "\")) & rd /s /q \"" + Path.Combine(Disk.Home, "new") + "\" & rd \"" + Disk.Home + "\"");
+            ProcessStartInfo i = new ProcessStartInfo("cmd.exe", "/c (for /l %i in (1,1,20) do if exist \"" + Exe + "\" (ping -n 2 127.0.0.1 >nul & del \"" + Exe + "\")) & rd /s /q \"" + Path.Combine(Disk.Home, "new") + "\" \"" + Cloud.Home + "\" & rd \"" + Disk.Home + "\"");
             i.UseShellExecute = false; i.CreateNoWindow = true; i.WorkingDirectory = Environment.SystemDirectory;
             Process.Start(i);
         }
@@ -202,11 +202,11 @@ namespace PageSetter
         readonly ComboBox ai = new ComboBox();
         readonly TextBox ownName = new TextBox(), ownLink = new TextBox(), file = new TextBox();
         readonly TableLayoutPanel more = Rows(), other = Rows(), own = Rows();       // more: what stands below the news, about the page; other: right of all that, about the AI
-        readonly Button cancel, turn, none, get, see, back;                     // get: Google's own app; see: the files; back: from a folder of the user's choice to Google Drive
+        readonly Button cancel, turn, none, get, see, back, sheets;                     // get: Google's own app; see: the files; back: from a folder of the user's choice to Google Drive
         readonly NotifyIcon tray = new NotifyIcon();
         readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
         readonly EventWaitHandle show, quit;
-        bool ready, leaving, told, quiet, key, guiding, wasHidden, seeking;
+        bool ready, leaving, told, quiet, key, guiding, wasHidden, seeking, late;
         int later, known;                                                       // known: the mistakes the user has been told about
         string form;                                                            // the template of the document in front, as last heard from the engine
         DateTime warned;
@@ -291,6 +291,7 @@ namespace PageSetter
             drive.UseMnemonic = false; drive.MaximumSize = new Size(Px(350), 0); drive.Margin = Pad(3, 0, 3, 3);
             Put(other, drive);
             Put(other, Line(get = Push("Drive lagao", delegate { Process.Start(Drive.App); }), see = Push("Files dekho", delegate { Files(); }), Push("Folder chuno", delegate { Folder(); }), back = Push("Google Drive par wapas", delegate { Folder(""); })));
+            Put(other, Line(sheets = Push("", delegate { Cloud.Press(); })));
             share.Text = "Sawal ke saath inka data AI ko do";
             Put(other, share);
 
@@ -500,6 +501,9 @@ namespace PageSetter
         {
             const int most = 10;                                                // Gemini takes no more at once
             List<string> all = new List<string>(engine.Files);
+            bool bare = false;
+            add = Array.ConvertAll<string, string>(add, delegate(string f) { if (!Cloud.Is(f) || !File.Exists(f)) return f; f = new Paper(f).Data; bare |= Cloud.Is(f); return f; });
+            if (bare) { engine.Tell("Is Google Sheet ka data abhi laya nahi gaya. Pehle 'Google Sheets ka data lao' dabayein, phir dobara jodein."); return false; }
             foreach (string f in add) if (File.Exists(f) && !all.Contains(f)) all.Add(f);       // not a folder
             bool many = all.Count > most;
             if (many) all.RemoveRange(most, all.Count - most);
@@ -512,7 +516,7 @@ namespace PageSetter
         /// <summary>Opens the list of its files.</summary>
         void Files() { shelf.Fresh(); shelf.Show(); shelf.Activate(); }
 
-        /// <summary>Lets the user choose another folder: one where Google Drive is not found, or any other one with his files.</summary>
+        /// <summary>Lets the user choose another folder: one where Google Drive is not found, or any other one with their files.</summary>
         void Folder()
         {
             using (FolderBrowserDialog d = new FolderBrowserDialog())
@@ -551,6 +555,8 @@ namespace PageSetter
         // ---------- the window ----------
         void Fresh()
         {
+            late = Pressed();
+            if (late) return;                                                   // Tick does it when the button is let go
             state.Text = "● " + engine.State;
             state.ForeColor = engine.Light == "on" ? Green : engine.Light == "busy" ? Amber : Gray;
             name.Text = engine.Name;
@@ -575,6 +581,8 @@ namespace PageSetter
             drive.Text = Shelf.State(engine.S);
             drive.ForeColor = there ? Green : Drive.Looked ? Amber : Gray;
             get.Visible = !there && Drive.Looked && !elsewhere; see.Visible = there; back.Visible = elsewhere;
+            string bring = there ? Cloud.Button : "";
+            sheets.Parent.Visible = bring != ""; if (bring != "") sheets.Text = bring;
             if (engine.Form != form) Fill();                                    // the user has gone to a document with another template
             drop.Visible = letter.Visible = Form != "";
             string word = Ai.OwnWord(engine.S);
@@ -610,6 +618,7 @@ namespace PageSetter
             if (show.WaitOne(0, false)) Open();
             bool front = Native.InFront;                                        // Ctrl+Alt+G is ours only while the user is in Word or Excel
             if (front != key) { if (front) RegisterHotKey(Handle, 1, 3, 'G'); else UnregisterHotKey(Handle, 1); key = front; }
+            if (late) Fresh();
             box.Follow();
             Warn();
             if (later > 0 && --later == 0) engine.Do(engine.Pages);

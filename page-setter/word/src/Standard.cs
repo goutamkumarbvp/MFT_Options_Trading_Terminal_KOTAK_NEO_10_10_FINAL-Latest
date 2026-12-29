@@ -224,10 +224,11 @@ namespace PageSetter
 
         /// <param name="top">The first paragraph is the first of the document, so it can be the title.</param>
         /// <param name="level">These paragraphs stand on their own, so their highest heading is level 1.</param>
-        public static string[] Roles(List<Para> ps, bool find, bool top, bool level)
+        /// <param name="bare">The headings in it have just come from the AI: before, it had none. So its own are looked for as well.</param>
+        public static string[] Roles(List<Para> ps, bool find, bool top, bool level, bool bare)
         {
             string[] roles = new string[ps.Count];
-            foreach (Para p in ps) if (p.Role.StartsWith("h")) find = false;      // the document has headings of its own
+            foreach (Para p in ps) if (!bare && p.Role.StartsWith("h")) find = false;      // the document has headings of its own
             string next = "";
             string[] after = new string[ps.Count];
             int first = -1;

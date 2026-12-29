@@ -7,7 +7,7 @@ home = os.path.expandvars(r'%LOCALAPPDATA%\PageSetter'); exe = home + r'\PageSet
 links = [os.path.expandvars(x) + r'\Page Setter.lnk' for x in (r'%USERPROFILE%\Desktop', r'%APPDATA%\Microsoft\Windows\Start Menu\Programs')]; apps = r'Software\Microsoft\Windows\CurrentVersion\Uninstall\PageSetter'
 d = Doc('Document1'); app.show(d); u = User(d)
 def start(*how): return subprocess.Popen([exe, *how], **NONE)
-def box(): return next((h for h in tops() if win32gui.GetClassName(h) == '#32770' and win32gui.GetWindowText(h).startswith('Page Setter')), 0)
+def box(): return next((h for h in tops() if cls(h) == '#32770' and win32gui.GetWindowText(h).startswith('Page Setter')), 0)
 def gone():
     """Closes it, as RUN-ALL.bat does before it puts a newer one there."""
     t = time.time(); p = start('quit'); yield from until(lambda: p.poll() is not None, 20); print('quit:', round(time.time() - t, 1), 's'); return time.time() - t

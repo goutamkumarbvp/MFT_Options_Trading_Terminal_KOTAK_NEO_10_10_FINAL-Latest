@@ -284,6 +284,7 @@ class Style(Com):
     T = 'Style'
     def __init__(s, doc, id): s.doc = doc; s.id = id
     def NameLocal(s): return s.doc.styles[s.id]['name']
+    def NextParagraphStyle(s): return Style(s.doc, -1 if s.id in (-2, -3, -4, -63) else s.id)
     def Font(s):
         st = s.doc.styles[s.id]
         def get(n): return st['font'].get(n, s.doc.styles[-1]['font'].get(n, FONT0[n]))
@@ -322,7 +323,7 @@ class Paragraph(Com):
     def Format(s): return s.Range().ParagraphFormat()
     def Style(s): return Style(s.st.doc, s.p.style)
     def set_Style(s, v):
-        d = s.st.doc
+        d = s.st.doc; v = next((k for k, x in d.styles.items() if x['name'] == v), v)
         if v not in d.styles: fail('style')
         d.touch(); s.p.style = v; s.p.d = {}
         if v in (-2, -3, -4, -63, -1): s.p.lst = None
@@ -413,6 +414,7 @@ class Range(Com):
     def InsertAfter(s, t):
         s.st.doc.touch(); at = s.e if s.e < s.st.end else s.e - 1
         s.st.insert(at, t); s.e = at + len(t)
+    def InsertBefore(s, t): s.st.doc.touch(); s.st.insert(s.s, t); s.e += len(t)
     def Delete(s): s.st.doc.touch(); s.st.delete(s.s, s.e); s.e = s.s; return 1
     def InsertFile(s, path, *a):
         assert s.s == s.e
@@ -660,6 +662,16 @@ class Document(Com):
     def Saved(s): return s.d.saved
     def set_Saved(s, v): s.d.saved = v
     def UndoClear(s): s.d.undo = 0
+    def Undo(s, times=1):
+        """Only where the test keeps the steps."""
+        d = s.d; n = 0
+        if d.steps is None: fail('the test keeps no steps')
+        while n < times and d.steps: d.redo.append(d.state()); d.become(d.steps.pop()); d.undo -= 1; n += 1
+        return n == times
+    def Redo(s, times=1):
+        d = s.d; n = 0
+        while n < times and d.redo: d.steps.append(d.state()); d.become(d.redo.pop()); d.undo += 1; n += 1
+        return n == times
     def Content(s): return Range(s.d.main, 0, s.d.main.end)
     def Range(s, a=0, b=None):
         if b is None: b = s.d.main.end
@@ -741,7 +753,7 @@ class Doc:
         s.reading = False; s.others = 0                                         # Read Mode; how many other people have it open
         s.shut = None                                                           # Protected View, as "process": drawn by another process; "title": Word gives no object; "object": Word gives one, and says so
         s.drawn = '_WwG'                                                        # what the window with the page is called
-        s.steps = None                                                          # a list, to be able to go back: the document before each step of a program
+        s.steps = None; s.redo = []                                             # a list, to be able to go back: the document before each step of a program
         s.styles = styles(new); s.main = None; s.sel = None
         s.main = Story(s, 1); s.sel = Selection(s); s.head = Story(s, 7); s.foot = Story(s, 9); s.head1 = Story(s, 10); s.foot1 = Story(s, 11)        # head1, foot1: of the first page
         s.notes = {}                                                            # document variables
@@ -755,6 +767,7 @@ class Doc:
         if UndoRecord.doc not in (None, s): UndoRecord().EndCustomRecord()
         if UndoRecord.doc is None or not UndoRecord.used:
             s.undo += 1
+            s.redo = []
             if s.steps is not None: s.steps.append(s.state())
         UndoRecord.used = True
     def keep(s): return [[st.paras for st in (s.main, s.head, s.foot, s.head1, s.foot1)], s.main.marks, s.page, s.styles, s.notes]

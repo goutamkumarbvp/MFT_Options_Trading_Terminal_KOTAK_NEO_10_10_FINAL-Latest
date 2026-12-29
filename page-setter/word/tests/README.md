@@ -16,12 +16,12 @@ mono mcs.exe -langversion:3 -codepage:65001 -noconfig -nostdlib -target:winexe -
 
 ## The whole program against stand-ins for Word and Excel 2007 and every later version
 
-`test_box.py` uses the small window for questions; `test_local.py` plays an AI on this computer, as Ollama and as LM Studio talk, and has text in the page worked on; `test_beside.py` does it with the browser this Windows has (on GitHub), and a page of its own in the place of the AI.
+`test_box.py` uses the small window for questions; `test_copilot.py` talks there, has answers written again and taken back, and lets the AI change the page; `test_acts.py` lets it work in a sheet, also in one with a filter; `test_sheets.py` brings the data of Google Sheets; `test_local.py` has an AI on this computer, which `fakeai.py` plays as Ollama and LM Studio talk, and has text in the page worked on; `test_beside.py` does it with the browser this Windows has (on GitHub), and a page of its own in the place of the AI.
 
 `fakeword.py` is a small Word in its own process: Word's window classes, its COM objects, the styles of each version, tables, lists, fields, bookmarks, steps for Ctrl+Z, Protected View, Read Mode, documents that others have open too, dialogs that turn calls away. It refuses every name that the version it plays does not have, and every wrong number of arguments. `fakeexcel.py` is a small Excel of the same kind, with sheets, merged and protected cells, number formats and formulas. `drive/` is a small Google Drive with made-up files, one of each kind that Page Setter reads itself; the tests put it where Google's app would show it. The tests type, paste, undo, ask and press Copy like a person, while the real `PageSetter.exe` runs next to it. `RUN-ALL.bat` builds it and opens the stand-in as `winword.exe`, which is the first test. No test goes online: `browser.py` plays the websites of ChatGPT, Claude, Gemini and the user's own AI, and the person who pastes files and question there and presses Copy; `drag.py` drags files as Explorer does; `OwnAi.cs` plays an AI that is a program. The answers are in `answers.json`, by a word of the question; a test can bring its own. `speed` has limits for the time that things take and for the number of questions to Word, which is what makes a program like this slow. `trouble` damages and locks files, and takes the program off the computer. `long` works for a minute without a pause and looks at what the program holds on to.
 
 ```sh
-PS_WORK=/path/to/work ./run.sh                      # all, about 12 minutes, as Office 2016 and later
+PS_WORK=/path/to/work ./run.sh                      # all, about 14 minutes, as Office 2016 and later
 PS_WORK=/path/to/work ./run.sh ask paste            # some
 PS_WORK=/path/to/work VERSION=12.0 ./run.sh         # as Word 2007, and RUN-ALL.bat on a computer with only .NET 3.5
 PS_WORK=/path/to/work ./run.sh ask@14.0 ask@15.0    # as Word 2010 and Word 2013

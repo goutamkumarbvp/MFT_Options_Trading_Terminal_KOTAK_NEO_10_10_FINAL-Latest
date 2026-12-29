@@ -18,11 +18,7 @@ def paper(name, typed=False, picture=False):
     f.save(docs + '\\' + name); return f
 
 TITLE = 'Template ke liye Word file chunein'
-def pick(name):
-    """A file, in Windows' own dialog."""
-    click('Word file se jodo'); yield from until(lambda: find('#32770', TITLE) and any(c[0] == '&Open' and c[3] for c in controls(find('#32770', TITLE)))); yield 0.8
-    h = find('#32770', TITLE); send(next(c[1] for c in controls(h) if win32gui.GetClassName(c[1]) == 'Edit'), win32con.WM_SETTEXT, 0, docs + '\\' + name); click('&Open', of=h)
-    yield from until(lambda: not find('#32770', TITLE)); yield 0.3
+def pick(name): click('Word file se jodo'); yield from opened(TITLE, docs + '\\' + name)
 def text(st): return [x.text for x in st.paras]
 def look(d, line):
     q = next(q for q in d.dump() if q['text'] == line); return [q[k] for k in ('font', 'size', 'align', 'left', 'first', 'bold', 'under')]
@@ -64,7 +60,7 @@ def story():
     check('wapas Default: bold, underline, indent hate', all(q['under'] == 0 and q['first'] == 0 and (q['bold'] == 0 or q['style'] in ('Title', 'Heading 1')) and q['align'] in (0, 1, 3) for q in f.dump() if q['text']), f.dump()); check('ek Ctrl+Z me wapas', once(f, n), (n, f.undo, f.empty))
     # another document keeps its template; a new one has the standard now
     app.front(e); yield from until(lambda: chosen(0) == 'School ka letter'); check('doosra letter apne template me raha', chosen(0) == 'School ka letter' and margins(e), (chosen(0), e.page))
-    g = Doc('Document4'); app.show(g); yield from until(lambda: page(g)); yield 0.6; check('Default chuna: naya page standard', page(g) and text(g.head) == [''] and 'Page 1 of 1' in text(g.foot)[0] and chosen(0) == 'Default (standard page)', (g.page, text(g.head), chosen(0)))
+    g = Doc('Document4'); app.show(g); yield from until(lambda: page(g) and 'Page 1 of 1' in text(g.foot)[0]); yield 0.6; check('Default chuna: naya page standard', page(g) and text(g.head) == [''] and 'Page 1 of 1' in text(g.foot)[0] and chosen(0) == 'Default (standard page)', (g.page, text(g.head), chosen(0)))
     yield from choose('School ka letter', 0); yield from until(lambda: text(g.foot)[0][:5] == 'Phone'); check('khule khali page par template chuna: turant laga', text(g.head)[:2] == [q.text for q in head()] and margins(g) and text(g.foot)[0] == 'Phone: 0612-1234567', (text(g.head), text(g.foot)))
     # the program starts again
     q = subprocess.Popen([exe, 'quit'], **NONE); yield from until(lambda: q.poll() is not None); subprocess.Popen([exe, 'quiet'], **NONE); k = Doc('Document5'); app.show(k); yield from until(lambda: text(k.head)[0] != '', 15)

@@ -37,6 +37,9 @@ def story():
     # a list that is numbered in Hindi
     yield from u.line('/gpt yatra ke kadam'); yield from until(lambda: 'घर बंद करें' in texts()); yield from settled(); x = {p['text']: p for p in d.dump()}
     check('Hindi ginti wali list', [x.get(t, {}).get('list') for t in ('टिकट बुक करें', 'सामान बाँधें', 'घर बंद करें')] == [(0, 'number')] * 3, x); uniform(d, 'Hindi ginti')
+    # chosen text that is still there makes no paste of what is written elsewhere right after
+    i = d.main.start(texts().index('Iske baad main khud likh raha hoon.')); u.click(i, i + 34); yield 1.2; u.click(d.main.end - 1); n = len(asked()); yield from u.line('/gpt chhota sawal'); yield from until(lambda: texts().count('Bharat ki rajdhani Nayi Dilli hai.') == 2); yield from settled()
+    check('chuna hua chhodkar turant likha: sawal gaya, jawab aaya', len(asked()) == n + 1 and texts()[-2] == 'Bharat ki rajdhani Nayi Dilli hai.' and 'Iske baad main khud likh raha hoon.' in texts(), (texts()[-3:], news())); uniform(d, 'turant likha')
     # the answer stands below a line that was written before: now it is a title
     x = Doc('Document2'); app.show(x); v = User(x); yield from until(lambda: page(x)); yield 0.6
     yield from v.line('Mera Shehar'); yield from v.enter(); yield from v.enter(); yield 1; yield from v.line('/gpt shehar ke baare me ek paragraph'); yield from until(lambda: len(x.dump()[-2]['text']) > 80); yield from settled()
@@ -46,4 +49,4 @@ def story():
     for n in (1, 2):
         yield from v.line('/gpt taalika ' + str(n)); yield from until(lambda: tables(x) >= 2 * n); yield from settled()
         check(f'do table ka jawab, baar {n}: sab alag', tables(x) == 2 * n and [p['text'] for p in x.dump()] == t + two * n, x.dump()); uniform(x, f'do table ka jawab, baar {n}')
-run(story(), 85); finish()
+run(story(), 100); finish()

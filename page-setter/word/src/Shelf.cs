@@ -15,7 +15,7 @@ namespace PageSetter
         readonly TextBox words = new TextBox();
         readonly ListView list = new ListView();
         readonly Label head = new Label(), about = new Label();
-        readonly Button join, open, folder;
+        readonly Button join, open, folder, bring;
         readonly System.Windows.Forms.Timer typed = new System.Windows.Forms.Timer();
         Paper[] all, shown = new Paper[0];
 
@@ -43,9 +43,10 @@ namespace PageSetter
             about.Dock = DockStyle.Fill; about.Height = Px(72); about.AutoEllipsis = true; about.UseMnemonic = false; about.ForeColor = Gray; about.Margin = Pad(0, 6, 0, 6);
             rows.Controls.Add(about);
             join = Push("AI ke liye jodo", delegate { if (attach(Chosen())) Hide(); });
+            bring = Push("Google Sheet ka data lao", delegate { Cloud.Bring(Array.ConvertAll<int, Paper>(Picked(), delegate(int i) { return shown[i]; })); });
             open = Push("Kholo", delegate { Open(Chosen()[0]); });
             folder = Push("Folder kholo", delegate { Open("explorer.exe", "/select,\"" + Chosen()[0] + "\""); });
-            Put(rows, Line(join, open, folder));
+            Put(rows, Line(join, open, folder, bring));
             rows.RowStyles.Add(new RowStyle()); rows.RowStyles.Add(new RowStyle()); rows.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); rows.RowStyles.Add(new RowStyle()); rows.RowStyles.Add(new RowStyle());
             Controls.Add(rows);
 
@@ -57,12 +58,9 @@ namespace PageSetter
             words.TextChanged += delegate { typed.Stop(); typed.Start(); };
         }
 
-        string[] Chosen()
-        {
-            List<string> files = new List<string>();
-            foreach (int i in list.SelectedIndices) files.Add(shown[i].Place);
-            return files.ToArray();
-        }
+        int[] Picked() { int[] all = new int[list.SelectedIndices.Count]; list.SelectedIndices.CopyTo(all, 0); return all; }
+
+        string[] Chosen() { return Array.ConvertAll<int, string>(Picked(), delegate(int i) { return shown[i].Place; }); }
 
         void Open(string file) { Open(file, ""); }
 
@@ -85,6 +83,7 @@ namespace PageSetter
         {
             Page[] pages = p.Pages;
             if (pages == null) return "padhna baaki hai";
+            if (Cloud.Is(p.Place) && p.Brought < p.Time) return p.Brought == 0 ? "data lana baaki hai" : "naya data lana hai";
             int tables = 0;
             foreach (Page x in pages) if (x.Table) tables++;
             return pages.Length == 0 ? "sirf naam" : tables == 0 ? "text" : tables + " table" + (tables < pages.Length ? " + text" : "");
@@ -104,7 +103,7 @@ namespace PageSetter
             if (Drive.Places.Length == 0)
                 return !Drive.Looked ? "Google Drive dhoondh raha hoon..." : s.DriveFolder != "" ? "Yeh folder abhi nahi mil raha: " + s.DriveFolder :
                     "Google Drive is computer par nahi mila. 'Drive lagao' dabayein, install karke apne Google account se sign in karein.";
-            return n == 0 ? "Google Drive juda hai, par usme abhi koi file nahi dikhi." : n.ToString("#,##0") + " files judi hain" + (left > 0 ? ". " + left.ToString("#,##0") + " ko padhna baaki hai..." : late > 0 ? ". " + late.ToString("#,##0") + " kal padhi jayengi, taaki internet zyada na lage." : ", sab padh li.");
+            return n == 0 ? "Google Drive juda hai, par usme abhi koi file nahi dikhi." : n.ToString("#,##0") + " files judi hain" + (left > 0 ? ". " + left.ToString("#,##0") + " ko padhna baaki hai..." : late > 0 ? ". " + late.ToString("#,##0") + " kal padhi jayengi, taaki internet zyada na lage." : ", sab padh li.") + (Cloud.News == "" ? "" : "\n" + Cloud.News);
         }
 
         /// <summary>Only the files that have all the words: first those with them in the name, then those with them inside.</summary>
@@ -132,6 +131,7 @@ namespace PageSetter
         void Look()
         {
             int n = list.SelectedIndices.Count;
+            bring.Visible = Array.Exists<int>(Picked(), delegate(int i) { return Cloud.Is(shown[i].Place); }); bring.Enabled = !Cloud.Busy;
             join.Enabled = n > 0; open.Enabled = folder.Enabled = n == 1;
             about.Text = n == 1 ? Search.Glance(words.Text, shown[list.SelectedIndices[0]]) : shown.Length == 0 && words.Text.Trim() != "" ? "In shabdon wali koi file nahi mili." : "Kisi file par click karein: uske andar ka data yahan dikhega. Dabal-click se file khulti hai.";
         }

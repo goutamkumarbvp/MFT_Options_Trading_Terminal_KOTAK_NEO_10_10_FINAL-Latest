@@ -191,8 +191,20 @@ namespace PageSetter
             else if (a is int) { Marshal.WriteInt16(v, 3); Marshal.WriteInt32(v, 8, (int)a); }
             else if (a is bool) { Marshal.WriteInt16(v, 11); Marshal.WriteInt16(v, 8, (short)((bool)a ? -1 : 0)); }
             else if (a is double) { Marshal.WriteInt16(v, 5); Marshal.WriteInt64(v, 8, BitConverter.DoubleToInt64Bits((double)a)); }
+            else if (a is object[,]) { Marshal.WriteInt16(v, 0x200C); Marshal.WriteIntPtr(v, 8, Cells((object[,])a)); }
             else if (a == null) { Marshal.WriteInt16(v, 10); Marshal.WriteInt32(v, 8, unchecked((int)0x80020004)); }        // left out
             else throw new ArgumentException("argument");
+        }
+
+        /// <summary>Values for the cells of a range, by rows and columns.</summary>
+        static IntPtr Cells(object[,] a)
+        {
+            int high = a.GetLength(0), wide = a.GetLength(1), i = 0;
+            IntPtr array = SafeArrayCreate(12, 2, new int[] { high, 1, wide, 1 }), data;
+            Marshal.ThrowExceptionForHR(SafeArrayAccessData(array, out data));
+            for (int c = 0; c < wide; c++) for (int r = 0; r < high; r++, i++) Variant(At(data, i * (8 + 2 * IntPtr.Size)), a[r, c]);       // one column after the other
+            SafeArrayUnaccessData(array);
+            return array;
         }
 
         static object Value(IntPtr v)
@@ -227,6 +239,7 @@ namespace PageSetter
         }
 
         [DllImport("oleaut32.dll")] static extern int VariantClear(IntPtr v);
+        [DllImport("oleaut32.dll")] static extern IntPtr SafeArrayCreate(short type, int dimensions, int[] bounds);
         [DllImport("oleaut32.dll")] static extern int SafeArrayGetDim(IntPtr a);
         [DllImport("oleaut32.dll")] static extern int SafeArrayGetLBound(IntPtr a, int dimension, out int low);
         [DllImport("oleaut32.dll")] static extern int SafeArrayGetUBound(IntPtr a, int dimension, out int high);
@@ -285,6 +298,7 @@ namespace PageSetter
         const string word = "OpusApp", excel = "XLMAIN";
 
         static bool WordInFront { get { return Class(FrontWindow) == word; } }
+        public static bool IsExcel(IntPtr h) { return Class(h) == excel; }
         public static bool ExcelInFront { get { return Class(FrontWindow) == excel; } }
         public static IntPtr FrontWindow { get { return GetForegroundWindow(); } }
 
@@ -316,6 +330,9 @@ namespace PageSetter
         /// <summary>Asks a window to close, as its X does.</summary>
         public static void Shut(IntPtr h) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
 
+        /// <summary>Scrolls a text to its end.</summary>
+        public static void Bottom(IntPtr h) { PostMessage(h, 0x115, new IntPtr(7), IntPtr.Zero); }
+
         /// <summary>The program a window belongs to, as "chrome".</summary>
         public static string Owner(IntPtr h)
         {
@@ -339,12 +356,23 @@ namespace PageSetter
         /// <summary>Whether a window is still open.</summary>
         public static bool There(IntPtr h) { return h != IntPtr.Zero && IsWindowVisible(h); }
 
-        /// <summary>All windows of these kinds, the one used last first.</summary>
+        public static IntPtr Box, Beside;                                       // the window for questions to the AI, and the one of Word or Excel it stands beside
+
+        /// <summary>All windows of these kinds, the one used last first. While the user is in the window for questions, that is the one beside it.</summary>
         static List<IntPtr> Windows(params string[] kinds)
         {
             List<IntPtr> all = new List<IntPtr>();
             EnumWindows(delegate(IntPtr h, IntPtr l) { if (IsWindowVisible(h) && Array.IndexOf(kinds, Class(h)) >= 0) all.Add(h); return true; }, IntPtr.Zero);
+            if (FrontWindow == Box && all.Remove(Beside)) all.Insert(0, Beside);
             return all;
+        }
+
+        /// <summary>Whether one window stands before another.</summary>
+        public static bool Before(IntPtr one, IntPtr other)
+        {
+            IntPtr first = IntPtr.Zero;
+            EnumWindows(delegate(IntPtr h, IntPtr l) { if (h == one || h == other) first = h; return first == IntPtr.Zero; }, IntPtr.Zero);
+            return first == one;
         }
 
         public static List<IntPtr> WordWindows() { return Windows(word); }
@@ -423,16 +451,22 @@ namespace PageSetter
 
         static int ctrl, shift;                                                 // it was down when it was asked just before: the letter may come, and both be let go, before the next time, and the letter is sometimes seen one time later
         static bool mouse;                                                      // was down when it was last asked
+        static volatile bool clicked;                                           // Down has seen it: Windows tells that a button was pressed only to the first who asks
 
         /// <summary>What was pressed since the last time this was asked: 1 = Ctrl+Z, 2 = Ctrl+V or Shift+Insert, 4 = Enter or Tab, 8 = a mouse button, once it is let go.</summary>
         public static int Keys()
         {
             bool z = Touched('Z') > 0, v = Touched('V') > 0, insert = Touched(0x2D) > 0, next = Touched(0x0D, 0x09) > 0;
             int c = Touched(0x11, 0xA2, 0xA3), s = Touched(0x10, 0xA0, 0xA1), m = Touched(1, 2);        // after the letters: one that is pressed between the two is found the next time
+            if (m == 0 && clicked) m = 1;
+            clicked = false;
             bool one = ctrl > 0 || c > 0, two = shift > 0 || s > 0, click = m == 1 || mouse && m == 0;
             ctrl = c > 1 ? 2 : Math.Max(0, ctrl - 1); shift = s > 1 ? 2 : Math.Max(0, shift - 1); mouse = m > 1;
             return (one && z ? 1 : 0) + (one && v || two && insert ? 2 : 0) + (next ? 4 : 0) + (click ? 8 : 0);
         }
+
+        /// <summary>Whether a mouse button is down now.</summary>
+        public static bool Down { get { int m = Touched(1, 2); if (m > 0) clicked = true; return m > 1; } }
 
         /// <summary>0, or 1 when one of these keys was pressed since it was last asked, or 3 when one is down now. All are asked, so that each starts anew.</summary>
         static int Touched(params int[] some)

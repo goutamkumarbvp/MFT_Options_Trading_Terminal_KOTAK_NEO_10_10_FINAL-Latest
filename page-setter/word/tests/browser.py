@@ -47,9 +47,18 @@ def until(cond, most):
     end = time.time() + most
     while not cond() and time.time() < end: wait(0.05)
     return cond()
-def question(): t = clip().replace('\r\n', '\n'); return t if any(x in t for x in ('Write only the answer itself', 'Correct the spelling', 'Fill in the table below')) else ''
+def question(): t = clip().replace('\r\n', '\n'); return t if any(x in t for x in ('Write only the answer itself', 'You change a Word document', 'You work on a table', 'Correct the spelling', 'Fill in the table below')) else ''
 
 wait(0.4)
+if '/export?format=xlsx' in url:                                                # a Google Sheet as an Excel file: it is saved in Downloads, or, where the test has none, the page to log in stays open
+    json.dump({'url': url, 'app': app, 'q': ''}, open(os.path.join(os.environ['PS_OUT'], 'browser-%s-%d.json' % (os.environ.get('PS_TEST'), int(time.time() * 10))), 'w'))
+    f = os.path.join(os.environ['PS_OUT'], 'sheet-%s.json' % url.split('/d/')[1].split('/')[0])
+    if not os.path.exists(f): until(lambda: not win32gui.IsWindow(h), 20); sys.exit()
+    f = json.load(open(f, encoding='utf-8')); d = os.path.expandvars('%USERPROFILE%\\Downloads\\'); os.makedirs(d, exist_ok=True); n = 0; data = bytes.fromhex(f['data'])
+    while os.path.exists(d + f['name'] + (' (%d)' % n if n else '') + '.xlsx'): n += 1
+    to = d + f['name'] + (' (%d)' % n if n else '') + '.xlsx'
+    with open(to + '.crdownload', 'wb') as x: x.write(data[:500]); x.flush(); wait(0.5); x.write(data[500:])
+    os.rename(to + '.crdownload', to); sys.exit()
 while True:
     files = [] if q else list(clip(win32con.CF_HDROP)); Page.dropped.clear()
     if files and not byhand: paste()                                            # the files, and then once more for the question
