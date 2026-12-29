@@ -28,7 +28,7 @@ def sign_in(news_='ChatGPT jud gaya'):
 def heard(text): return seen(text) or said(text)                                # in the main window, or in the box
 def start(*text):
     yield from until(panel, 25); yield from gone(); launch('quiet')             # again, now that this computer has its proxy: Mono reads that only once
-    d = Doc('Document1'); d.main.paras = [P(x) for x in text] or d.main.paras; yield from until(lambda: find('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from until(window_, 25); yield 1
+    d = Doc('Document1'); d.main.paras = [P(x) for x in text] or d.main.paras; yield from desktop(); app.show(d); u = User(d); yield from until(window_, 25); yield 1
     return d, u, lambda: [p['text'] for p in d.dump()]
 
 def story():

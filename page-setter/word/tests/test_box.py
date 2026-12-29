@@ -8,7 +8,7 @@ def beside(h): return not h or place(h)[2] <= place(panel())[0]                 
 def page_of_ai(): return next((h for h in tops() if cls(h) == 'Chrome_WidgetWin_1'), 0)
 def story():
     # the taskbar of a test Windows that has just started takes the front
-    d = Doc('Document1'); yield from until(lambda: find('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from until(window_, 25); w = window_(); check('Word file khulte hi aaya', w, (front(), panel(), calls.get('Window.Selection get 0', 0), [win32gui.GetWindowText(h) for h in tops()]))
+    d = Doc('Document1'); yield from desktop(); app.show(d); u = User(d); yield from until(window_, 25); w = window_(); check('Word file khulte hi aaya', w, (front(), panel(), calls.get('Window.Selection get 0', 0), [win32gui.GetWindowText(h) for h in tops()]))
     a, b = place(w), place(d.hwnd); check('page ke kone me, Word ke andar', b[0] < a[0] and a[2] <= b[2] and b[1] < a[1] and a[3] <= b[3], (a, b)); check('likhna nahi roka: Word hi saamne', front() == 'OpusApp', front())
     check('sab AI, aur Drive', all(any(t.startswith(x) for t, h, r, v in controls(w) if v) for x in ('ChatGPT', 'Claude', 'Gemini', 'Drive', 'Aur AI')), controls(w))
     yield from u.type('Mera lekh'); yield from u.enter(); yield 1

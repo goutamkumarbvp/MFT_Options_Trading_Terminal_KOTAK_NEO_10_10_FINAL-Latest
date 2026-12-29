@@ -14,7 +14,7 @@ SAYS.update({
 def dialog(): h = find('#32770', 'Page Setter'); return h if h and win32gui.IsWindowVisible(h) else 0       # not one of Windows itself
 def said(text): return any(v and text in t for t, h, r, v in controls(window_() or panel()))
 def story():
-    d = Doc('Document1'); yield from until(lambda: find('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from until(window_, 25); yield from until(lambda: said('Naya page set hai')); yield 0.5        # until then it still grows
+    d = Doc('Document1'); yield from desktop(); app.show(d); u = User(d); yield from until(window_, 25); yield from until(lambda: said('Naya page set hai')); yield 0.5        # until then it still grows
     texts = lambda: [p['text'] for p in d.dump()]; has = lambda *x: until(lambda: all(i in texts() for i in x), 12)
     def pick(a, b=None): app.front(d); i = texts().index(a); j = texts().index(b or a); u.click(d.main.start(i) + (0 if b else 2), d.main.start(j) + 3 if b else None); return until(window_)
     # none is running: it says so, and the question stays

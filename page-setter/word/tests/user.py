@@ -138,6 +138,9 @@ def find(kind, title):
     """A window, 0 when there is none. Windows calls it an error when one closes at that moment."""
     try: return win32gui.FindWindow(kind, title)
     except win32gui.error: return 0
+def desktop():
+    """The bar at the lower edge comes last in a Windows that has just begun, and takes the front from Word."""
+    yield from until(lambda: win32gui.IsWindowVisible(find('Shell_TrayWnd', None)), 20); yield 1
 def panel(): return find(None, 'Page Setter')
 def tops():
     """All windows that are to be seen."""

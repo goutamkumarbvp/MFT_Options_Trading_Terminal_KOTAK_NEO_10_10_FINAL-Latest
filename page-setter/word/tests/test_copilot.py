@@ -19,7 +19,7 @@ def scrolled(h):
     try: return win32gui.GetScrollInfo(h, 1)
     except win32gui.error: return 'not told'                                    # Wine tells it only to the program itself
 def story():
-    d = Doc('Report.docx', r'C:\Data'); d.main.paras = [P(x) for x in DOC]; d.steps = []; yield from until(lambda: find('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from ai(); app.front(d); yield from until(window_, 25); yield 1; texts = lambda: [p['text'] for p in d.dump()]
+    d = Doc('Report.docx', r'C:\Data'); d.main.paras = [P(x) for x in DOC]; d.steps = []; yield from desktop(); app.show(d); u = User(d); yield from ai(); app.front(d); yield from until(window_, 25); yield 1; texts = lambda: [p['text'] for p in d.dump()]
     t = [x[0] for x in controls(window_()) if x[3]]; check('teen tareeke, aur sujhaav', all(x in t for x in ('Page me likho (chuna hua)', 'Page me likho', 'Baat karo', 'Page badlo')) or all(x in t for x in ('Page me likho', 'Baat karo', 'Page badlo', 'Saaransh', 'Page sudhaaro')), t)
     # talk: nothing goes into the page, and the next question knows of the one before
     was = d.dump(); yield from press_('Saaransh'); yield from until(asked, 12); q = asked()[-1]; check('saaransh: page saath gaya, par link me nahi', 'The document that is open:\nBikri ki report' in q['q'] and 'report' not in q['url'], q)
