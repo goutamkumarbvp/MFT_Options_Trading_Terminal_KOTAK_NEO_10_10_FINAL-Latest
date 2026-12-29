@@ -1,5 +1,5 @@
 """With the browser of this Windows, as it is: a page of our own takes the place of the AI. Its window comes beside Word, and what its Copy button gives comes into the page."""
-import http.server, threading, winreg
+import http.server, threading
 from PIL import ImageGrab
 from user import *
 app.windows()
@@ -15,11 +15,7 @@ class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(s): paths.append(s.path); s.send_response(200); s.send_header('Content-Type', 'text/html; charset=utf-8'); s.end_headers(); s.wfile.write(PAGE.encode())
     def log_message(s, *a): pass
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 8123), Site); threading.Thread(target=server.serve_forever, daemon=True).start()
-for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):               # no welcome pages of a browser that was never opened before
-    for name, value in ((r'Software\Policies\Microsoft\Edge', 'HideFirstRunExperience'), (r'Software\Policies\Google\Chrome', 'PromotionalTabsEnabled')):
-        try: winreg.SetValueEx(winreg.CreateKeyEx(root, name), value, 0, winreg.REG_DWORD, int('Edge' in name))
-        except OSError as e: print(e)
-def browsers(): return [h for h in tops() if cls(h) == 'Chrome_WidgetWin_1' and win32gui.GetWindowText(h)]
+unwelcome()
 def story():
     d = Doc('Document1'); app.show(d); u = User(d); yield from window(); yield from choose('Apna AI app'); yield from fill('Naam', 'Nakal'); yield from fill('Website link ya .exe ka path', 'http://localhost:8123/?q={sawal}')
     win32gui.PostMessage(panel(), win32con.WM_CLOSE, 0, 0); yield 0.6; app.front(d); yield 0.6; yield from u.type('Mera lekh'); yield from u.enter(); yield 1; yield from until(window_); old = browsers(); yield from write('rajdhani kya hai')

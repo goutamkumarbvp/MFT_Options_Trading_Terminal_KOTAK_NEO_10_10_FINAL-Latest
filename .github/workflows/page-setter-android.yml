@@ -30,7 +30,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: The app
-        run: node --version && JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew -q --console=plain :app:assembleRelease :app:lintRelease :ai:assembleDebug
+        run: |
+          set -o pipefail; node --version
+          # Maven Central refuses for a while when it is asked too much (429): only then once more, each time from where it had come to
+          for wait in 30 60 120 0; do
+            JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew -q --console=plain :app:assembleRelease :app:lintRelease :ai:assembleDebug 2>&1 | tee "$RUNNER_TEMP/build.txt" && exit 0
+            [ $wait -gt 0 ] && grep -q 'Received status code 429' "$RUNNER_TEMP/build.txt" || exit 1
+            sleep $wait
+          done
       - name: The emulator
         env: {IMAGE: 'system-images;android-${{ matrix.api }};google_apis;x86_64'}
         run: |
@@ -38,11 +45,14 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH" JAVA_HOME="$JAVA_HOME_21_X64" ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir "$ANDROID_AVD_HOME"
-          (yes || true) | sdkmanager "$IMAGE" emulator platform-tools > /dev/null
+          get() { (yes 2> /dev/null || true) | sdkmanager "$IMAGE" emulator platform-tools > /dev/null; }
+          get || { sleep 20; get; } || { sleep 60; get; }      # a large download, which now and then arrives broken
           echo no | avdmanager create avd -n phone -k "$IMAGE" -d pixel_6
           printf 'hw.ramSize=3072\ndisk.dataPartition.size=4G\nhw.keyboard=no\nhw.camera.back=emulated\n' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.txt" 2>&1 &
           timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 "$RUNNER_TEMP/emulator.txt"; exit 1; }
+          # its storage is joined only after that, and may go once more: it is there when it has taken a file three times running
+          timeout 200 adb shell 'n=0; while [ $n -lt 3 ]; do if echo x > /sdcard/Download/ready && rm /sdcard/Download/ready; then n=$((n+1)); else n=0; fi 2> /dev/null; sleep 2; done' || { tail -40 "$RUNNER_TEMP/emulator.txt"; exit 1; }
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: The app on it
         run: node tests/device.mjs "$RUNNER_TEMP/seen"

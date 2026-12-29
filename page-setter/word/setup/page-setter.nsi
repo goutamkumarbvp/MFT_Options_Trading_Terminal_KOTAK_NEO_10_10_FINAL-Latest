@@ -33,13 +33,13 @@ VIAddVersionKey LegalCopyright ""
 !define MUI_TEXT_ABORT_SUBTITLE " "
 
 !define MUI_WELCOMEPAGE_TITLE "Page Setter ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "Microsoft Word, Excel aur aapka AI ek saath.$\r$\n$\r$\n- Word me likhte ya paste karte hi page apne aap set$\r$\n- Jawab ChatGPT, Claude, Gemini ya kisi bhi AI se$\r$\n- Google Drive ki sari files judi: sawal aur table ka data$\r$\n- Grammar, spelling aur apne letter ka template$\r$\n$\r$\n$\r$\nShuru karne ke liye $\"Install karo$\" dabayein."
+!define MUI_WELCOMEPAGE_TEXT "Microsoft Word, Excel aur aapka AI ek saath.$\r$\n$\r$\n- Word me likhte ya paste karte hi page apne aap set$\r$\n- ChatGPT ka jawab bina Copy, seedha file me (Plus ya Pro plan)$\r$\n- Claude, Gemini ya koi bhi doosra AI bhi$\r$\n- Google Drive ki sari files judi: sawal aur table ka data$\r$\n- Grammar, spelling aur apne letter ka template$\r$\n$\r$\n$\r$\nShuru karne ke liye $\"Install karo$\" dabayein."
 !insertmacro MUI_PAGE_WELCOME
 
 !insertmacro MUI_PAGE_INSTFILES
 
 !define MUI_FINISHPAGE_TITLE "Page Setter lag gaya"
-!define MUI_FINISHPAGE_TEXT "Desktop aur Start menu me icon aa gaya hai.$\r$\n$\r$\nWord ya Excel me file kholein: AI ka box saath khulega. Sawal likhein, jawab usi file me aayega.$\r$\n$\r$\nGoogle Drive: Page Setter me $\"Drive lagao$\" dabayein."
+!define MUI_FINISHPAGE_TEXT "Desktop aur Start menu me icon aa gaya hai.$\r$\n$\r$\nWord ya Excel me file kholein: AI ka box saath khulega. Sawal likhein, jawab usi file me aayega.$\r$\n$\r$\nChatGPT Plus ya Pro: box me $\"Sign in with ChatGPT$\".$\r$\nGoogle Drive: Page Setter me $\"Drive lagao$\"."
 !define MUI_FINISHPAGE_TEXT_LARGE
 !define MUI_FINISHPAGE_BUTTON "Theek hai"
 !define MUI_FINISHPAGE_RUN

@@ -34,6 +34,9 @@ namespace PageSetter
         const double tight = 0.85;                                              // lines nearer than this, in heights of a letter, do not stand below each other: a cell with one line stands in the middle beside one with two
         static readonly Regex dashes = new Regex("^[-_=─━═+*┌┬┐├┼┤└┴┘╔╦╗╠╬╣╚╩╝]{5,}$"), id = new Regex(@"^[\p{L}/.(\-]{0,8}\d[\p{L}\d/.,:)\-]*$"), item = new Regex(@"^(?:\(?(?:\d{1,3}|\p{L}|[ivxIVX]{1,4})[.)]|[•▪●○*\-–]|\(\p{L}+\))$");
 
+        // what a scanner app writes at the edge of each page: the page itself is a picture
+        static readonly Regex app = new Regex(@"^[ \t]*(?:scanned\s+(?:by|with|using)\s+)?(?:cam ?scanner|tap ?scanner|oken ?scanner|kaagaz(?: ?scanner)?|adobe scan|clear ?scan(?:ner)?|genius ?scan|fast ?scan(?:ner)?|(?:microsoft|office) lens)[ \t]*$", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+
         readonly StringBuilder text = new StringBuilder();
         readonly List<Table> tables = new List<Table>();
         readonly List<Word> words = new List<Word>();
@@ -60,7 +63,7 @@ namespace PageSetter
             if (l.Lost > l.Known) return new List<Page>();
             List<Page> all = l.tables.ConvertAll<Page>(delegate(Table t) { Full(t.Rows); return new Page("", t.Rows); });
             all.RemoveAll(delegate(Page p) { return p.Size == 0; });
-            Office.Add(all, 0, l.text.ToString());
+            Office.Add(all, 0, app.Replace(l.text.ToString(), ""));
             return all;
         }
 

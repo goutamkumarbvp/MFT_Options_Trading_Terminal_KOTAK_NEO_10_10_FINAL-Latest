@@ -174,7 +174,10 @@ step('a template: a page like the letter of the school', async () => {
 });
 
 step('the way back over the long press: Paste of Android', async () => {
-  answer('Ek notice\nKal chhutti hai.', '<h2>Ek notice</h2><p>Kal <b>chhutti</b> hai.</p>'); sh(`am start -n ${AI}/.MainActivity`); await press('Copy', AI); await fresh(); await tap('#doc'); await rest(800); await hold('#doc'); shot('long-press'); await press(/^Paste$/); await wait('it is there', () => /chhutti/.test(document.getElementById('doc').textContent)); await rest(800); shot('pasted');
+  answer('Ek notice\nKal chhutti hai.', '<h2>Ek notice</h2><p>Kal <b>chhutti</b> hai.</p>'); sh(`am start -n ${AI}/.MainActivity`); await press('Copy', AI); await fresh(); await tap('#doc'); await rest(800); await hold('#doc'); shot('long-press');
+  // the menu is Android's own. It may leave out Paste when the copy was made while this app was behind: then the user presses again
+  for (let i = 1; i < 3; i++) { if (await until('Paste', () => seen(/^Paste$/), 6000).catch(() => 0)) break; note(`no Paste in the menu of Android at long press ${i}`); await tap('#doc'); await rest(800); await hold('#doc'); shot('long-press-again'); }
+  await press(/^Paste$/); await wait('it is there', () => /chhutti/.test(document.getElementById('doc').textContent)); await rest(800); shot('pasted');
   assert.equal(await page(() => [...document.querySelectorAll('#doc *')].some((e) => e.textContent === 'chhutti' && +getComputedStyle(e).fontWeight >= 700)), true);
 });
 

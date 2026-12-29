@@ -19,7 +19,7 @@ namespace PageSetter
         public const string App = "https://ollama.com/download/windows", First = "gemma3:4b", Size = "3.3 GB";      // First: the model to begin with. It knows Hindi, and a computer with 8 GB can hold it
         public const int Most = 60000;                                          // letters of one question: more than that such an AI does not keep in mind
 
-        const string ollama = "http://127.0.0.1:11434", studio = "http://127.0.0.1:1234";
+        const string ollama = "http://127.0.0.1:11434", studio = "http://127.0.0.1:1234", json = "application/json";
 
         static readonly Regex other = new Regex("embed|bge-|minilm|rerank|whisper|^modelperm-", RegexOptions.IgnoreCase);       // models that do not answer
         static readonly Regex id = new Regex(@"""id""\s*:\s*""((?:[^""\\]|\\.)+)"""), content = new Regex(@"""content""\s*:\s*""((?:[^""\\]|\\.)*)"""), error = new Regex(@"""(?:error|message)""\s*:\s*""((?:[^""\\]|\\.)+)""");
@@ -31,10 +31,8 @@ namespace PageSetter
         static volatile int begun, ended;                                       // how often it has looked
         static volatile bool bare;                                              // Ollama is running, without a model
         static volatile string own = "";                                        // the address of the user's own AI, without /v1
-        static volatile HttpWebRequest going, getting;                          // a question; the download of a model
+        static volatile HttpWebRequest getting;                                 // the download of a model
         static int opened;                                                      // when Ollama was opened
-
-        public delegate void Progress(string text, bool ended);
 
         /// <summary>The names of the models that are there, none when no such AI is running.</summary>
         public static string[] Models { get { return models; } }
@@ -129,7 +127,7 @@ namespace PageSetter
                     using (StreamReader s = new StreamReader(a.GetResponseStream(), Encoding.UTF8))
                         foreach (Match m in id.Matches(s.ReadToEnd()))
                         {
-                            string name = Plain(m.Groups[1].Value);
+                            string name = Json.Plain(m.Groups[1].Value);
                             if (other.IsMatch(name) || at.ContainsKey(name)) continue;
                             at[name] = place; all.Add(name);
                         }
@@ -150,64 +148,39 @@ namespace PageSetter
         {
             HttpWebRequest r = (HttpWebRequest)WebRequest.Create(address);
             r.Proxy = null; r.KeepAlive = false; r.ServicePoint.Expect100Continue = false;                               // an office's proxy has no way to this computer
+            r.Timeout = r.ReadWriteTimeout = 15 * 60000;                        // the first word can take minutes: the model is read from the disk
             return r;
         }
 
-        /// <summary>Asks a model. What it has written so far comes again and again, on another thread, and then the whole answer.</summary>
-        /// <param name="failed">Gets the reason, in the words of that program.</param>
-        public static void Ask(string model, string question, Progress so, Action<string> failed)
+        /// <summary>Asks a model. When there is no answer, the reason comes in the words of that program.</summary>
+        public static void Ask(string model, string question, Reply.Progress so, Action<string> failed)
         {
-            string place;
-            if (!places.TryGetValue(model, out place)) { failed("Woh ab band hai."); return; }
-            Stop();
-            HttpWebRequest r = Request(place + (place == ollama ? "/api/chat" : "/v1/chat/completions"));
-            going = r;
-            Run(delegate
+            Reply.Begin(delegate(Reply to)
             {
+                string place, line, wrong = null;
+                if (!places.TryGetValue(model, out place)) throw new Refused("Woh ab band hai.");
+                HttpWebRequest r = Request(place + (place == ollama ? "/api/chat" : "/v1/chat/completions"));
+                to.Now = r;
+                StringBuilder all = new StringBuilder();
                 try
                 {
-                    StringBuilder all = new StringBuilder();
-                    string line, wrong = null;
-                    using (StreamReader s = Post(r, Body(model, question, place == ollama)))
+                    using (StreamReader s = Reply.Post(r, json, Body(model, question, place == ollama)))
                         while ((line = s.ReadLine()) != null)
                         {
                             Match m = content.Match(line);
-                            if (m.Success && m.Groups[1].Length > 0) { all.Append(Plain(m.Groups[1].Value)); if (going == r) so(Clean(all), false); }
-                            else if (!m.Success && line.Contains("\"error\"")) wrong = Why(line);
+                            if (m.Success) { all.Append(Json.Plain(m.Groups[1].Value)); if (all.Length > 0 && to.Due) to.So(Clean(all)); }
+                            else if (line.Contains("\"error\"")) wrong = Why(line);
                         }
-                    if (going != r) return;                                     // nobody waits for it any more
-                    going = null;
-                    string text = Clean(all).Trim();
-                    if (wrong != null || text == "") failed(wrong ?? "Usne khali jawab diya."); else so(text, true);
                 }
                 catch (Exception e)
                 {
-                    if (going != r) return;                                     // stopped by the user
-                    going = null;
-                    failed(Reason(e));
+                    if (!to.Wanted) throw;
                     wake.Set();
+                    throw new Refused(Reason(e));
                 }
-            });
-        }
-
-        static void Run(ThreadStart what) { Thread t = new Thread(what); t.IsBackground = true; t.Start(); }
-
-        /// <summary>Sends that, and gives what comes back, to be read while it comes.</summary>
-        static StreamReader Post(HttpWebRequest r, string json)
-        {
-            byte[] body = Encoding.UTF8.GetBytes(json);
-            r.Method = "POST"; r.ContentType = "application/json"; r.ContentLength = body.Length;
-            r.Timeout = r.ReadWriteTimeout = 15 * 60000;                        // the first word can take minutes: the model is read from the disk
-            using (Stream s = r.GetRequestStream()) s.Write(body, 0, body.Length);
-            return new StreamReader(r.GetResponse().GetResponseStream(), Encoding.UTF8);
-        }
-
-        /// <summary>Nobody waits for the answer any more: the model ends, so that the computer has its strength back.</summary>
-        public static void Stop()
-        {
-            HttpWebRequest r = going;
-            going = null;
-            if (r != null) r.Abort();
+                if (wrong != null) throw new Refused(wrong);
+                return Clean(all);
+            }, so, failed);
         }
 
         // ---------- a model for Ollama ----------
@@ -216,13 +189,13 @@ namespace PageSetter
         {
             HttpWebRequest r = Request(ollama + "/api/pull");
             getting = r;
-            Run(delegate
+            Reply.Run(delegate
             {
                 string line, wrong = "Ollama ne beech me chhod diya.";
                 int told = -1;
                 try
                 {
-                    using (StreamReader s = Post(r, "{\"model\":" + Quoted(First) + ",\"stream\":true}"))
+                    using (StreamReader s = Reply.Post(r, json, "{\"model\":" + Json.Quoted(First) + ",\"stream\":true}"))
                         while ((line = s.ReadLine()) != null)
                         {
                             if (line.Contains("\"error\"")) wrong = Why(line);
@@ -267,44 +240,16 @@ namespace PageSetter
         static string Why(string answer)
         {
             Match m = error.Match(answer);
-            string why = m.Success ? Plain(m.Groups[1].Value) : "Jawab samajh nahi aaya.";
+            string why = m.Success ? Json.Plain(m.Groups[1].Value) : "Jawab samajh nahi aaya.";
             return why.Contains("memory") ? "Is model ke liye computer me RAM kam hai. Doosre program band karein, ya chhota model lagayein. (" + why + ")" : why;
         }
 
-        // ---------- JSON, as much as is needed ----------
         /// <param name="room">Ollama keeps only a part of a long question in mind, unless it is told how much there is.</param>
         static string Body(string model, string question, bool room)
         {
             int need = 4096;
             while (room && need < 32768 && need < question.Length / 2 + 2048) need *= 2;
-            return "{\"model\":" + Quoted(model) + ",\"stream\":true," + (room ? "\"options\":{\"num_ctx\":" + need + "}," : "") + "\"messages\":[{\"role\":\"user\",\"content\":" + Quoted(question) + "}]}";
-        }
-
-        public static string Quoted(string s)
-        {
-            StringBuilder b = new StringBuilder("\"");
-            foreach (char c in s)
-                if (c == '"' || c == '\\') b.Append('\\').Append(c);
-                else if (c == '\n') b.Append("\\n");
-                else if (c < ' ' || c >= '\uD800' && c < '\uE000' || c == '\u2028' || c == '\u2029') b.Append("\\u").Append(((int)c).ToString("x4"));
-                else b.Append(c);
-            return b.Append('"').ToString();
-        }
-
-        /// <summary>The text of a JSON string, without its quotes.</summary>
-        public static string Plain(string s)
-        {
-            if (s.IndexOf('\\') < 0) return s;
-            StringBuilder b = new StringBuilder();
-            for (int i = 0; i < s.Length; i++)
-            {
-                if (s[i] != '\\' || i + 1 == s.Length) { b.Append(s[i]); continue; }
-                char c = s[++i];
-                int n;
-                if (c == 'u' && i + 4 < s.Length && int.TryParse(s.Substring(i + 1, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out n)) { b.Append((char)n); i += 4; }
-                else b.Append(c == 'n' ? '\n' : c == 't' ? '\t' : c == 'r' ? '\r' : c == 'b' ? '\b' : c == 'f' ? '\f' : c);
-            }
-            return b.ToString();
+            return "{\"model\":" + Json.Quoted(model) + ",\"stream\":true," + (room ? "\"options\":{\"num_ctx\":" + need + "}," : "") + "\"messages\":[{\"role\":\"user\",\"content\":" + Json.Quoted(question) + "}]}";
         }
     }
 }

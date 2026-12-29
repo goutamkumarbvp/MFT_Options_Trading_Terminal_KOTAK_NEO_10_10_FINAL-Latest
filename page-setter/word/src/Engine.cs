@@ -1026,7 +1026,7 @@ namespace PageSetter
                 else if (t != null && t.Bare == null)
                 {
                     int rows = t.Rows, some;
-                    q.Data = "\n\nThe Excel sheet that is open:\n" + t.Sample(q.To.Direct ? 300 : 2000, Long(q.To), out some);
+                    q.Data = "\n\nThe Excel sheet that is open:\n" + t.Sample(q.To.Near ? 300 : 2000, Long(q.To), out some);
                     if (some < rows) q.Note = "Table ki " + rows + " me se pehli " + some + " row hi " + q.To.Name + " ko gayi hain.";
                 }
                 if (q.Work != null)
@@ -1087,7 +1087,7 @@ namespace PageSetter
         }
 
         /// <summary>How many letters of the open file go to the AI with a question about it. More than that no website takes in one piece.</summary>
-        static int Long(Ai to) { return to.Direct ? Local.Most / 2 : 150000; }
+        static int Long(Ai to) { return to.Near ? Local.Most / 2 : 150000; }
 
         /// <summary>The text of a part of the page, for the AI: a line for each paragraph.</summary>
         static string Plain(W part) { return part.Str("Text").Replace("\r\a", "\t").Replace("\a", "").Replace('\r', '\n').Replace('\v', ' ').Trim(); }
@@ -1219,7 +1219,7 @@ namespace PageSetter
         /// <summary>Whether this AI can be asked. The user's own one needs its address first.</summary>
         bool Ready(Ai to)
         {
-            if (to.Direct)
+            if (to.Near)
             {
                 if (to.Name == Ai.Computer && Local.Models.Length == 0) { Tell("Computer ka AI khol raha hoon..."); Local.Runs(); }
                 if (Local.Model(to, S.Model, 5000) != "") return true;
@@ -1253,7 +1253,7 @@ namespace PageSetter
             {
                 if (Ready(q.Window) != null) Not("Nahi kiya gaya.");
                 q.Turn = new Turn(); q.Turn.Question = q; q.Turn.Asked = q.Order != null ? q.Text : q.Work != null && q.Work.Order != null ? q.Work.Label : q.Text;
-                if (q.Mode == Mode.Chat) q.Past = Talk.Past(q.Window, to.Direct ? 2000 : 250);
+                if (q.Mode == Mode.Chat) q.Past = Talk.Past(q.Window, to.Near ? 2000 : to.Direct ? 8000 : 250);
             }
             if (to.Name == Ai.Files ? !Look(q) : !Sent(q)) return false;
             if (q.Turn != null) { Talk.Add(q.Window, q.Turn); Raise(); }
@@ -1263,7 +1263,7 @@ namespace PageSetter
         bool Sent(Question q)
         {
             Ai to = q.To;
-            bool same = false;                                                  // the chat that has these files already
+            string because = "";                                                // why the website opens although the AI is asked directly else
             bool order = q.Read != null || q.Work != null && q.Work.Order != null || q.Order != null || q.Edits != null || q.Table != null;        // about text that is there already: no file has anything to do with it
             if (!order && Files.Length > 0) q.Files = Files;
             else if (!order && q.Rows == null && q.Work == null && S.Share)
@@ -1282,66 +1282,98 @@ namespace PageSetter
                     Tell("File '" + Path.GetFileName(gone) + "' ab apni jagah par nahi hai, isliye hata di. Use phir se jodein, phir dobara Ctrl+Alt+G dabayein.");
                     return false;
                 }
-                if (to.Direct && !Opened(q)) return false;
-                same = q.Files != null && about == About(q) && Native.There(chat);
             }
-            if (to.Direct) return Straight(q);
+            if (to.Direct)
+            {
+                because = (q.Files == null ? null : Opened(q)) ?? Beyond(q, order);
+                if (because == null) return Straight(q);
+                if (to.Near) { Tell(because); return false; }
+                q.To = to = to.Site; because += " Isliye ChatGPT ki website khuli hai.\n";
+            }
+            bool same = q.Files != null && about == About(q) && Native.There(chat);       // that chat has these files already
             string link = q.Files == null && q.Data == null ? to.Page(q.Full) : null;       // with a link the question might go off before the files are there; and what stands in the user's files has no place in an address
             q.Given = same; pasted = 0;
             if ((link == null || !to.Fills) && !(q.Files == null || same ? Native.Copy(q.Full) : Native.Copy(q.Files))) { Tell("Sawal copy nahi hua, clipboard kisi aur program ke paas hai. Dobara Ctrl+Alt+G dabayein."); return false; }
             if (same) Native.Front(chat); else { about = null; if (!Start(to, link ?? to.Home)) return false; }
             clip = Native.ClipboardNumber;
             open = q; Guide = true;
-            if (q.Files != null) Tell(same ? "1. " + to.Name + " ki usi chat me Ctrl+V, phir Enter dabayein. File wahan pehle se hai.\n2. Jawab poora hone par uske neeche Copy dabayein." : Steps(q));
-            else if (q.Data != null) Tell("1. " + to.Name + " me Ctrl+V, phir Enter dabayein. Sawal ke saath " + (q.From.Count == 0 ? q.Sheet == null ? "poora page" : "sheet ka data" : Named(q.From) + " ka data") + " jayega.\n2. Jawab poora hone par uske neeche Copy dabayein.");
-            else Tell("1. " + to.Name + " me " + (link == null ? "Ctrl+V, phir Enter dabayein." : to.Fills ? "Enter dabayein (agar sawal apne aap na jaye)." : "Enter dabayein. Sawal na dikhe to pehle Ctrl+V.") +
+            if (q.Files != null) Tell(because + (same ? "1. " + to.Name + " ki usi chat me Ctrl+V, phir Enter dabayein. File wahan pehle se hai.\n2. Jawab poora hone par uske neeche Copy dabayein." : Steps(q)));
+            else if (q.Data != null) Tell(because + "1. " + to.Name + " me Ctrl+V, phir Enter dabayein. Sawal ke saath " + (q.From.Count == 0 ? q.Sheet == null ? "poora page" : "sheet ka data" : Named(q.From) + " ka data") + " jayega.\n2. Jawab poora hone par uske neeche Copy dabayein.");
+            else Tell(because + "1. " + to.Name + " me " + (link == null ? "Ctrl+V, phir Enter dabayein." : to.Fills ? "Enter dabayein (agar sawal apne aap na jaye)." : "Enter dabayein. Sawal na dikhe to pehle Ctrl+V.") +
                 "\n2. Jawab poora hone par uske neeche Copy dabayein.\n3. " + (q.Rows != null ? "Data table ke khali khano me apne aap bhar jayega." + Cloud.Hint : q.Read == null ? q.Mode == Mode.Chat ? "Jawab AI ke box me aa jayega." : q.Table != null ? "Kaam ki list AI ke box me aa jayegi." : "Jawab apne aap " + (q.Sheet == null ? "Word" : "Excel") + " me aa jayega." : "AI ke sujhaav galtiyon ki list me aa jayenge."));
             return true;
         }
 
-        // ---------- the AI on this computer ----------
-        /// <summary>Reads the files for it: it takes only text. False when one has none.</summary>
-        bool Opened(Question q)
+        // ---------- an AI that is asked directly ----------
+        /// <summary>Reads the files for it: their text, and the pictures of photos and scans when it can look at them. Returns why it cannot be asked about them, or null.</summary>
+        string Opened(Question q)
         {
+            bool near = q.To.Near;
             StringBuilder all = new StringBuilder(q.Data);
+            List<string> names = new List<string>();
+            int room = Photo.Room;
             foreach (string f in q.Files)
             {
                 string name = Path.GetFileName(f), text = "";
-                try { if (Office.Can(f)) foreach (Page p in Office.Read(f, false)) text += (p.Name == "" ? "" : "\nSheet \"" + p.Name + "\":") + "\n" + p.Text; }
-                catch (Exception e) { Disk.Log(e); }
-                if (text.Trim() == "") { Tell("'" + name + "' me aisa text nahi mila jo " + q.To.Name + " padh sake. Photo ya scan ke liye ChatGPT, Claude ya Gemini chunein."); return false; }
-                if (all.Length + text.Length > Local.Most) { Tell("'" + name + "' " + q.To.Name + " ke liye bahut badi hai. Sawal me naam ya ID likhein, ya ChatGPT, Claude ya Gemini chunein."); return false; }
+                try
+                {
+                    if (Office.Can(f)) foreach (Page p in Office.Read(f, false)) text += (p.Name == "" ? "" : "\nSheet \"" + p.Name + "\":") + "\n" + p.Text;
+                    if (text.Trim() == "" && !near)
+                    {
+                        Tell("'" + name + "' padh raha hoon...");
+                        List<string> shown = Photo.Read(f);
+                        int first = q.Photos.Count + 1, last = q.Photos.Count + shown.Count;
+                        foreach (string s in shown) room -= s.Length;
+                        text = shown.Count == 0 || last > Photo.Most || room < 0 ? "" : first == last ? "\n(It is picture " + last + ".)" : "\n(Its pages are pictures " + first + " to " + last + ".)";
+                        if (text != "") q.Photos.AddRange(shown);
+                    }
+                }
+                catch (Exception e) { Disk.Log(e); text = ""; }
+                bool much = all.Length + text.Length > (near ? Local.Most : Account.Most);
+                if (much || text.Trim() == "") return "'" + name + "' " + (!near ? "website par hi khul sakti hai." : much ? q.To.Name + " ke liye bahut badi hai. Sawal me naam ya ID likhein, ya ChatGPT, Claude ya Gemini chunein." :
+                    "me aisa text nahi mila jo " + q.To.Name + " padh sake. Photo ya scan ke liye ChatGPT, Claude ya Gemini chunein.");
                 all.Append("\n\nFile \"").Append(name).Append("\":").Append(text);
-                if (!q.From.Contains(name)) q.From.Add(name);
+                names.Add(name);
             }
+            foreach (string name in names) if (!q.From.Contains(name)) q.From.Add(name);
             q.Files = null; q.Data = all.ToString();
-            return true;
+            return null;
+        }
+
+        // "in my Drive", but not a pen drive or a vaccination drive
+        static readonly Regex cloud = new Regex(@"google\s*drive|गूगल\s*ड्राइव|(?<!\p{L})(?:my|our|the|meri|mere|mera|apni|apne|apna|hamari|hamare|मेरी|मेरे|अपनी|अपने|हमारी)\s+(?:drive(?!\p{L})|ड्राइव)|^\s*(?:drive\s+(?:se|me|mein|main|par|pe|ki|ke|ka)(?!\p{L})|ड्राइव\s)", RegexOptions.IgnoreCase);
+
+        /// <summary>Why an AI that is asked directly cannot answer this, or null. ChatGPT can on its website: there it sees the user's Google Drive.</summary>
+        static string Beyond(Question q, bool order)
+        {
+            bool near = q.To.Near;
+            if (q.Full.Length > (near ? Local.Most : Account.Most)) return near ? "Itna lamba text " + q.To.Name + " ek baar me nahi padh sakta. Thoda hissa chunein, ya ChatGPT, Claude ya Gemini chunein." : "Itna lamba text website par hi jata hai.";
+            if (near && q.Rows != null && q.Data == null) return q.To.Name + " Google Drive me nahi dekh sakta. 'File jodo' se wo Excel ya Word file jodein jisme yeh data hai, phir dobara dabayein." + Cloud.Hint;
+            return !near && (q.Rows != null ? q.Data == null : !order && q.From.Count == 0 && cloud.IsMatch(q.Text)) ? "ChatGPT ko Google Drive website par hi dikhta hai." : null;
         }
 
         /// <summary>Asks it. The answer comes by itself, while the user goes on working.</summary>
         bool Straight(Question q)
         {
-            if (q.Rows != null && q.Data == null) { Tell(q.To.Name + " Google Drive me nahi dekh sakta. 'File jodo' se wo Excel ya Word file jodein jisme yeh data hai, phir dobara dabayein." + Cloud.Hint); return false; }
-            string text = q.Full, name = q.To.Name;
-            if (text.Length > Local.Most) { Tell("Itna lamba text " + name + " ek baar me nahi padh sakta. Thoda hissa chunein, ya ChatGPT, Claude ya Gemini chunein."); return false; }
+            string name = q.To.Name;
+            bool free = q.Read == null && q.Rows == null && q.Edits == null && q.Table == null && q.Order == null && (q.Work == null || q.Work.Order == null);
             open = q; Guide = false;
-            Tell(name + " soch raha hai. Pehla jawab der se aa sakta hai. Aap apna kaam karte rahein.");
-            long told = Time;
-            Local.Ask(Local.Model(q.To, S.Model), text, delegate(string answer, bool ended)
+            Tell(name + " soch raha hai. " + (q.To.Near ? "Pehla jawab der se aa sakta hai. " : "") + "Aap apna kaam karte rahein.");
+            Reply.Progress so = delegate(string answer, bool ended)
             {
                 if (open != q) return;
                 if (!ended)
                 {
-                    if (Time - told < 400) return;
-                    told = Time;
-                    if (q.Mode == Mode.Chat && q.Turn != null) q.Turn.Answer = answer;
-                    Tell(name + " likh raha hai: " + answer.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length + " shabd. Poora hote hi jawab apne aap aa jayega.");
+                    if (q.Turn != null && q.Edits == null && q.Table == null) q.Turn.Answer = answer;
+                    Tell(name + (answer == "" ? " web par dekh raha hai..." : " likh raha hai: " + answer.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length + " shabd. Poora hote hi jawab apne aap aa jayega."));
                     return;
                 }
-                if (q.Read != null && !Checker.IsOpinion(answer) || q.Rows != null && Grid.Tables(answer, null).Count == 0 || q.Edits != null && !Edits.Is(answer) || q.Table != null && !Act.Is(answer)) q.Wrong = name + " ka jawab is kaam ka nahi nikla. Dobara koshish karein, ya bada model ya ChatGPT chunein.";
+                if (q.Read != null && !Checker.IsOpinion(answer) || q.Rows != null && Grid.Tables(answer, null).Count == 0 || q.Edits != null && !Edits.Is(answer) || q.Table != null && !Act.Is(answer)) q.Wrong = name + " ka jawab is kaam ka nahi nikla. Dobara koshish karein" + (q.To.Near ? ", ya bada model ya ChatGPT chunein." : ".");
                 else q.Answer = answer;
                 wake.Set();
-            }, delegate(string why) { q.Wrong = name + " ne jawab nahi diya: " + why; wake.Set(); });
+            };
+            Action<string> failed = delegate(string why) { q.Wrong = name + " ne jawab nahi diya: " + why; wake.Set(); };
+            if (q.To.Near) Local.Ask(Local.Model(q.To, S.Model), q.Full, so, failed); else Account.Ask(S.GptModel, q.Full, q.Photos, free, so, failed);
             return true;
         }
 
@@ -1396,13 +1428,16 @@ namespace PageSetter
         {
             if (open == null) return;
             string ticket = open.Ticket;
-            if (open.To.Direct) Local.Stop();
+            if (open.To.Direct) Reply.Stop();
             End(open, "Ruk gaya", "");
             open = null; Guide = false;
             Here there = ticket == null ? null : Here.With(Mark(ticket));       // one from Excel has none
             if (there != null) Unmark(there.Doc, ticket);
             Raise();
         }
+
+        /// <summary>The user signs out of ChatGPT: what it was to answer directly does not come any more. An AI on this computer goes on.</summary>
+        public void SignedOut(Here w) { if (open != null && open.To.Direct && !open.To.Near && open.Answer == null) Forget(w); }
 
         // ---------- answers ----------
         /// <summary>Takes the answer when the user presses Copy in the AI, also while Word is busy.</summary>
@@ -1462,8 +1497,8 @@ namespace PageSetter
                 List<List<string[]>> data = open.Rows == null ? null : Tables();
                 if (data == null && open.Rows != null) return true;
                 List<Block> blocks = Blocks();
-                if (open.For != null && (there = Again(open)) == null) { open.Mode = Mode.Chat; return Said(w); }
-                there = there ?? Here.With(Mark(open.Ticket));
+                there = Here.With(Mark(open.Ticket));
+                if (there == null && open.For != null && (there = Again(open)) == null) { open.Mode = Mode.Chat; return Said(w); }
                 if (there != null && open.Edits != null) { Changes(there, false); Raise(); return true; }
                 if (there == null && !open.More && !Here.Is(open.Document)) problem = "Sawal wala document band ho gaya";
                 else if (blocks.Count > 0 && (data == null || there == null || !Fill(there, data))) Insert(there ?? w, there != null, blocks, file);
@@ -1631,11 +1666,12 @@ namespace PageSetter
         {
             W doc = w.Doc, r = marked ? doc.Obj("Bookmarks").Obj("Item", Mark(open.Ticket)).Obj("Range") : w.Cursor >= 0 ? w.Sel.Obj("Range") : doc.Obj("Content");
             Setter.Editable(doc);
+            Made made = Before(w, open, r);                                     // first of all: whatever the user writes from here on shows in the length of the text
             W p = r.Obj("Paragraphs").Obj("First").Obj("Range");
             bool asked = Question.In(Line(p), S) != null;
             if (!asked) p = r.Obj("Paragraphs").Obj("Last").Obj("Range");
             int a = p.Int("Start"), z = p.Int("End");
-            string line = Line(p), all = doc.Obj("Content").Str("Text").Trim();
+            string line = Line(p), all = made.Before.Trim();
             bool instead = asked || line == "";                                 // the line with the question makes room for the answer; any other text stays, with the answer below it
             List<KeyValuePair<W, string>> over = marked ? Over(doc, r) : null;  // text that gets others words in its place
             bool cell = over != null && r.Yes("Information", 12);                // text in a table is set with its table
@@ -1644,25 +1680,39 @@ namespace PageSetter
 
             Seen d = Known(w);
             string why = S.Auto ? Barred(doc, d) : null, now = null;
-            Made made = Before(w, open, r.Int("Start"), r.Int("End"));
             bool set = S.Auto && why == null, came = false;
             if (set && !d.Ours) d.Headless = Headless(doc);
             Cursor(w);
-            int to = 0, top = a, start = w.Cursor < 0 ? -1 : w.Sel.Int("Start"), end = start < 0 ? -1 : w.Sel.Int("End");
+            int to = 0, top = a;
+            bool stay = open.To.Direct && !instead && w.Cursor >= 0 && w.Sel.Int("Start") != open.Cursor && w.Sel.Int("End") < z;       // the user has gone on writing in that very line, or above it
             Setter s = By(w);
             try
             {
                 Setter.Work put = delegate
                 {
-                    if (over != null) { }
-                    else if (!instead) { doc.Obj("Range", z - 1, z - 1).Do("InsertAfter", "\r"); a = z; }
-                    else if (z - 1 > a) doc.Obj("Range", a, z - 1).Do("Delete");
-                    int before = doc.Obj("Content").Int("End");
-                    if (over != null) foreach (KeyValuePair<W, string> x in over) { Edits.Reword(doc, x.Key, x.Value); came = true; }
-                    else doc.Obj("Range", a, a).Do("InsertFile", file);
-                    if (open.To.Direct && over == null && !instead && end < z && start >= 0 && start != open.Cursor) w.Sel.Do("SetRange", start, end);       // the user has gone on writing in that very line: the cursor stays there, not behind the answer
-                    came = true; to = over != null ? z + 1 : a + 1;             // whatever goes wrong from here on, it must not come in a second time
-                    s.Begin();                                                  // Word has opened that file, which may have ended the step
+                    int before = made.Size;
+                    s.Begin(before);
+                    if (over != null)
+                    {
+                        foreach (KeyValuePair<W, string> x in over) { Edits.Reword(doc, x.Key, x.Value); came = true; }
+                        to = z + 1;
+                    }
+                    else
+                    {
+                        W at = doc.Obj("Range", instead ? a : z - 1, z - 1);    // Word takes it along with whatever is written above it from now on
+                        if (!instead)
+                        {
+                            at.Do("InsertAfter", "\r"); at.Do("Collapse", 0);
+                            a = at.Int("Start");
+                            if (at.Obj("Paragraphs").Obj("First").Obj("Range").Str("Text").Trim('\r', '\a') != "") { doc.Obj("Range", a - 1, a).Do("Delete"); throw new Moved(); }       // a letter was typed at that very moment, and is behind the new mark: once more
+                            if (stay && w.Sel.Int("End") >= a) w.Sel.Do("SetRange", Math.Min(w.Sel.Int("Start"), a - 1), a - 1);       // the cursor stays in the line of the user, not behind the answer
+                        }
+                        else if (z - 1 > a) at.Do("Delete");
+                        before = doc.Obj("Content").Int("End"); a = at.Int("Start"); to = a + 1;       // in this order: a letter that comes in between must not leave the end of the answer out
+                        at.Do("InsertFile", file);
+                    }
+                    came = true;                                                // whatever goes wrong from here on, it must not come in a second time
+                    s.Begin(0);                                                 // Word has opened that file, which may have ended the step
                     int size = doc.Obj("Content").Int("End");
                     to += size - before;
                     Unmark(doc, open.Ticket);
@@ -1673,6 +1723,7 @@ namespace PageSetter
                     top = Up(doc, top, false);
                     if (!set) s.Tidy(a, to, w.Cursor);
                     else { s.Part(top, to, w.Cursor, false); if (instead) s.Above(top); }
+                    if (doc.Obj("Content").Int("End") != size - s.Removed) throw new Moved();       // the user has written above it meanwhile, so a line at its end may have been missed: again at the next quiet moment
                     d.From = -1; d.Pasted = false;
                     Remember(w, d, size - s.Removed);
                 };
@@ -1709,12 +1760,13 @@ namespace PageSetter
         }
 
         /// <summary>Notes how the document is, right before an answer comes into it.</summary>
-        static Made Before(Here w, Question q, int from, int till)
+        /// <param name="at">The place for it, or null when that is the whole document.</param>
+        static Made Before(Here w, Question q, W at)
         {
             Made m = q.For ?? new Made();
             W all = w.Doc.Obj("Content");
             if (q.Document == null) q.Document = w.Doc.Str("FullName");         // one more answer from the same chat
-            m.Question = m.Question ?? q; m.Window = w.Window; m.Before = all.Str("Text"); m.Size = all.Int("End"); m.Start = from; m.End = till; m.Ticket = q.Ticket;
+            m.Question = m.Question ?? q; m.Window = w.Window; m.Size = all.Int("End"); m.Before = all.Str("Text"); m.Start = at == null ? 0 : at.Int("Start"); m.End = at == null ? 0 : at.Int("End"); m.Ticket = q.Ticket;
             return m;
         }
 
@@ -1796,7 +1848,7 @@ namespace PageSetter
         {
             Made m = last;
             if (m == null || m.Versions.Count == 0) return;
-            Question q = new Question(label, m.Question.To);
+            Question q = new Question(label, m.Question.To.Now(S));
             q.Draft = m.Versions[m.At].Key; q.Work = m.Question.Work != null && m.Question.Work.Instead ? m.Question.Work : null; q.Old = m.Question.Old;
             q.Order = wish == null ? "Below is a text you wrote. Write another version of it: the same facts, but other words and another structure." : "Below is a text you wrote. Change it as I ask: " + wish;
             q.Order += q.Work != null ? " One line for each paragraph, as many as there are now." : "";
@@ -1886,7 +1938,7 @@ namespace PageSetter
             }
             Seen d = Known(w);
             string why = S.Auto ? Barred(doc, d) : null, now = null;
-            Made made = Before(w, q, 0, 0);
+            Made made = Before(w, q, null);
             Setter s = By(w);
             bool came = false, set = S.Auto && why == null;
             if (set && !d.Ours) d.Headless = Headless(doc);

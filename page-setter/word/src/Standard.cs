@@ -59,16 +59,19 @@ namespace PageSetter
             if (f != null) try { f.SetValue(o, Convert.ChangeType(value, f.FieldType, CultureInfo.InvariantCulture)); } catch (FormatException) { } catch (OverflowException) { }
         }
 
-        protected static void Write(StringBuilder b, string before, object o)
+        /// <summary>Takes all that these lines have for the fields of this.</summary>
+        public static void Take(object o, string[] lines) { Each(lines, delegate(string name, string value) { Take(o, name, value); }); }
+
+        public static void Write(StringBuilder b, string before, object o)
         {
             foreach (FieldInfo f in o.GetType().GetFields(fields)) if (!f.IsInitOnly) b.Append(before).Append(f.Name).Append(" = ").Append(Convert.ToString(f.GetValue(o), CultureInfo.InvariantCulture)).Append("\r\n");
         }
 
         protected delegate void Pair(string name, string value);
 
-        protected static void Each(string file, Pair each)
+        protected static void Each(string[] lines, Pair each)
         {
-            foreach (string line in Disk.Read(file)) { int i = line.IndexOf('='); if (i > 0) each(line.Substring(0, i).Trim(), line.Substring(i + 1).Trim()); }
+            foreach (string line in lines) { int i = line.IndexOf('='); if (i > 0) each(line.Substring(0, i).Trim(), line.Substring(i + 1).Trim()); }
         }
 
         /// <summary>Margins that Word can use, and that the window can show.</summary>
@@ -85,7 +88,8 @@ namespace PageSetter
         public bool Justify = true;
         public bool Auto = true, Proof = true;                                  // set by itself; look for mistakes by itself
         public string Ai = PageSetter.Ai.Gpt, AiName = "", AiLink = "";         // who answers /ai; the name and address of the user's own AI
-        public string Model = "";                                               // the one of the AI on this computer, "" for any
+        public string Model = "", GptModel = "";                                // the one of the AI on this computer, and of the user's ChatGPT account: "" for any
+        public bool Offer = true;                                               // the small window offers to sign in with ChatGPT
         public string Template = "";                                            // the one chosen for new documents; "": this standard
         public string DriveFile = "";                                           // the name of the file in Google Drive with the data for tables, "" for any
         public string DriveFolder = "";                                         // where the files are that are looked through, "" for Google Drive, wherever that is on this computer
@@ -97,7 +101,7 @@ namespace PageSetter
         public static Standard Load()
         {
             Standard s = new Standard(), d = new Standard();
-            Each(file, delegate(string name, string value) { Take(s, name, value); });
+            Take(s, Disk.Read(file));
             s.Check(d);
             Check(ref s.Gap, 0, 72, d.Gap); Check(ref s.Lines, 0.8, 4, d.Lines); Check(ref s.Size, 6, 40, d.Size);
             return s;

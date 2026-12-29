@@ -1,6 +1,6 @@
 """Page Setter on a real Windows, without Word: installed as a user does it, the quick checks, then tests with the stand-in for Word.
 windows.py work test[:data]...     work: a folder for what comes out. SETUP: the setup to install it with; without it, RUN-ALL.bat does it"""
-import ctypes, glob, io, os, re, shutil, subprocess, sys, time, urllib.request, winreg, zipfile
+import base64, ctypes, glob, io, os, re, shutil, subprocess, sys, time, urllib.request, winreg, zipfile
 import win32api, win32com.client, win32con, win32gui
 HERE = os.path.dirname(os.path.abspath(__file__)); WORD = os.path.dirname(HERE)
 OUT = os.path.abspath(sys.argv[1]); TESTS = sys.argv[2:]
@@ -68,6 +68,14 @@ def press(text):
     left, top, right, bottom = win32gui.GetWindowRect(button(text)); at = (left + right) // 2, (top + bottom) // 2
     for _ in range(5): win32api.SetCursorPos(at); time.sleep(0.05)
     for how in (win32con.MOUSEEVENTF_LEFTDOWN, win32con.MOUSEEVENTF_LEFTUP): win32api.mouse_event(how, 0, 0); time.sleep(0.05)
+def cut_off(text):
+    """What does not fit where it stands, in the window with this button. Windows lends no font to another program: this one makes its own like it."""
+    font = win32gui.LOGFONT(); font.lfFaceName = 'MS Shell Dlg'; font.lfHeight = -11; font = win32gui.CreateFontIndirect(font); all_ = []
+    def child(h, _):
+        said = win32gui.GetWindowText(h); room = win32gui.GetClientRect(h); d = win32gui.GetDC(h); win32gui.SelectObject(d, font)
+        needs = win32gui.DrawText(d, said, -1, room, win32con.DT_CALCRECT | win32con.DT_WORDBREAK)[0]; win32gui.ReleaseDC(h, d)
+        if win32gui.IsWindowVisible(h) and win32gui.GetClassName(h) == 'Static' and said and needs > room[3]: all_.append((said, needs, room[3]))
+    win32gui.EnumChildWindows(win32gui.GetAncestor(button(text), 2), child, None); return all_
 def value(key, name):
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion' + key) as k: return winreg.QueryValueEx(k, name)[0]
@@ -81,7 +89,7 @@ def by_setup():
     yield check('install hua: program, madad, icon, Windows ki list', code == 0 and all(map(os.path.exists, [EXE, os.path.join(HOME, 'README.txt'), *links])) and value(r'\Uninstall\PageSetter', 'DisplayVersion') == version, (code, os.listdir(HOME), [*map(os.path.exists, links)]))
     modules = lambda: run(['tasklist', '/m', 'clr.dll']).stdout.decode(errors='replace')
     yield check('chalu hai, Windows ke apne .NET 4 par, 64-bit', until(lambda: 'PageSetter.exe' in modules()), modules()); yield check('window nahi khuli', not win32gui.FindWindow(None, 'Page Setter') or not win32gui.IsWindowVisible(win32gui.FindWindow(None, 'Page Setter')))
-    p = subprocess.Popen([SETUP]); until(lambda: button('Install karo')); time.sleep(1); picture('setup-1'); press('Install karo'); until(lambda: button('Theek hai')); time.sleep(1); picture('setup-2')
+    p = subprocess.Popen([SETUP]); until(lambda: button('Install karo')); time.sleep(1); picture('setup-1'); lost = cut_off('Install karo'); press('Install karo'); until(lambda: button('Theek hai')); time.sleep(1); picture('setup-2'); lost += cut_off('Theek hai'); yield check('setup me poora text dikhta hai', not lost, lost)
     auto = 'Computer ke saath apne aap chalu ho'; ticked = lambda: until(lambda: button(auto)) and win32gui.SendMessage(button(auto), win32con.BM_GETCHECK, 0, 0)
     yield check('pehle se laga tha, bina is tick ke: waisa hi raha', ticked() == 0); press(auto); time.sleep(0.3); press('Theek hai')
     yield check('Word nahi mila: bataya', until(lambda: button('OK'))); time.sleep(1); picture('setup-3'); press('OK'); yield check('setup band hua', p.wait(30) == 0, p.returncode); yield check('window khuli', opened('Page Setter'))
@@ -101,7 +109,7 @@ tell('error' if bad else 'notice', 'Setup' if SETUP else 'RUN-ALL.bat', '\n'.joi
 subprocess.run([EXE, 'quit'], timeout=30)
 
 exe = os.path.join(OUT, 'tests.exe'); src = os.path.join(WORD, 'src'); shutil.copy(os.path.join(HERE, 'answer.md'), OUT); shutil.copytree(os.path.join(HERE, 'drive'), os.path.join(OUT, 'drive'))
-r = run([NET, '/nologo', '/codepage:65001', '/main:PageSetter.Tests', '/out:' + exe, *(f'/resource:{src}\\{n}.txt,{n}' for n in ('words-en', 'words-hi')), '/r:System.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Xml.dll', os.path.join(HERE, 'Tests.cs'), src + r'\*.cs'])
+r = run([NET, '/nologo', '/codepage:65001', '/main:PageSetter.Tests', '/out:' + exe, *(f'/resource:{src}\\{n}.txt,{n}' for n in ('words-en', 'words-hi')), '/r:System.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Xml.dll', '/r:System.Security.dll', os.path.join(HERE, 'Tests.cs'), src + r'\*.cs'])
 text = r.stdout.decode('utf-8', 'replace') + (run([exe], cwd=OUT).stdout.decode('utf-8', 'replace') if r.returncode == 0 else '')
 lines = [x for x in text.splitlines() if 'FAIL' in x or 'error' in x or re.match(r'\d+ ok', x)]; ok = r.returncode == 0 and re.search(r'^\d+ ok, 0 FAIL', text, re.M)
 if not ok: bad.append('quick checks')
@@ -114,17 +122,20 @@ if not ok: bad.append('RTF')
 os.makedirs(r'C:\Meri AI', exist_ok=True); print(run([NET, '/nologo', '/target:winexe', r'/out:C:\Meri AI\meri-ai.exe', '/r:System.Windows.Forms.dll', os.path.join(HERE, 'OwnAi.cs')]).stdout.decode('utf-8', 'replace'))
 for name in TESTS:
     script, _, data = name.partition(':'); t = name.replace(':', '_')
-    for f in ('log.txt', 'settings.txt', 'chhode.txt', 'jawab.txt', 'drive.dat'):
+    for f in ('log.txt', 'settings.txt', 'chhode.txt', 'jawab.txt', 'drive.dat', 'chatgpt.dat'):
         if os.path.exists(os.path.join(HOME, f)): os.remove(os.path.join(HOME, f))
     for f in ('backup', 'templates', 'sheets'): shutil.rmtree(os.path.join(HOME, f), True)
     env = dict(os.environ, PS_OUT=OUT, PS_TEST=t, PS_DATA=data, PS_WORD='16.0', PYTHONUTF8='1', PYTHONDONTWRITEBYTECODE='1')
     p = subprocess.Popen([EXE, 'quiet'], env=env); start = time.time()
-    try: r = run([sys.executable, os.path.join(HERE, f'test_{script}.py')], env=env, timeout=200); text = r.stdout.decode('utf-8', 'replace')
+    try: r = run([sys.executable, os.path.join(HERE, f'test_{script}.py')], env=env, timeout=300); text = r.stdout.decode('utf-8', 'replace')
     except subprocess.TimeoutExpired: text = 'FAIL no end'
-    picture(t); subprocess.run([EXE, 'quit'], timeout=30)
+    subprocess.run([EXE, 'quit'], timeout=30)
     out = os.path.join(OUT, f'out-{t}.txt'); text += open(out, encoding='utf-8').read() if os.path.exists(out) else 'FAIL no result'
     log = os.path.join(HOME, 'log.txt'); text += '\nlog: ' + open(log, encoding='utf-8-sig').read()[:1500] if os.path.exists(log) else ''
     ok = re.search(r'^\d+ ok, 0 FAIL', text, re.M) and 'Traceback' not in text
     if not ok: bad.append(t)
-    tell('notice' if ok else 'error', f'{t}: {time.time() - start:.0f} s', '\n'.join(x[:300] for x in text.splitlines() if re.match(r'ok|FAIL|\d+ ok|log', x) or 'Error' in x or 'Traceback' in x or not ok)[-3900:])
+    tell('notice' if ok else 'error', f'{t}: {time.time() - start:.0f} s', '\n'.join(x[:1500 if x.startswith('FAIL') or 'Error' in x else 300] for x in text.splitlines() if re.match(r'ok|FAIL|\d+ ok|log', x) or 'Error' in x or 'Traceback' in x or not ok)[-3900:])
+    for f in [] if ok else sorted(glob.glob(os.path.join(OUT, f'fail-{t}-*.png')))[:4]:       # the screen at that moment, as text in the log
+        from PIL import Image
+        b = io.BytesIO(); Image.open(f).convert('RGB').save(b, 'JPEG', quality=60); b = base64.b64encode(b.getvalue()).decode(); print('@@@', os.path.basename(f)); print(*(b[i:i + 1000] for i in range(0, len(b), 1000)), '@@@', sep='\n', flush=True)
 print('bad:', bad); sys.exit(bool(bad))

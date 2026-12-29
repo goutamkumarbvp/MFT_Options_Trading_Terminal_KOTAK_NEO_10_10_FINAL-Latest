@@ -1,7 +1,7 @@
 """Templates of the user's own: made of a file with a letterhead in its header, or typed into its text ("typed"), chosen, used, changed ("more"), taken away."""
 from user import *
 app.windows()
-exe = os.path.expandvars(r'%LOCALAPPDATA%\PageSetter\PageSetter.exe'); docs = os.path.expandvars(r'%USERPROFILE%\Documents'); os.makedirs(docs, exist_ok=True)
+docs = os.path.expandvars(r'%USERPROFILE%\Documents'); os.makedirs(docs, exist_ok=True)
 long = 'Yeh letter ka paragraph hai jisme poori baat likhi jati hai, isliye yeh ek line se lamba hai aur agli line tak jata hai.'
 
 def p(text, align=0, left=0.0, first=0.0, size=11.0, **f): return P(text, d=dict(Alignment=align, LeftIndent=left, FirstLineIndent=first, SpaceAfter=0.0, Line=12.0), f=dict(Name='Cambria', Size=size, **f))
@@ -63,7 +63,7 @@ def story():
     g = Doc('Document4'); app.show(g); yield from until(lambda: page(g) and 'Page 1 of 1' in text(g.foot)[0]); yield 0.6; check('Default chuna: naya page standard', page(g) and text(g.head) == [''] and 'Page 1 of 1' in text(g.foot)[0] and chosen(0) == 'Default (standard page)', (g.page, text(g.head), chosen(0)))
     yield from choose('School ka letter', 0); yield from until(lambda: text(g.foot)[0][:5] == 'Phone'); check('khule khali page par template chuna: turant laga', text(g.head)[:2] == [q.text for q in head()] and margins(g) and text(g.foot)[0] == 'Phone: 0612-1234567', (text(g.head), text(g.foot)))
     # the program starts again
-    q = subprocess.Popen([exe, 'quit'], **NONE); yield from until(lambda: q.poll() is not None); subprocess.Popen([exe, 'quiet'], **NONE); k = Doc('Document5'); app.show(k); yield from until(lambda: text(k.head)[0] != '', 15)
+    yield from gone(); launch('quiet'); k = Doc('Document5'); app.show(k); yield from until(lambda: text(k.head)[0] != '', 15)
     check('Page Setter dobara chala: template yaad raha', text(k.head)[:2] == [q.text for q in head()] and margins(k), text(k.head))
     app.front(e); yield 1.5; before = e.dump(); v.click(e.main.end - 1); yield 0.6; yield from v.line('Copy to:', 40); yield from v.line('1. Head office', 40); yield 1.5; yield from settled(); check('purane letter me aage likha: baaki waisa hi', e.dump()[:11] == before[:11], [(k, a[k], b[k]) for a, b in zip(before, e.dump()[:11]) for k in a if a[k] != b[k]]); check('naya hissa bhi set', [q['after'] for q in e.dump() if q['text'] == 'Principal'] == [13.0], e.dump()[-4:])
 

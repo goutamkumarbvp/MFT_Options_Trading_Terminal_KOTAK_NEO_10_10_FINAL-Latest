@@ -7,7 +7,7 @@ answers({'What I want: sab karo': [copy('COLUMN | Total | =B2*C2 | daam guna nag
          'What I want: kram': [copy('SORT | Daam | down', 1)], 'What I want: sirf': [copy('COLUMN | Total | =B2*C2 | daam guna nag', 1)], 'What I want: umar': [copy('SUMMARY | Umar | sum | Fees', 1)], 'What I want: kaun': [copy('TEXT | Patna sabse aage hai.', 1)], 'khaas': [copy('Patna me **zyada** nag hain.', 1)]})
 ROWS = [['Maal', 'Daam', 'Nag', 'Shahar'], ['Chawal', 60, 2, 'Patna'], ['Daal', 120, 5, 'Gaya'], ['Tel', 150, 1, 'Patna']]
 def story():
-    yield from until(lambda: find('Shell_TrayWnd', None), 5); yield 1; s = Sheet('Bikri', ROWS); k = Book(r'C:\Data\Bikri.xlsx', s); s.click('B3'); xl.open(k); yield from ai('Excel khula hai'); xl.front(k); yield from until(window_, 25); yield 1
+    yield from desktop(); s = Sheet('Bikri', ROWS); k = Book(r'C:\Data\Bikri.xlsx', s); s.click('B3'); xl.open(k); yield from ai('Excel khula hai'); xl.front(k); yield from until(window_, 25); yield 1
     check('Excel wale button', said('Sheet me likho') and said('Sheet par kaam') and there('Chart') and there('Naya column'), say())
     # talk about the sheet
     yield from press_('Khaas baatein'); yield from until(asked, 12); q = asked()[-1]['q']; check('sheet ka data saath gaya', '1 | Maal | Daam | Nag | Shahar\n2 | Chawal | 60 | 2 | Patna' in q, q); yield from until(lambda: said('Patna me zyada')); check('jawab box me, sheet waisi hi', said('Patna me zyada nag hain.') and s.rows() == [[float(x) if type(x) is int else x for x in r] for r in ROWS], (say(), s.rows()))
@@ -38,7 +38,7 @@ def story():
 def more():
     answers({'What I want: bhatta': [copy('FILTER | Zila | =Patna\nCOLUMN | Bhatta | =VLOOKUP(D2,Dar!A:E,2,0) | zile ki dar\nSORT | Vetan | down', 1)], 'What I want: galat': [copy('COLUMN | Naya | =C2*Suchi!B2 | nahi', 1)], 'What I want: das': [copy('COLUMN | Das | =C2/10 | nahi', 1)],
              'What I want: kram': [copy('SORT | Vetan | up', 1)], 'What I want: rang': [copy('COLOUR | Vetan | >45000', 1)]})
-    yield from until(lambda: find('Shell_TrayWnd', None), 5); yield 1; s = Sheet('Staff', [['HRMS ID', 'Naam', 'Vetan', 'Zila'], ['20230011', 'Ram', 40000, 'Patna'], ['20230012', 'Sita', 52000, 'Gaya'], ['20240099', 'Gita', 45000, 'Patna'], ['20240100', 'Mohan', 30000, 'Gaya']]); s.looks.update({(r, 5): '@' for r in range(1, 40)})
+    yield from desktop(); s = Sheet('Staff', [['HRMS ID', 'Naam', 'Vetan', 'Zila'], ['20230011', 'Ram', 40000, 'Patna'], ['20230012', 'Sita', 52000, 'Gaya'], ['20240099', 'Gita', 45000, 'Patna'], ['20240100', 'Mohan', 30000, 'Gaya']]); s.looks.update({(r, 5): '@' for r in range(1, 40)})
     k = Book(r'C:\Data\Staff.xlsx', s, Sheet('Dar', [['Zila', 'Dar'], ['Patna', 5000], ['Gaya', 4000]])); s.click('B3'); xl.open(k); yield from ai('Excel khula hai'); xl.front(k); yield from until(window_, 25); yield 1; yield from press_('Sheet par kaam'); yield 0.6
     names = lambda: [r[1] for r in s.rows()][1:]; empty = lambda: not any(q[1] > 4 for q in s.cells); first = ['Ram', 'Sita', 'Gita', 'Mohan']
     def order(what): yield from until(window_); yield from write(what); yield from until(lambda: window_() and there('Sheet me karo'), 12); yield from press_('Sheet me karo'); yield from until(lambda: not there('Sheet me karo')); yield 0.4

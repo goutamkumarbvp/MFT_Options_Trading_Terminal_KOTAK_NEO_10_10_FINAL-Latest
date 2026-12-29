@@ -12,22 +12,9 @@ SAYS.update({
     'Pehla para': ['Pehla chhota.\n\n', 'Doosra chhota.'], 'Teesra para': ['Sab ek me.'], 'lamba nibandh': ['Shuru ', *[0.25, 'shabd '] * 16, 'ant.'], 'kabhi nahi': [*['aur ', 0.2] * 60], 'bhaari': None, 'Sita go': ['Sita goes.'],
     'rang kitne': ['| Rang | Ank |\n|---|---|\n| Laal | 1 |\n'], '| 501 |': ['| PF No. | Name |\n|---|---|\n| 501 | Asha Devi |\n'], 'kaun hai': ['Gita Kumari.']})
 def dialog(): h = find('#32770', 'Page Setter'); return h if h and win32gui.IsWindowVisible(h) else 0       # not one of Windows itself
-def menu(button, down):
-    """Opens the list of a button and takes the entry that many keys below."""
-    shown = lambda: next((h for h in tops() if cls(h) == '#32768'), 0)
-    there = lambda: window_() and any(t == button and v for t, h, r, v in controls(window_()))
-    for i in range(6):                                                              # it goes and comes again while another window comes to the front
-        yield from until(there); yield 0.4
-        if there(): break
-    click(button, of=window_()); yield from until(shown); win32api.mouse_event(0x8001, 0, 0, 0, 0); yield 0.3        # away from the list: it chooses the entry the mouse stands on
-    first = 0x24 if hasattr(ctypes.windll.ntdll, 'wine_get_version') else 0x28         # in Wine that stays chosen, and Home goes to the top one; Windows does not know Home there
-    for k in [first] + [0x28] * (down - 1): win32api.keybd_event(k, 0, 1, 0); win32api.keybd_event(k, 0, 3, 0); yield 0.05
-    yield 0.2; win32api.keybd_event(0x0D, 0, 0, 0); win32api.keybd_event(0x0D, 0, 2, 0); yield from until(lambda: not shown()); yield 0.4
-    if shown(): print('open again'); win32api.keybd_event(0x1B, 0, 0, 0); win32api.keybd_event(0x1B, 0, 2, 0); yield 0.2        # Wine gives the Enter to the button too
-FIX, SHORT, HINDI, ENGLISH, PAGE = 1, 4, 6, 7, 10                                          # their places in the list of the box
 def said(text): return any(v and text in t for t, h, r, v in controls(window_() or panel()))
 def story():
-    d = Doc('Document1'); yield from until(lambda: find('Shell_TrayWnd', None), 5); yield 1; app.show(d); u = User(d); yield from until(window_, 25); yield from until(lambda: said('Naya page set hai')); yield 0.5        # until then it still grows
+    d = Doc('Document1'); yield from desktop(); app.show(d); u = User(d); yield from until(window_, 25); yield from until(lambda: said('Naya page set hai')); yield 0.5        # until then it still grows
     texts = lambda: [p['text'] for p in d.dump()]; has = lambda *x: until(lambda: all(i in texts() for i in x), 12)
     def pick(a, b=None): app.front(d); i = texts().index(a); j = texts().index(b or a); u.click(d.main.start(i) + (0 if b else 2), d.main.start(j) + 3 if b else None); return until(window_)
     # none is running: it says so, and the question stays
@@ -50,6 +37,22 @@ def story():
     wide = lambda: win32gui.GetWindowRect(window_())[2] - win32gui.GetWindowRect(window_())[0]; before = wide(); u.click(d.main.end - 1); yield from write('lamba nibandh likho'); yield from until(lambda: said('likh raha hai')); check('Roko dikha, box utna hi chauda', said('Roko') and wide() == before, (before, wide())); check('kitna likha, dikhta hai', said('shabd. Poora hote hi'), news()); check('AI ki window nahi khuli', not asked()); app.front(d); u.click(d.main.end - 1); yield from u.enter()
     MINE = 'Main tab tak apna kaam karta raha aur kuch bhi nahi ruka, ek bhi akshar nahi khoya.'; yield from u.type(MINE, 14); yield from until(lambda: any(x.startswith('Shuru shabd') for x in texts()), 15); yield from settled(3); t = texts()
     check('likhna nahi bigda', MINE in t and d.sel.s == d.sel.e == d.main.start(t.index(MINE)) + len(MINE), (t, d.sel.s)); check('jawab poora', any(x == 'Shuru ' + 'shabd ' * 16 + 'ant.' for x in t), t)
+    # a letter at the very moment when the answer goes in: in the line it comes below, and in a line above the question it takes the place of
+    def slip(what, letter):
+        def now(ob, name, kind, args):
+            if (ob.T, name) == ('Range', what): app.hooks.remove(now); u.put(letter)
+        app.hooks.append(now)
+    SAYS.update({'usi pal': [1.2, 'Usi pal ka jawab.'], 'upar likhte': [2.5, 'Neeche ka jawab.']}); app.front(d); u.click(d.main.end - 1); yield from u.enter(); yield from write('usi pal'); app.front(d); yield from u.type('Likhte li', 14); slip('InsertAfter', 'k'); slip('InsertFile', 'h'); yield from has('Usi pal ka jawab.'); yield from u.type('te rahe.', 14); yield from settled(3)
+    t = texts(); check('usi pal likha: line nahi tooti', 'Likhte likhte rahe.' in t and t[t.index('Likhte likhte rahe.') + 1] == 'Usi pal ka jawab.' and not app.hooks, (t, app.hooks))
+    u.click(d.main.end - 1); n = len(got); yield from u.line('/computer upar likhte'); yield from until(lambda: len(got) > n); u.click(d.main.start(texts().index('Likhte likhte rahe.')) + 19); yield from u.type(' Aur li', 14); slip('Delete', 'k'); slip('InsertFile', 'h'); yield from has('Neeche ka jawab.'); yield from u.type('a.', 14); yield from settled(3)
+    t = texts(); check('upar likha: sawal ki jagah jawab', 'Likhte likhte rahe. Aur likha.' in t and 'Neeche ka jawab.' in t and not any('upar likhte' in x for x in t) and not app.hooks, (t, app.hooks)); uniform(d, 'usi pal likhne ke baad')
+    # letters above it while the answer that has come in is being set: no empty line is left behind it
+    seen = []
+    def late(ob, name, kind, args):
+        if seen or (ob.T, name) == ('Range', 'InsertFile'): seen.append(name)
+        if len(seen) in (3, 9): tap(); u.put('x')
+    SAYS['set hote hue'] = [2, 'Aakhri jawab.']; u.click(d.main.end - 1); n = len(got); yield from u.line('/computer set hote hue'); yield from until(lambda: len(got) > n); u.click(d.main.start(texts().index('Usi pal ka jawab.')) + 17); app.hooks.append(late)
+    yield from has('Aakhri jawab.'); yield from settled(3); yield 1.5; app.hooks.remove(late); t = texts(); check('set hote hue upar likha', 'Aakhri jawab.' in t and 'Usi pal ka jawab.xx' in t, t); uniform(d, 'set hote hue likhne ke baad')
     marks = dict(d.main.marks); yield from write('kabhi nahi'); yield from until(lambda: said('likh raha hai')); click('Roko', of=window_()); yield from until(lambda: said('Rok diya')); n = len(texts()); yield 1.5; check('roka: kuch nahi aaya, AI bhi ruka', len(texts()) == n and d.main.marks == marks and not got[-1]['whole'] and not said('Roko '), (texts(), got[-1]['whole'], d.main.marks, marks))
     yield from write('bhaari sawal'); yield from until(lambda: said('RAM kam hai')); check('memory kam: bataya', said('RAM kam hai') and d.main.marks == marks, ([t for t, h, r, v in controls(window_() or panel()) if v], got[-1]['q'][:60], d.main.marks))
     # one question after the other, with the cursor left where it is: the answers stand in that order

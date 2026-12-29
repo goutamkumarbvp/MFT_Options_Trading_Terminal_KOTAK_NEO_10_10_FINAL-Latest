@@ -50,6 +50,16 @@ def until(cond, most):
 def question(): t = clip().replace('\r\n', '\n'); return t if any(x in t for x in ('Write only the answer itself', 'You change a Word document', 'You work on a table', 'Correct the spelling', 'Fill in the table below')) else ''
 
 wait(0.4)
+if url.startswith('https://auth.openai.com/'):                                  # the user signs in with ChatGPT and allows it, on the page that fakegpt.py plays; that sends the browser back to the program
+    import http.client, re, ssl
+    gpt = json.load(open(os.path.join(os.environ['PS_OUT'], 'gpt-%s.json' % os.environ['PS_TEST']))); how = answers.get('sign in', 'allow'); wait(1.0)
+    def get(line, path, **head): line.request('GET', path, headers=head); r = line.getresponse(); return r.status, r.headers['Location'], r.read().decode('utf-8')
+    def back(to, **head): return get(http.client.HTTPConnection(urllib.parse.urlparse(to).netloc, timeout=30), to[to.index('/', 8):], **head)
+    def tell(**more): json.dump({'url': url, 'app': app, 'q': '', **more}, open(os.path.join(os.environ['PS_OUT'], 'browser-%s-%d.json' % (os.environ.get('PS_TEST'), int(time.time() * 10))), 'w'))
+    if how == 'never': tell(); until(lambda: not win32gui.IsWindow(h), 60); sys.exit()
+    line = http.client.HTTPSConnection('127.0.0.1', gpt['port'], timeout=30, context=ssl.create_default_context(cafile=gpt['cert'])); line.set_tunnel('auth.openai.com', 443); status, to, text = get(line, url[len('https://auth.openai.com'):])
+    strange = how == 'stranger' and [back(re.sub('state=[^&]*', 'state=' + 'A' * 43, to)), back(to + '&code=x'), back(to.replace('/auth/callback', '/')), back(to, Host='evil.example.com'), back(to.replace('state=', 'x='))]        # others find the door, before the user comes back
+    tell(page=back(to) if to else (status, to, text), strange=strange); wait(0.5); sys.exit()
 if '/export?format=xlsx' in url:                                                # a Google Sheet as an Excel file: it is saved in Downloads, or, where the test has none, the page to log in stays open
     json.dump({'url': url, 'app': app, 'q': ''}, open(os.path.join(os.environ['PS_OUT'], 'browser-%s-%d.json' % (os.environ.get('PS_TEST'), int(time.time() * 10))), 'w'))
     f = os.path.join(os.environ['PS_OUT'], 'sheet-%s.json' % url.split('/d/')[1].split('/')[0])

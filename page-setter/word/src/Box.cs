@@ -11,43 +11,50 @@ namespace PageSetter
     {
         const int Wide = 332;
 
+        /// <param name="model">Which one of that AI, or null: the same as before.</param>
+        public delegate void Choice(string ai, string model);
+
         readonly Engine engine;
-        readonly Converter<string, bool> choose, pick;
+        readonly Choice choose;
+        readonly Converter<bool, bool> sign;
         readonly TableLayoutPanel rows = Rows();
         readonly FlowLayoutPanel who = new FlowLayoutPanel();
         readonly TextBox words = new TextBox();
         readonly Label says = new Label(), ask = new Label();
-        readonly RichTextBox talk = new RichTextBox();
-        readonly FlowLayoutPanel modes = new FlowLayoutPanel(), after = new FlowLayoutPanel(), tips = new FlowLayoutPanel();
+        readonly TalkText talk = new TalkText();
+        readonly FlowLayoutPanel join = new FlowLayoutPanel(), modes = new FlowLayoutPanel(), after = new FlowLayoutPanel(), tips = new FlowLayoutPanel();
         readonly Button chat, none, stop, work, clear;
         readonly CheckBox each = new CheckBox(), page = new CheckBox();
         readonly Dot dot;
         Mode mode = Mode.Into;
-        string told = "", done, tipped, set;                                    // what stands in the talk, below it, in the tips and in the modes
+        string told = "", done, tipped, set, offered = "";                      // what stands in the talk, below it, in the tips, in the modes and in the offer to sign in
         int before;                                                             // how much the engine had told when this file came: that was about another one
         readonly List<IntPtr> shut = new List<IntPtr>();                        // the windows for which the user has closed it
         IntPtr host, wanted;                                                    // the window of Word or Excel it stands beside; the one for which the user has asked for it
         Point off;                                                              // how far the user has moved it away from its corner
         bool drive, filling, moving, held, unseen;                              // drive: the answer is to come from the files in Google Drive, without an AI; held: Enter is still down; unseen: what was said last is still to be scrolled to
         string shown, last = "";                                                // the choice of AIs as it stands there; the last question
-        int asked, tall, pieces;                                                // when that was; how high the window beside it was when the talk got its size; how many pieces the talk has
+        int asked, tall, pieces, look;                                          // when that was; how high the window beside it was when the talk got its size; how many pieces the talk has; how many times its end may still be brought back into sight; 0 when the user scrolls
         readonly Dictionary<Control, int> moved = new Dictionary<Control, int>();       // when each of these has come to where it is
 
-        /// <param name="choose">Takes the name of the AI the user has chosen here.</param>
-        /// <param name="pick">Takes the model of the AI on this computer that was chosen.</param>
+        /// <param name="choose">Takes the AI the user has chosen here.</param>
         /// <param name="popup">Takes whether it comes with every file.</param>
-        public Box(Engine engine, Converter<string, bool> choose, Converter<string, bool> pick, Converter<bool, bool> popup, MethodInvoker attach) : base("AI se poochho")
+        /// <param name="sign">Takes whether the user wants to sign in with ChatGPT.</param>
+        public Box(Engine engine, Choice choose, Converter<bool, bool> popup, MethodInvoker attach, Converter<bool, bool> sign) : base("AI se poochho")
         {
-            this.engine = engine; this.choose = choose; this.pick = pick;
+            this.engine = engine; this.choose = choose; this.sign = sign;
             FormBorderStyle = FormBorderStyle.FixedToolWindow; ShowInTaskbar = false;
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
             rows.Padding = Pad(8, 6, 8, 6);
             who.AutoSizeMode = AutoSizeMode.GrowAndShrink; who.MaximumSize = new Size(Px(Wide), 0); who.Margin = new Padding(0);
             Put(rows, who);
-            foreach (FlowLayoutPanel f in new FlowLayoutPanel[] { modes, after, tips }) { f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.MaximumSize = new Size(Px(Wide), 0); f.Margin = new Padding(0); }
-            Put(rows, modes);
-            talk.ReadOnly = true; talk.BorderStyle = BorderStyle.FixedSingle; talk.BackColor = Color.White; talk.DetectUrls = false; talk.Visible = false; talk.AccessibleName = "Baatcheet"; talk.Margin = Pad(0, 2, 0, 4); talk.TabStop = false;
+            foreach (FlowLayoutPanel f in new FlowLayoutPanel[] { join, modes, after, tips }) { f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.MaximumSize = new Size(Px(Wide), 0); f.Margin = new Padding(0); }
+            join.Visible = false;
+            Put(rows, join); Put(rows, modes);
+            talk.LinkClicked += delegate(object o, LinkClickedEventArgs e) { if (e.LinkText.StartsWith("http", StringComparison.OrdinalIgnoreCase)) Ai.Open(e.LinkText); };       // an answer must not open anything else
+            talk.ReadOnly = true; talk.BorderStyle = BorderStyle.FixedSingle; talk.BackColor = Color.White; talk.Visible = false; talk.AccessibleName = "Baatcheet"; talk.Margin = Pad(0, 2, 0, 4); talk.TabStop = false;
             talk.Size = new Size(Px(Wide), Px(70));
+            talk.Touched += delegate { look = 0; };
             rows.Controls.Add(talk);
             Put(rows, after); Put(rows, tips);
             ask.Margin = Pad(0, 4, 0, 2);
@@ -65,6 +72,7 @@ namespace PageSetter
             };
             words.KeyUp += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) held = false; };
             words.LostFocus += delegate { held = false; };
+            words.GotFocus += delegate { Account.Warm(); };
             rows.Controls.Add(words);
             page.Text = "Khuli hui file bhi padhe"; page.Checked = true; page.Margin = Pad(0, 4, 0, 0);
             Put(rows, page);
@@ -79,7 +87,7 @@ namespace PageSetter
                 stop = Push("Roko", delegate { engine.Do(engine.Forget); engine.Tell("Rok diya."); }), chat = Push("Wahi chat kholo", Meant(delegate { Native.Front(Browser.Window); })));       // only what there is something to do for; what goes by itself is last, so that no other one moves
             now.Margin = new Padding(0); stop.Margin = chat.Margin = none.Margin = clear.Margin = Pad(0, 0, 8, 4);
             Put(rows, now);
-            foreach (Control c in new Control[] { this, who, modes, after, tips, now, chat, none, clear }) Watch(c);
+            foreach (Control c in new Control[] { this, who, join, modes, after, tips, now, chat, none, clear }) Watch(c);
             each.Text = "Har file ke saath khulo"; each.Margin = new Padding(0);
             each.CheckedChanged += delegate { if (!filling) popup(each.Checked); };
             Put(rows, each);
@@ -132,11 +140,23 @@ namespace PageSetter
             Drop(m, work);
         }
 
-        /// <summary>The AIs there is no button for.</summary>
+        /// <summary>The AIs there is no button for, and how ChatGPT is to be asked.</summary>
         void Others(Control below)
         {
             ContextMenu m = new ContextMenu();
-            string now = engine.S.Ai;
+            string now = engine.S.Ai, way = engine.S.GptModel;
+            if (Account.On)
+            {
+                List<KeyValuePair<string, string>> all = new List<KeyValuePair<string, string>>(Account.Models);
+                all.Insert(0, new KeyValuePair<string, string>("", ": seedha jawab"));
+                all.Add(new KeyValuePair<string, string>(Account.Site, " ki website (Copy wala)"));
+                foreach (KeyValuePair<string, string> x in all)
+                {
+                    string its = x.Key;
+                    Add(m, Ai.Gpt + (its == "" || its == Account.Site ? "" : ": ") + x.Value, now == Ai.Gpt && way == its, delegate { Take(Ai.Gpt, its); });
+                }
+                m.MenuItems.Add("-");
+            }
             foreach (string name in Ai.Names)
             {
                 if (Array.IndexOf(main, name) >= 0) continue;
@@ -146,9 +166,9 @@ namespace PageSetter
                     foreach (string model in models)
                     {
                         string its = model;
-                        Add(m, name + ": " + model, now == name && engine.Model == model, delegate { pick(its); Take(one); });
+                        Add(m, name + ": " + model, now == name && engine.Model == model, delegate { Take(one, its); });
                     }
-                else Add(m, name == Ai.Own && engine.S.AiName != "" ? engine.S.AiName : name + (models.Length > 0 ? ": " + models[0] : ""), now == name, delegate { Take(one); });
+                else Add(m, name == Ai.Own && engine.S.AiName != "" ? engine.S.AiName : name + (models.Length > 0 ? ": " + models[0] : ""), now == name, delegate { Take(one, null); });
             }
             Drop(m, below);
         }
@@ -164,10 +184,10 @@ namespace PageSetter
         }
 
         /// <summary>The user has chosen who is to answer.</summary>
-        void Take(string name)
+        void Take(string name, string model)
         {
             drive = name == Ai.Files;
-            if (!drive) choose(name);
+            if (!drive) choose(name, model);
             BeginInvoke(new MethodInvoker(delegate { Fresh(); words.Focus(); }));       // not here: the button that was pressed goes with it
         }
 
@@ -189,13 +209,13 @@ namespace PageSetter
                 if (Local.Models.Length > 0) all.Add(Ai.Computer);
                 if (s.AiLink != "") all.Add(Ai.Own);
                 if (!all.Contains(s.Ai)) all.Add(s.Ai);
-                foreach (string name in all) { string one = name; Add(name == Ai.Own ? own : name == Ai.Files ? "Drive" : name.Replace("Google ", "").Replace("Microsoft ", ""), name == on, delegate { Take(one); }); }
+                foreach (string name in all) { string one = name; Add(name == Ai.Own ? own : name == Ai.Files ? "Drive" : name.Replace("Google ", "").Replace("Microsoft ", ""), name == on, delegate { Take(one, null); }); }
                 Button more = Add("Aur AI ▼", false, null);
                 more.Click += delegate { Others(more); };
             }
             filling = true; each.Checked = s.Popup; filling = false;
-            bool said = Say();
-            Modes(); After(); Tips();
+            Say();
+            Join(); Modes(); After(); Tips();
             page.Visible = mode == Mode.Chat && !drive;
             clear.Visible = told != "";
             string[] f = engine.Files;
@@ -206,35 +226,35 @@ namespace PageSetter
                 (engine.Count != before || q != null ? engine.News : "Jawab isi file me aayega, jahan cursor hai.");
             chat.Visible = Native.There(Browser.Window);
             rows.ResumeLayout(true);
-            if (said) Grow();
+            Grow();                                                             // not only when there is something new: what stands around the talk may have come or gone
             ResumeLayout(true);
             Down();
         }
 
         bool Sheets { get { return Native.IsExcel(host); } }
 
-        /// <summary>Writes what was said beside this file. False when that stands there already.</summary>
-        bool Say()
+        /// <summary>Writes what was said beside this file, unless it stands there already.</summary>
+        void Say()
         {
             List<string> all = new List<string>();                              // who is speaking, and what is said
             foreach (Turn t in Talk.Of(host))
             {
                 bool stays = t.Question.Mode == Mode.Chat || t.Question.Table != null;
                 string text = t.Shown;
-                if (text == null && stays) text = Plain(t.Answer);
+                if (text == null && (stays || !t.Ended)) text = Plain(t.Answer);
                 if (t.Ended && stays) t.Shown = text;
                 all.Add("Aap: "); all.Add(Talk.Cut(t.Asked, 300));
-                all.Add(t.Question.To.Name + ": "); all.Add(!t.Ended && t.Answer == "" ? "..." : !stays ? t.Note : text + (t.Note == "" ? "" : "\n" + t.Note));
+                all.Add(t.Question.To.Name + ": "); all.Add(!t.Ended ? text == "" ? "..." : text : !stays ? t.Note : text + (t.Note == "" ? "" : "\n" + t.Note));
             }
             string now = string.Join("\n", all.ToArray());
-            if (now == told) return false;
+            if (now == told) return;
             string more = all.Count == pieces && now.StartsWith(told, StringComparison.Ordinal) ? now.Substring(told.Length) : "";       // an answer that is just being written: only what is new
             told = now; pieces = all.Count;
             if (more != "")
             {
-                unseen |= talk.GetPositionFromCharIndex(talk.TextLength).Y < talk.Height;        // when the user reads further up, that stays
+                unseen |= AtEnd || look > 0;
                 Write(more, Color.Black);
-                return true;
+                return;
             }
             unseen = true;
             talk.Clear();
@@ -244,22 +264,29 @@ namespace PageSetter
                 Write(all[i + 1] + (i + 2 < all.Count ? "\n" : ""), Color.Black);
             }
             talk.Visible = now != "";
-            return true;
         }
 
         /// <summary>Goes to what was said last. A window that is not there does not scroll, so then it is done when it comes.</summary>
-        void Down() { if (unseen && talk.Visible) { unseen = false; Native.Bottom(talk.Handle); } }
+        void Down() { if (unseen && talk.Visible) { unseen = false; look = 10; Native.Bottom(talk.Handle); } }
+
+        /// <summary>Whether the end of the talk is in sight. When the user reads further up, that stays.</summary>
+        bool AtEnd { get { return Native.Below(talk.Handle, talk.ClientSize.Height) < talk.Font.Height; } }
 
         void Write(string text, Color colour) { talk.SelectionStart = talk.TextLength; talk.SelectionColor = colour; talk.AppendText(text); }
 
-        /// <summary>An answer without the signs for headings and bold letters.</summary>
+        /// <summary>An answer without the signs for headings and bold letters. Where its facts are from stands below it.</summary>
         static string Plain(string answer)
         {
             System.Text.StringBuilder b = new System.Text.StringBuilder();
+            List<string> from = new List<string>();
+            Action<Run> source = delegate(Run r) { if (r.Link != null && r.Text != r.Link && !from.Contains(r.Link)) from.Add(r.Link); };
             foreach (Block x in Answer.Markdown(answer))
+            {
+                x.Runs.ForEach(source);
                 if (x.Rows == null) b.Append(x.Kind != "li" ? "" : new string(' ', 3 * x.Level) + (x.Number > 0 ? x.Count : "• ")).Append(x.Text.Trim()).Append('\n');
-                else foreach (List<List<Run>> r in x.Rows) b.Append(string.Join(" | ", r.ConvertAll<string>(Grid.Plain).ToArray())).Append('\n');
-            return b.ToString().TrimEnd('\n');
+                else foreach (List<List<Run>> r in x.Rows) { b.Append(string.Join(" | ", r.ConvertAll<string>(Grid.Plain).ToArray())).Append('\n'); foreach (List<Run> c in r) c.ForEach(source); }
+            }
+            return b.ToString().TrimEnd('\n') + (from.Count == 0 ? "" : "\n\n" + string.Join("\n", from.ToArray()));
         }
 
         /// <summary>The talk gets as high as there is room beside the page.</summary>
@@ -273,7 +300,30 @@ namespace PageSetter
             if (engine.Open != null) need += 5 * one - need % (5 * one);        // by some lines at once while an answer is being written: what is above it moves each time
             int room = r.Height - Px(110) - (rows.PreferredSize.Height - talk.Height) - (Height - ClientSize.Height);
             Size to = new Size(Px(Wide), Math.Max(Px(70), Math.Min(need, Math.Min(Px(420), room))));
-            if (talk.Size != to) talk.Size = to;
+            if (talk.Size == to) return;
+            unseen |= AtEnd || look > 0;                                        // with less room the end would go out of sight
+            talk.Size = to;
+        }
+
+        /// <summary>Offers to sign in with ChatGPT while that is the chosen one, until the user has done so or does not want to.</summary>
+        void Join()
+        {
+            Standard s = engine.S;
+            string now = Account.Busy ? "busy" : !drive && s.Ai == Ai.Gpt && s.Offer && !Account.On && !Account.Barred ? "offer" : "";
+            if (now == offered) return;
+            offered = now;
+            Fill(join, delegate
+            {
+                if (now == "") return;
+                Label l = new Label();
+                l.AutoSize = true; l.MaximumSize = new Size(Px(Wide), 0); l.Margin = Pad(0, 2, 0, 4);
+                l.Text = now == "busy" ? "Browser me ChatGPT me login karke ijazat dein. Jud jane par yahan khud dikhega." : "Jawab bina Copy dabaye seedha file me aaye: ek baar sign in karein (ChatGPT ka Plus ya Pro plan chahiye).";
+                join.Controls.Add(l);
+                join.SetFlowBreak(l, true);
+                if (now == "busy") { Add(join, "Rehne do", false, delegate { Account.Cancel(); }); return; }
+                Add(join, "Sign in with ChatGPT", true, delegate { sign(true); });
+                Add(join, "Baad me", false, delegate { sign(false); });
+            });
         }
 
         void Modes()
@@ -457,10 +507,11 @@ namespace PageSetter
         public void Follow()
         {
             IntPtr f = Native.FrontWindow;
+            if (look > 0 && Visible && talk.Visible && !AtEnd) { look--; Native.Sized(talk.Handle, talk.ClientSize.Width, talk.ClientSize.Height); Native.Bottom(talk.Handle); }
             if (Visible && f == Handle) { dot.Hide(); return; }
             if (Native.InFront && !engine.Guide && !shut.Contains(f) && (f == wanted || engine.S.Popup && (Visible && f == host || Native.Paper(f)))) Stand(f);
             else if (Visible) Hide();
-            if (Native.InFront && !Visible && !engine.Guide && Native.Paper(f)) dot.Stand(f); else if (dot.Visible) dot.Hide();
+            if (Native.InFront && !Visible && !engine.Guide && Native.Paper(f)) dot.Stand(f); else if (dot.Visible && !dot.Capture) dot.Hide();       // not while the mouse is down on it: that takes the front from Word for a moment, and the click would be lost
         }
 
         /// <summary>Stands in the lower right corner of that window, beside the page, or where the user has moved it. Without room beside our own windows it stays away, unless the user has asked for it.</summary>
@@ -469,11 +520,11 @@ namespace PageSetter
             if (h != host) { Native.Box = Handle; Native.Beside = host = h; told = "-"; before = engine.Count; off = Point.Empty; if (Visible) Fresh(); shut.RemoveAll(delegate(IntPtr x) { return !Native.There(x); }); }
             if (!Visible) Fresh();
             Rectangle r = Native.Bounds(h), all = Screen.FromHandle(h).WorkingArea;
-            if (r.Height != tall) Grow();
+            if (r.Height != tall) { Grow(); Down(); }
             r.Intersect(all);
             Point p = new Point(r.Right - Width - Px(24) + off.X, r.Bottom - Height - Px(52) + off.Y);
             p = new Point(Math.Max(all.Left, Math.Min(p.X, all.Right - Width)), Math.Max(all.Top, Math.Min(p.Y, all.Bottom - Height)));
-            if (moving) return;
+            if (moving || Visible && Pressed()) return;                         // what the user presses stays under the mouse
             Rectangle at = Beside(new Rectangle(p, Size), h);
             if (at.Left < all.Left)                                             // no room beside them
             {
@@ -542,6 +593,18 @@ namespace PageSetter
             if (p.X < r.Left) { if (Visible) Hide(); return; }
             if (Location != p) Location = p;
             if (!Visible) Show();
+        }
+    }
+
+    /// <summary>The text of a talk, which tells when the user scrolls, clicks or presses a key in it.</summary>
+    class TalkText : RichTextBox
+    {
+        public event EventHandler Touched;
+
+        protected override void WndProc(ref Message m)
+        {
+            if ((m.Msg == 0x20A || m.Msg == 0xA1 || m.Msg == 0x201 || m.Msg == 0x100) && Touched != null) Touched(this, EventArgs.Empty);       // the wheel, the bar beside it, the text, a key
+            base.WndProc(ref m);
         }
     }
 }
