@@ -1436,6 +1436,9 @@ namespace PageSetter
             Raise();
         }
 
+        /// <summary>The user signs out of ChatGPT: what it was to answer directly does not come any more. An AI on this computer goes on.</summary>
+        public void SignedOut(Here w) { if (open != null && open.To.Direct && !open.To.Near && open.Answer == null) Forget(w); }
+
         // ---------- answers ----------
         /// <summary>Takes the answer when the user presses Copy in the AI, also while Word is busy.</summary>
         void Copied()

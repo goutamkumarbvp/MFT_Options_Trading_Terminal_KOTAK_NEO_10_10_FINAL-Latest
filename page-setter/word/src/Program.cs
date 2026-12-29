@@ -291,7 +291,7 @@ namespace PageSetter
             account.UseMnemonic = false; account.MaximumSize = new Size(Px(350), 0); account.Margin = Pad(3, 5, 3, 2);
             Put(other, account);
             usage.Text = "Kitna use hua"; usage.AutoSize = true; usage.Margin = Pad(4, 7, 0, 0); usage.LinkClicked += delegate { Ai.Open(Account.Usage); };
-            Put(other, Line(sign = Push("Sign in with ChatGPT", delegate { Sign(true); }), leave = Push("Sign out", delegate { Account.SignOut(engine.Tell); }), usage));
+            Put(other, Line(sign = Push("Sign in with ChatGPT", delegate { Sign(true); }), leave = Push("Sign out", delegate { engine.Do(engine.SignedOut); Account.SignOut(engine.Tell); }), usage));
             ownName.MaxLength = 24;
             Put(own, Line(Field("Naam", ownName, 100), Field("Website link ya .exe ka path", ownLink, 226)));
             Put(own, Hint("Website link se hi sawal leti ho to link aise likhein:\nexample.com/?q={sawal}"));

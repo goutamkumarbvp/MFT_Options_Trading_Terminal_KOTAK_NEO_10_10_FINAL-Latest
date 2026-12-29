@@ -322,7 +322,6 @@ namespace PageSetter
         public static void SignOut(Action<string> so)
         {
             Pass p = pass;
-            Reply.Stop();
             if (p.Refresh == "" || !Leave(p)) return;
             so("ChatGPT se sign out ho gaya."); Raise();
             Reply.Run(delegate { if (!Revoke(p, 15000)) so("Is computer par sign out ho gaya, par OpenAI ko khabar nahi pahunchi. ChatGPT ki Settings me 'Connections' se bhi Page Setter hata dein."); });

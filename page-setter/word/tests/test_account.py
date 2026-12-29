@@ -7,7 +7,8 @@ import base64, re, shutil, zlib
 import fakegpt as gpt
 WHICH = os.environ.get('PS_DATA', ''); ALONE = 'alone' in WHICH; app.windows(); xl.windows()
 DOC = ['Bikri ki report', 'Is saal bikri badhi hai.', 'Yeh line galat likha hai.', 'Ant me dhanyavaad.']; SIGN = 'Sign in with ChatGPT'
-gpt.SAYS.update({'rajdhani': ['Main dekhta hoon.', 'web', 'Bharat ki rajdhani ', '**नई दिल्ली** hai.\n\n', '| Sheher | Bhasha |\n|---|---|\n| Dilli | "Hindi" |\n'], 'lamba nibandh': ['Shuru ', *[0.2, 'shabd '] * 16, 'ant.'], 'phoolon par': ['Phool sundar hote hain.'],
+gpt.SAYS.update({'kahani sunao': ['Ek ', *[0.3, 'baar '] * 60, 'ant.'],            # first, as a talk brings its older questions along
+    'rajdhani': ['Main dekhta hoon.', 'web', 'Bharat ki rajdhani ', '**नई दिल्ली** hai.\n\n', '| Sheher | Bhasha |\n|---|---|\n| Dilli | "Hindi" |\n'], 'lamba nibandh': ['Shuru ', *[0.2, 'shabd '] * 16, 'ant.'], 'phoolon par': ['Phool sundar hote hain.'],
     'jansankhya': ['Lagbhag **146 crore** ([Census](https://example.org/census)).'], 'You change a Word document': [1.5, '[3] Yeh line sahi likhi hai.\n', '[4x]'], 'Ram have went': ['"Ram has gone home."'], 'rang kitne': ['| Rang | Ank |\n|---|---|\n| Laal | 1 |\n'],
     '| 501 |': ['| PF No. | Name |\n|---|---|\n| 501 | Asha Devi |\n'], 'kya dikhta': ['Do rang: neela aur laal.'], 'kul kitna': ['Kul 1,250 rupaye.'], 'chhota sawal': ['Chhota jawab.']})
 answers({'drive me': [copy('Drive se: 30 din ki chhutti.', 1.2)], 'website se': [copy('Website ka jawab.', 1.2)]})
@@ -58,8 +59,9 @@ def story():
         # what stands only in the user's Google Drive: ChatGPT sees that on its website
         yield from press_('Page me likho'); yield 0.6; app.front(e); v.click(e.main.end - 1); yield from v.enter(); n, m = len(pages()), len(gpt.got); yield from write('mere google drive me chhutti ke niyam'); yield from until(lambda: heard('ChatGPT ki website khuli hai')); w = news(); yield from until(lambda: len(pages()) > n, 12)
         check('Drive ka sawal: website par, wajah batayi', len(gpt.got) == m and 'Google Drive website par hi dikhta hai' in w and 'Copy dabayein' in w and pages()[-1]['url'].startswith('https://chatgpt.com/?q='), (w, pages()[-1])); yield from until(lambda: 'Drive se: 30 din ki chhutti.' in et(), 15); yield from settled(); check('uska jawab bhi aaya', 'Drive se: 30 din ki chhutti.' in et(), et())
-    # signed out: here and at OpenAI
-    yield from window(); check('mukhya window: kaunsa account', seen('ChatGPT juda hai: asha@example.com') and seen('Kitna use hua'), news()); n = len(gpt.renew); click('Sign out'); yield from until(lambda: not gpt.renew); check('sign out: OpenAI ko bhi bataya', n == 1 and not gpt.renew and seen('sign out ho gaya'), (gpt.renew, news())); app.front(e); yield from until(lambda: window_() and there(SIGN)); check('phir se sign in karne ko kaha', there(SIGN) and not os.path.getsize(data()) > 700, say())
+    # signed out while an answer comes: nothing is waited for any more. Here and at OpenAI
+    app.front(e); yield from until(window_); yield from press_('Baat karo'); yield 0.6; n, was = len(gpt.got), et(); yield from write('kahani sunao'); yield from until(lambda: len(gpt.got) > n and there('Roko')); check('jawab aa raha hai', there('Roko'), say())
+    yield from window(); check('mukhya window: jawab ka intezaar', seen('Intezaar band karo'), news()); check('mukhya window: kaunsa account', seen('ChatGPT juda hai: asha@example.com') and seen('Kitna use hua'), news()); n = len(gpt.renew); click('Sign out'); yield from until(lambda: not gpt.renew); check('sign out: OpenAI ko bhi bataya', n == 1 and not gpt.renew and seen('sign out ho gaya'), (gpt.renew, news())); app.front(e); yield from until(lambda: window_() and there(SIGN)); yield from until(lambda: not there('Roko'), 4); check('sign out: adhoora sawal bhi band', not there('Roko') and et() == was, (say(), news(), et())); check('phir se sign in karne ko kaha', there(SIGN) and not os.path.getsize(data()) > 700, say())
     yield from press_('Baad me'); yield 0.8; check('Baad me: ab nahi poochhta', not there(SIGN), say())
     if not ALONE: n = len(pages()); yield from write('website se'); yield from until(lambda: len(pages()) > n, 12); check('bina sign in: website, pehle jaisa', len(pages()) > n, news())
     check('sab niyam ke hisaab se', not gpt.wrong, gpt.wrong)
