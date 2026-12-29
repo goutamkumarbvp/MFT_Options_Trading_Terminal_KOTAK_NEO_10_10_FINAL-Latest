@@ -152,7 +152,9 @@ class Proxy(http.server.BaseHTTPRequestHandler):
     def log_message(s, *a): pass
     def do_CONNECT(s):
         host = s.path.split(':')[0]
-        if host not in (AUTH, API): s.send_error(403); return                   # what else this computer looks for meanwhile
+        if host not in (AUTH, API):                                             # what else this computer looks for meanwhile: some of it hangs up before it is told
+            try: return s.send_error(403)
+            except OSError: s.close_connection = True; return
         s.send_response(200); s.end_headers()
         try: line = s.server.secure.wrap_socket(s.connection, server_side=True)
         except (OSError, ssl.SSLError) as e: s.server.refused.append(repr(e)); return
