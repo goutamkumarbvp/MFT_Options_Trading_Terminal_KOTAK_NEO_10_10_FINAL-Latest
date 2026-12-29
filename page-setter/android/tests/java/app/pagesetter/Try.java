@@ -17,7 +17,7 @@ class Try {
         Path file = Path.of(a[1]);
         Account it = new Account(new Account.Phone() {
             public String load() { try { return Files.exists(file) ? Files.readString(file) : null; } catch (Exception e) { return null; } }
-            public void keep(String text) { try { Files.writeString(file, text); } catch (Exception e) { throw new IllegalStateException(e); } }
+            public void keep(String text) { try { Files.move(Files.writeString(Path.of(a[1] + ".new"), text), file, java.nio.file.StandardCopyOption.ATOMIC_MOVE); } catch (Exception e) { throw new IllegalStateException(e); } }
             public void open(String address) { tell("open", address); }
             public void changed(JSONObject state) { tell("state", state); }
             public void log(String text, Throwable why) { tell("log", text + (why == null ? "" : " " + why)); }

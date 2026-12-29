@@ -261,12 +261,11 @@ export class Paper {
     const { ed, host, file } = this, { place } = ed, chosen = place && !place.one ? ed.between(place.a.p, place.z.p) : undefined;
     if (file.locked) { host.tell('Yeh document protected hai, isliye isme kuch nahi badal sakte.'); return; }
     if (file.tracked || ed.doc.querySelector('ins,del')) { host.tell('Track Changes chalu hai, isliye AI page nahi badal sakti. Pehle use Word me band karein.'); return; }
-    const these = numbered(ed.doc, chosen);
-    if (!these.length) { host.tell('Yahan badalne ke liye kuch likha nahi hai.'); return; }
-    if (these.some(([i]) => isOldHindi(this.font(paragraphs(ed.doc)[i], 0)))) { host.tell(`Yahan Kruti Dev jaisa purana font hai, ${to.name} ise nahi padh sakta.`); return; }
+    const all = paragraphs(ed.doc), found = numbered(ed.doc, chosen), these = found.filter(([i]) => !isOldHindi(this.font(all[i], 0)));
+    if (!these.length) { host.tell(found.length ? `Yahan Kruti Dev jaisa purana font hai, ${to.name} ise nahi padh sakta.` : 'Yahan badalne ke liye kuch likha nahi hai.'); return; }
     const prompt = order(these, wish);
     if (prompt.length > 250000) { host.tell('Page bahut lamba hai. Ek hissa chunkar poochhein.'); return; }
-    host.send(new Question(wish, to, { prompt, edits: { these, count: paragraphs(ed.doc).length } }));
+    host.send(new Question(wish, to, { prompt, edits: { these, count: all.length } }));
   }
 
   /** Makes the changes that the AI wants. */

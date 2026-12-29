@@ -61,7 +61,7 @@ test('closed in the middle of an answer: it can be asked again', async () => {
 
 test('a talk about the page: nothing in it changes until the user says so', async () => {
   await signed(); await word(); await line('Mela 5 March ko hai.'); await rest(300); device.answers.push(['Mela **5 March** ko hai.'], ['Do din.']);
-  await ask('Baat karo', 'mela kab hai?'); assert.match(asked().text, /^mela kab hai\?\n.*The document that is open:\n.*Mela 5 March ko hai\./s); assert.match(await p.textContent('dialog .turns'), /mela kab hai\?.*5 March/s);
+  await ask('Baat karo', 'mela kab hai?'); assert.match(asked().text, /^mela kab hai\?\n.*The document that is open:\n.*Mela 5 March ko hai\./s); assert.match(await p.textContent('dialog .turns'), /mela kab hai\?.*Mela 5 March ko hai/s);
   await p.fill('dialog textarea', 'kitne din ka?'); await press('Poochho', 'dialog .buttons'); await rest(350); assert.match(asked().text, /What we have said before:\nI: mela kab hai\?\nYou: Mela/);
   assert.deepEqual((await text()).filter(Boolean), ['Mela 5 March ko hai.']); await p.tap('dialog article:nth-child(2) button:has-text("Page me daalo")'); await rest(400); assert.ok((await text()).includes('Do din.'));
   await box(); await press('Baat karo', 'dialog .choice'); await press('Nayi baat'); assert.equal(await p.locator('dialog article').count(), 0);

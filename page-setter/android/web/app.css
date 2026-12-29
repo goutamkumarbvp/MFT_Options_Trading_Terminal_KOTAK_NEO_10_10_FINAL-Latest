@@ -167,6 +167,11 @@ body:not(.writing) #strip { display: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
 .chips .button { min-height: 40px; padding: 6px 14px; font-size: 0.875rem; border-radius: 20px; }
 .asked { background: var(--hint); border-radius: 14px 14px 4px 14px; padding: 8px 12px; margin: 12px 0 8px 32px; overflow-wrap: anywhere; }
+.said { overflow-wrap: anywhere; white-space: pre-wrap; }
+.said p { margin: 6px 0; }
+.said .wide { overflow-x: auto; }
+.said table { border-collapse: collapse; overflow-wrap: normal; }
+.said td { border: 1px solid var(--line); padding: 4px 8px; }
 .live { margin-bottom: 12px; }
 .live .button, .turns > .button { margin: 8px 0; }
 

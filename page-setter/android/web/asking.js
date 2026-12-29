@@ -1,6 +1,7 @@
 // Questions on their way to an AI and back. The question goes to the AI's app or page with the user's own account there, and the files with it;
 // the answer comes back by the Copy or Share button there, and goes to where the question stands. When the user has signed in with ChatGPT, account.js,
 // its answers come here by themselves.
+import { count, markdown, textOf } from './answer.js';
 import { hear, signIn, state, stop, warm, watch } from './account.js';
 import { GPT, NAMES, OWNAI, Question, ai, ownWord, page } from './ai.js';
 import { named } from './grid.js';
@@ -9,9 +10,16 @@ import { ready } from './ready.js';
 import { button, choice, field, h, icon, line, menu, row, sheet, toggle, tool } from './ui.js';
 
 const LONG = 20 * 60000, MOST = 10;                                             // ms that a question waits; files
+/** An answer as it is shown in the box: bold, headings, lists and tables, without the signs for them. */
+function shown(answer) {
+  const words = (runs) => runs.map((r) => r.bold ? h('b', {}, r.text) : r.text);
+  return h('div', { class: 'said' }, markdown(answer).map((b) => b.rows ? h('div', { class: 'wide' }, h('table', {}, b.rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, words(c))))))) :
+    h('p', b.kind === 'li' ? { style: `margin-left:${12 + 16 * b.level}px` } : {}, b.kind === 'li' ? b.number ? count(b) : '• ' : '', /^(title|h\d)$/.test(b.kind) ? h('b', {}, textOf(b.runs)) : words(b.runs))));
+}
+
 /** A question about the user's Google Drive: ChatGPT sees that only in its own app, where the user has joined it. */
 const CLOUD = /google\s*drive|गूगल\s*ड्राइव|(?<!\p{L})(?:my|our|the|meri|mere|mera|apni|apne|apna|hamari|hamare|मेरी|मेरे|अपनी|अपने|हमारी)\s+(?:drive(?!\p{L})|ड्राइव)|^\s*(?:drive\s+(?:se|me|mein|main|par|pe|ki|ke|ka)(?!\p{L})|ड्राइव\s)/iu;
-const count = (n) => `${n} shabd`, place = (kind) => kind === 'xlsx' ? 'sheet' : 'page';
+const place = (kind) => kind === 'xlsx' ? 'sheet' : 'page';
 
 export class Asking {
   /** app: { store, screen, doc, tell(), show(doc) } */
@@ -99,7 +107,7 @@ export class Asking {
 
   /** Stops the question that is being answered. */
   halt() { const { run } = this; this.run = undefined; run?.stop?.(); }
-  soon() { this.frame ??= requestAnimationFrame(() => { this.frame = undefined; if (this.run?.text) this.run.says = `ChatGPT likh raha hai: ${count(this.run.text.split(/\s+/).length)}...`; this.show(); }); }
+  soon() { this.frame ??= requestAnimationFrame(() => { this.frame = undefined; if (this.run?.text) this.run.says = `ChatGPT likh raha hai: ${this.run.text.split(/\s+/).length} shabd...`; this.show(); }); }
 
   /** Whether nothing has been changed since the answer came. */
   get last() { const { result: r, app } = this, past = r && app.doc === r.d ? app.screen.past : undefined; return past && r.own.has(past.steps[past.at - 1]); }
@@ -293,12 +301,12 @@ export class Asking {
       fresh: () => offer.replaceChildren(...[this.offer(settings.ai)].filter(Boolean)),
       turn: () => {
         const all = this.talk();
-        turns.replaceChildren(...all.map(({ ask: a, answer }) => h('article', {}, h('p', { class: 'asked' }, a), h('pre', {}, answer), h('div', { class: 'buttons' }, button(page ? 'Page me daalo' : 'Sheet me daalo', () => { d.close(); screen.there(() => screen.put(answer)); }), button('Copy', () => this.copy(answer))))),
+        turns.replaceChildren(...all.map(({ ask: a, answer }) => h('article', {}, h('p', { class: 'asked' }, a), shown(answer), h('div', { class: 'buttons' }, button(page ? 'Page me daalo' : 'Sheet me daalo', () => { d.close(); screen.there(() => screen.put(answer)); }), button('Copy', () => this.copy(answer))))),
           ...all.length ? [button('Nayi baat', () => { all.length = 0; box.turn(); })] : []);
         box.live(); turns.querySelector('article:last-of-type')?.scrollIntoView({ block: 'start' });
       },
       /** What is being answered to a question of the box. */
-      live: () => { const r = this.run; live.replaceChildren(...r?.q.talk ? [h('p', { class: 'asked' }, r.q.text), h('p', { class: 'hint' }, r.problem ?? r.says), r.text ? h('pre', {}, r.text) : '', button(r.problem ? 'Dobara poochho' : 'Roko', () => { if (r.problem) this.near(r.q); else { this.halt(); this.forget(); } })] : []); },
+      live: () => { const r = this.run; live.replaceChildren(...r?.q.talk ? [h('p', { class: 'asked' }, r.q.text), h('p', { class: 'hint' }, r.problem ?? r.says), r.text ? shown(r.text) : '', button(r.problem ? 'Dobara poochho' : 'Roko', () => { if (r.problem) this.near(r.q); else { this.halt(); this.forget(); } })] : []); },
     };
     list(); mode(how); box.fresh();
     const d = sheet('AI se poochho', this.chooser((id) => { box.fresh(); if (!ai(id, settings).home) { d.close(); app.settings('ai'); } }), offer, modes, hint, chips, turns, live, input, sees, files,

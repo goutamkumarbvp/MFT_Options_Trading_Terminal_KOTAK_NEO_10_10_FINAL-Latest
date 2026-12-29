@@ -36,7 +36,7 @@ async function begin({ browser = (url) => fetch(url).then((a) => a.text()), kept
   x.call = (name, args = {}) => { const id = ++n, p = new Promise((ok, no) => { waits.set(id, [ok, no]); }); p.id = id; app.stdin.write(JSON.stringify([id, name, args]) + '\n'); return p; };
   x.ask = (text, more) => x.call('ask', { text, ...more });
   x.known = () => JSON.parse(readFileSync(file, 'utf8'));
-  x.spoil = (change) => { x.stop(); writeFileSync(file, JSON.stringify({ ...x.known(), ...change })); return begin({ gpt, kept: file }); };
+  x.spoil = async (change) => { await Promise.all(x.pages); x.stop(); writeFileSync(file, JSON.stringify({ ...x.known(), ...change })); return begin({ gpt, kept: file }); };
   x.fine = () => assert.deepEqual(gpt.wrong, []);
   all.push(x);
   return x;
